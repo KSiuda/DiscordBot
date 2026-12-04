@@ -20,6 +20,12 @@ builder.Services.AddSingleton(new ChannelStore(Path.GetFullPath(path, builder.En
 builder.Services.AddSingleton(new CommunityStore(Path.GetFullPath(path, builder.Environment.ContentRootPath) + ".community.json"));
 builder.Services.AddSingleton<CommunityFeature>();
 builder.Services.AddSingleton<PanelFeature>();
+builder.Services.AddHttpClient("book-catalog", c=>{c.Timeout=TimeSpan.FromSeconds(15);c.MaxResponseContentBufferSize=4*1024*1024;c.DefaultRequestHeaders.UserAgent.ParseAdd("OazaBot/0.3");})
+    .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false});
+builder.Services.AddSingleton<IBookMetadataProvider,GoogleBooksProvider>();
+builder.Services.AddSingleton<IBookMetadataProvider,OpenLibraryProvider>();
+builder.Services.AddSingleton<BookCatalog>();
+builder.Services.AddSingleton<CatalogFeature>();
 builder.Services.AddSingleton<AutoThreadFeature>();
 builder.Services.AddSingleton<BotState>();
 builder.Services.AddHostedService<DiscordBotService>();
