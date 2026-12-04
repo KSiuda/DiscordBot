@@ -36,7 +36,7 @@ public sealed class CommunityData
     public SocialData Social { get; set; } = new();
     public int NextId { get; set; } = 1;
     // Records are immutable; copy collections and nested mutable history, not every record via JSON.
-    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Social=includeSocial?Social.Snapshot():new(),NextId=NextId};
+    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true,bool includeBingoEntries=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Social=includeSocial?Social.Snapshot(includeBingoEntries):new(),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
@@ -61,7 +61,8 @@ public sealed class CommunityStore
     public bool Probe()=>_postgres?.Probe()??true;
     public Task<bool> ProbeAsync(CancellationToken ct=default)=>_postgres?.ProbeAsync(ct)??Task.FromResult(true);
     public T Read<T>(Func<CommunityData,T> read,bool includeSocial=false) => read(Volatile.Read(ref _data).Snapshot(includeSocial:includeSocial));
-    public T ReadSocial<T>(Func<CommunityData,T> read)=>read(Volatile.Read(ref _data).Snapshot(includeItems:false));
+    public T ReadSocial<T>(Func<CommunityData,T> read)=>read(Volatile.Read(ref _data).Snapshot(includeItems:false,includeBingoEntries:false));
+    public (BingoBoard Board,BingoEntry[] Entries) ReadBingo(int board,ulong owner){var social=Volatile.Read(ref _data).Social;var b=SocialRules.Board(social,board);return(b with{Categories=[..b.Categories]},social.BingoEntries.Where(e=>e.Board==board&&e.Owner==owner).ToArray());}
     public T Change<T>(Func<CommunityData,T> change)=>ChangeAsync(change).GetAwaiter().GetResult();
     public Task<T> ChangeAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)=>ChangeCoreAsync(change,false,ct);
     public Task<T> ChangeSocialAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)=>ChangeCoreAsync(change,true,ct);
