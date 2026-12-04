@@ -6,6 +6,7 @@ public sealed class FeaturePolicy
     public Dictionary<ulong,int> LevelRoles { get; set; } = new();
     public Dictionary<Feature,int> Minimum { get; set; } = new();
     public ulong ClubRoleId { get; set; }
+    public int Threshold(Feature feature)=>Minimum.GetValueOrDefault(feature,-1);
     public FeaturePolicy Snapshot()=>new(){LevelRoles=new(LevelRoles),Minimum=new(Minimum),ClubRoleId=ClubRoleId};
 }
 public readonly record struct AccessDecision(bool Allowed,string Message);
@@ -15,7 +16,7 @@ public static class FeatureAccessService
     public static AccessDecision Evaluate(FeaturePolicy policy,Feature feature,IReadOnlyCollection<ulong> roles)
     {
         if(feature==Feature.BookClub)return policy.ClubRoleId==0?new(false,"Administrator musi skonfigurować rolę klubu."):roles.Contains(policy.ClubRoleId)?new(true,""):new(false,"Wymagana rola klubu książki.");
-        var threshold=policy.Minimum.GetValueOrDefault(feature);
+        var threshold=policy.Threshold(feature);
         return threshold<0?new(false,"Funkcja wyłączona."):Level(policy,roles)>=threshold?new(true,""):new(false,$"Wymagany poziom dostępu: {threshold}.");
     }
     public static void Require(FeaturePolicy policy,Feature feature,IReadOnlyCollection<ulong> roles)

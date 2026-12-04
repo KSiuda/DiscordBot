@@ -472,7 +472,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     if(store.Read(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now))
                         await store.ChangeAsync(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now&&CommunityRules.CloseVoting(d,now));
                     var reminderPolicy=store.ReadAccess();
-                    var due=reminderPolicy.Minimum.GetValueOrDefault(Feature.Reminders)==-1?Array.Empty<Reminder>():store.Read(d=>d.Reminders.Where(r=>!r.Paused&&r.Due<=now).OrderBy(r=>r.Due).Take(50).ToArray());
+                    var due=reminderPolicy.Threshold(Feature.Reminders)==-1?Array.Empty<Reminder>():store.Read(d=>d.Reminders.Where(r=>!r.Paused&&r.Due<=now).OrderBy(r=>r.Due).Take(50).ToArray());
                     await Parallel.ForEachAsync(due,new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=ct},async(reminder,token)=>
                     {
                         if (!store.Read(d=>d.Reminders.Any(r=>r==reminder&&!r.Paused))) return;
@@ -481,7 +481,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                             if (reminder.Channel == 0)
                             {
                                 var guild=client.GetGuild(settings.GuildId)??throw new InvalidOperationException("Guild unavailable.");
-                                IGuildUser? user=reminderPolicy.Minimum.GetValueOrDefault(Feature.Reminders)>0?await client.Rest.GetGuildUserAsync(settings.GuildId,reminder.Owner):await ((IGuild)guild).GetUserAsync(reminder.Owner,CacheMode.AllowDownload);
+                                IGuildUser? user=reminderPolicy.Threshold(Feature.Reminders)>0?await client.Rest.GetGuildUserAsync(settings.GuildId,reminder.Owner):await ((IGuild)guild).GetUserAsync(reminder.Owner,CacheMode.AllowDownload);
                                 if(user is null||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,user.RoleIds).Allowed){await store.ChangeAsync(d=>{var i=d.Reminders.FindIndex(r=>r==reminder);if(i>=0)d.Reminders[i]=reminder with{Paused=true};return true;});return;}
                                 var deliveryId=await store.ChangeAsync(d=>{var id=d.NextId++;d.ReminderDeliveries.Add(new ReminderDelivery(id,reminder.Owner,reminder.Text,now.AddDays(7)));return id;});
                                 try{

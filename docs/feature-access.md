@@ -2,7 +2,7 @@
 
 Use /uprawnienia or /administracja → Role i uprawnienia. Requires Manage Server. Configure on each Discord guild separately:
 
-1. Set the club role first. Without an explicit role, club access is denied to everyone, including administrators. Other modules are open by default to avoid silently locking users out on upgrade.
+1. Set the club role first. Without an explicit role, club access is denied to everyone, including administrators. All other user modules are disabled by default (including on upgrade). Explicitly enable each feature by selecting a threshold or everyone. Administration, policy configuration, navigation, and privacy withdrawal remain accessible.
 2. Map each leveling role ID to the lowest level it represents (e.g. ROOKIE 1, NEW 2, BABY 11, READER 21). The highest mapped role wins, not the sum. No leveling bot API or name matching.
 3. For each of the nine other features choose everyone, a mapped threshold, or disabled. Removing mappings never lowers a previously configured threshold. Deleted roles cease to grant access; remove old mappings in the panel.
 4. Test with non-admin members, accumulated roles, removed roles and a member with only the club role. Admin configuration stays available without level/club role; there is no administrator access bypass.
