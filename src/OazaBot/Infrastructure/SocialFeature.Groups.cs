@@ -51,12 +51,12 @@ public sealed partial class SocialFeature
         await Show(i,"🎲 Bingo",list.Length==0?"Nie ma jeszcze plansz. Organizator może utworzyć 3×3 lub 5×5.":"Wybierz planszę i uzupełnij pola ukończonymi książkami. Dopasowanie kategorii deklarujesz samodzielnie.",b);
     }
     private async Task BoardDetail(SocketInteraction i,SocketGuildUser u,int id){
-        var (board,entries)=store.ReadSocial(d=>(SocialRules.Board(d.Social,id),d.Social.BingoEntries.Where(e=>e.Board==id&&e.Owner==u.Id).ToArray()));
+        var (board,entries)=store.ReadBingo(id,u.Id);
         var b=Back(u,"bingo").WithButton("Generuj grafikę",Id(u,"graphic."+id),row:1);
         if(!board.Closed&&Today>=board.Start&&Today<=board.End){
             Select(b,u,"cell."+id,"Wybierz pole",board.Categories.Select((x,k)=>(x,k.ToString(),(string?)(entries.Any(e=>e.Cell==k)?"Uzupełnione":"Puste"))));
-            if(entries.Length>0)Select(b,u,"clearcell."+id,"Usuń przypisanie",entries.Select(e=>(board.Categories[e.Cell],e.Cell.ToString(),(string?)e.Title)),2);
         }
+        if(entries.Length>0)Select(b,u,"clearcell."+id,"Usuń przypisanie",entries.Select(e=>(board.Categories[e.Cell],e.Cell.ToString(),(string?)e.Title)),2);
         if(Admin(u)&&!board.Closed)b.WithButton("Zamknij planszę",Id(u,"confirm.board."+id),ButtonStyle.Danger,row:1);
         var body=$"{Day(board.Start)} – {Day(board.End)} • {entries.Length}/{board.Categories.Length} • Linie: {SocialRules.Lines(board,entries)}\n\n"+string.Join("\n",board.Categories.Select((x,k)=>$"{(entries.Any(e=>e.Cell==k)?"✓":"□")} {Safe(x)}"+(entries.FirstOrDefault(e=>e.Cell==k) is {} e?$" — {Safe(Clip(e.Title,60))}":"")));
         await Show(i,"🎲 "+board.Name,body,b);
@@ -71,7 +71,8 @@ public sealed partial class SocialFeature
         var joined=members.Contains(u.Id);var b=Back(u,"challenge");
         var body=$"{(c.Group?"Grupowe":"Osobiste")} • {Day(c.Start)} – {Day(c.End)}\nCel: {c.Target} {(c.Pages?"stron":"książek")}";
         if(joined){var totals=await library.TotalsAsync(members,c.Start,c.End);var now=store.ReadSocial(d=>d.Social.ChallengeMembers.Where(m=>m.Challenge==id).Select(m=>m.User).ToHashSet());if(!now.SetEquals(members))throw new ArgumentException("Skład grupy się zmienił. Odśwież panel.");body+=$"\nPostęp: **{(c.Pages?totals.Pages:totals.Books)}/{c.Target}**";if(c.Group)body+=$"\nUczestnicy: {members.Count}";}
-        if(!c.Closed&&Today<=c.End){if(c.Group&&u.Id!=c.Owner)b.WithButton(joined?"Opuść":"Dołącz do wspólnego celu",Id(u,(joined?"challengeleave.":"challengejoin.")+id),row:0);if(u.Id==c.Owner||c.Group&&Admin(u))b.WithButton("Zakończ",Id(u,"confirm.challenge."+id),ButtonStyle.Danger,row:0);}
+        if(c.Group&&joined)b.WithButton("Wycofaj swój wkład",Id(u,"challengeleave."+id),row:0);
+        if(!c.Closed&&Today<=c.End){if(c.Group&&!joined)b.WithButton("Dołącz do wspólnego celu",Id(u,"challengejoin."+id),row:0);if(u.Id==c.Owner||c.Group&&Admin(u))b.WithButton("Zakończ",Id(u,"confirm.challenge."+id),ButtonStyle.Danger,row:0);}
         await Show(i,"🏆 "+c.Name,body,b);
     }
     private readonly SemaphoreSlim _threads=new(1,1);
@@ -88,7 +89,7 @@ public sealed partial class SocialFeature
         await store.ChangeSocialAsync(d=>{
             if(kind=="buddy"){var g=SocialRules.Buddy(d.Social,id);if(g.Owner!=u.Id&&!Admin(u))throw new ArgumentException("Brak uprawnień.");int k=d.Social.Buddies.FindIndex(x=>x.Id==id);d.Social.Buddies[k]=g with{Closed=true};}
             else if(kind=="board"){RequireAdmin(u);var b=SocialRules.Board(d.Social,id);d.Social.Boards[d.Social.Boards.FindIndex(x=>x.Id==id)]=b with{Closed=true};}
-            else if(kind=="challenge"){var c=SocialRules.Challenge(d.Social,id,u.Id);if(c.Owner!=u.Id&&!(c.Group&&Admin(u)))throw new ArgumentException("Brak uprawnień.");d.Social.Challenges[d.Social.Challenges.FindIndex(x=>x.Id==id)]=c with{Closed=true};}
+            else if(kind=="challenge"){var c=SocialRules.Challenge(d.Social,id,u.Id);if(c.Owner!=u.Id&&!(c.Group&&Admin(u)))throw new ArgumentException("Brak uprawnień.");d.Social.Challenges[d.Social.Challenges.FindIndex(x=>x.Id==id)]=c with{Closed=true,End=Today<c.End&&Today>=c.Start?Today:c.End};}
             else throw new ArgumentException("Nieznana operacja.");return true;});
         await Render(i,u,kind switch{"board"=>"bingo",_=>kind});
     }
