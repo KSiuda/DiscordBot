@@ -125,7 +125,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     {
         try{
             if(!Authorized(command,out var user)||!AllowedRoute(Routes[command.Data.Name],user)){await command.RespondAsync("Brak dostępu.",ephemeral:true);return;}
-            await command.DeferAsync(ephemeral:true);
+            await InteractionTelemetry.ObserveAsync(command,command.DeferAsync(ephemeral:true));
             var (embed,components)=Render(user,Routes[command.Data.Name]);
             await command.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         }catch(Exception ex){logger.LogWarning(ex,"Panel open failed");if(!command.HasResponded)await command.RespondAsync("Nie udało się otworzyć panelu.",ephemeral:true);else await command.ModifyOriginalResponseAsync(m=>m.Content="Nie udało się otworzyć panelu.");}
@@ -136,12 +136,12 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             var p=Parse(component.Data.CustomId);
             if(!Authorized(component,out var user)||!Owner(p,user)){await component.RespondAsync("Brak dostępu.",ephemeral:true);return;}
             if(await HandleUxAsync(component,user,p))return;
-            if(p[2]=="close"){await component.DeferAsync();await component.DeleteOriginalResponseAsync();return;}
+            if(p[2]=="close"){await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());await component.DeleteOriginalResponseAsync();return;}
             if(p[2]=="nav"&&AllowedRoute(p[3],user)){
                 var (e,c)=Render(user,p[3]);await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
             }
             if(p[2]=="vote"){
-                await component.DeferAsync();
+                await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
                 var round=p[3].Split('-')[0];
                 var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out int id)&&store.Change(d=>d.RoundId==round&&CommunityRules.Vote(d,user.Id,id));
                 var (e,c)=Render(user,"club",ok?"✓ Zapisano głos.":"Głosowanie niedostępne.");
@@ -156,7 +156,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 foreach(var field in action.Fields)BuildField(modal,action,field);
                 await component.RespondWithModalAsync(modal.Build());return;
             }
-            await component.DeferAsync();
+            await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
             var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(action.Id,new Dictionary<string,object?>()),user);
             var (embed,components)=Render(user,action.Module,result);
             await component.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
@@ -173,7 +173,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             var values=modal.Data.Components.Select(c=>(c.CustomId,Value:c.Values?.SingleOrDefault()??c.Value)).Where(c=>!string.IsNullOrWhiteSpace(c.Value)).ToDictionary(c=>c.CustomId,c=>(object?)c.Value!.Trim());
             var actionId=NormalizeAction(action,values);
             if(action.Id=="reset"&&(!values.TryGetValue("confirm",out var confirm)||!Equals(confirm,"RESET")))throw new ArgumentException("Nie potwierdzono resetu.");
-            await modal.DeferAsync();
+            await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
             var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(actionId,values),user);
             var (embed,components)=Render(user,action.Module,result);
             await modal.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
