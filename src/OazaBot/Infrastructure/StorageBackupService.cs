@@ -19,7 +19,7 @@ public sealed class StorageBackupService(GuildRuntimeRegistry registry,IConfigur
             foreach(var g in registry.All){
             var store=g.Store;var library=g.Library;var channels=g.Channels;var settings=g.Settings;
             try{
-                if(!store.Probe())throw new InvalidOperationException("Storage is not healthy.");
+                if(!await store.ProbeAsync(ct))throw new InvalidOperationException("Storage is not healthy.");
                 Directory.CreateDirectory(directory);
                 var backup=await store.ExportAsync(settings.GuildId,channels,ct);
                 var target=Path.Combine(directory,$"oazabot-{settings.GuildId}-{backup.Created:yyyyMMddTHHmmssfffZ}.json");
