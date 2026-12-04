@@ -5,7 +5,7 @@ namespace OazaBot.Infrastructure;
 
 // Every action is checked against the current guild, user and permissions.
 // No session state is required: component IDs encode the owner and action.
-public sealed partial class PanelFeature(BotSettings settings, CommunityFeature community, CommunityStore store, ChannelStore channels, CatalogFeature catalogUi, ILogger<PanelFeature> logger)
+public sealed partial class PanelFeature(BotSettings settings, CommunityFeature community, CommunityStore store, LibraryRepository library, ChannelStore channels, CatalogFeature catalogUi, ILogger<PanelFeature> logger)
 {
     private sealed record Field(string Id,string Label,bool Required=true,int Max=100);
     private sealed record Action(string Module,string Id,string Label,Field[] Fields,bool Admin=false);
@@ -71,12 +71,12 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private static string Id(ulong owner,string kind,string value)=>$"panel:{owner}:{kind}:{value}";
     private static string Clip(string s,int n)=>s.Length<=n?s:s[..(char.IsHighSurrogate(s[n-1])?n-1:n)];
     private static Embed EmbedFor(string title,string description)=>new EmbedBuilder().WithTitle(title).WithDescription(Clip(description,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
-    private (Embed,MessageComponent) Render(SocketGuildUser user,string route,string? result=null)
+    private async Task<(Embed,MessageComponent)> Render(SocketGuildUser user,string route,string? result=null)
     {
         var b=new ComponentBuilder();string title,description;
         if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
-            description=route=="admin"?AdminSummary():route=="help"?"📚 Biblioteczka — wybierz półkę, wyszukaj książkę, zapisz postęp lub zaimportuj Goodreads.\n🔔 Przypomnienia — wybierz termin; bot przypomni przez DM.\n📖 Klub — proponuj książki i głosuj; możesz włączyć DM.\n🔒 Wszystkie panele są prywatne. Zamknij panel, gdy skończysz. Jeśli DM nie dochodzą, sprawdź ustawienia prywatności Discorda.":HomeSummary(user);
+            description=route=="admin"?AdminSummary():route=="help"?"📚 Biblioteczka — wybierz półkę, wyszukaj książkę, zapisz postęp lub zaimportuj Goodreads.\n🔔 Przypomnienia — wybierz termin; bot przypomni przez DM.\n📖 Klub — proponuj książki i głosuj; możesz włączyć DM.\n🔒 Wszystkie panele są prywatne. Zamknij panel, gdy skończysz. Jeśli DM nie dochodzą, sprawdź ustawienia prywatności Discorda.":await HomeSummary(user);
             if(route=="home"){
                 b.WithButton("Biblioteczka",Id(user.Id,"nav","books"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0).WithButton("Klub książki",Id(user.Id,"nav","club"),row:0);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
@@ -88,7 +88,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         }else{
             title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
-            if(route=="books")description=store.Read(d=>{var own=d.Books.Where(x=>x.Owner==user.Id).ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
+            if(route=="books")description=await library.ReadAsync(user.Id,d=>{var own=d.Books.ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
             if(route=="books")description+="\nWybierz półkę lub wyszukaj książkę.";
             if(route=="club")description=ClubSummary(user);
             if(route=="reminders")description=ReminderSummary(user);
@@ -126,7 +126,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             if(!Authorized(command,out var user)||!AllowedRoute(Routes[command.Data.Name],user)){await command.RespondAsync("Brak dostępu.",ephemeral:true);return;}
             await InteractionTelemetry.ObserveAsync(command,command.DeferAsync(ephemeral:true));
-            var (embed,components)=Render(user,Routes[command.Data.Name]);
+            var (embed,components)=await Render(user,Routes[command.Data.Name]);
             await command.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         }catch(Exception ex){logger.LogWarning(ex,"Panel open failed");if(!command.HasResponded)await command.RespondAsync("Nie udało się otworzyć panelu.",ephemeral:true);else await command.ModifyOriginalResponseAsync(m=>m.Content="Nie udało się otworzyć panelu.");}
     }
@@ -138,13 +138,13 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(await HandleUxAsync(component,user,p))return;
             if(p[2]=="close"){await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());await component.DeleteOriginalResponseAsync();return;}
             if(p[2]=="nav"&&AllowedRoute(p[3],user)){
-                var (e,c)=Render(user,p[3]);await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
+                await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var (e,c)=await Render(user,p[3]);await Finish(component,e,c);return;
             }
             if(p[2]=="vote"){
                 await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
                 var round=p[3].Split('-')[0];
                 var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out int id)&&store.Change(d=>d.RoundId==round&&CommunityRules.Vote(d,user.Id,id));
-                var (e,c)=Render(user,"club",ok?"✓ Zapisano głos.":"Głosowanie niedostępne.");
+                var (e,c)=await Render(user,"club",ok?"✓ Zapisano głos.":"Głosowanie niedostępne.");
                 await component.ModifyOriginalResponseAsync(m=>{m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
             }
             if(p[2]!="action")throw new ArgumentException("Nieznana operacja.");
@@ -158,7 +158,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             }
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
             var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(action.Id,new Dictionary<string,object?>()),user);
-            var (embed,components)=Render(user,action.Module,result);
+            var (embed,components)=await Render(user,action.Module,result);
             await component.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         }catch(Exception ex){await Error(component,ex);}
     }
@@ -175,7 +175,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(action.Id=="reset"&&(!values.TryGetValue("confirm",out var confirm)||!Equals(confirm,"RESET")))throw new ArgumentException("Nie potwierdzono resetu.");
             await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
             var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(actionId,values),user);
-            var (embed,components)=Render(user,action.Module,result);
+            var (embed,components)=await Render(user,action.Module,result);
             await modal.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         }catch(Exception ex){await Error(modal,ex);}
     }
