@@ -23,7 +23,7 @@ public sealed class DiscordBotService(
         {
             await client.LoginAsync(TokenType.Bot, settings.Token);
             await client.StartAsync();
-            await Task.WhenAll(RegisterAsync(stoppingToken), ConsumeAsync(stoppingToken), community.RunSchedulerAsync(stoppingToken));
+            await Task.WhenAll(RegisterAsync(stoppingToken), ConsumeAsync(stoppingToken), community.RunSchedulerAsync(stoppingToken), community.RunClubSchedulerAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
