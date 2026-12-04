@@ -37,7 +37,7 @@ public sealed class LibraryScaleTests(ITestOutputHelper output)
                 await using var seed=new NpgsqlCommand("""
                   INSERT INTO oazabot_library_owners_v2(scope,owner,next_id)
                     SELECT @scope,u::text,@books+1 FROM generate_series(1,2500) u
-                    ON CONFLICT(scope,owner) DO UPDATE SET next_id=101;
+                    ON CONFLICT(scope,owner) DO UPDATE SET next_id=EXCLUDED.next_id;
                   INSERT INTO oazabot_library_v2(scope,owner,id,payload)
                     SELECT @scope,u::text,b,jsonb_build_object('Id',b,'Owner',u,'Title','Book '||b,'Author','Author','Pages',300,'Finished','2026-01-01T12:00:00+00:00','Status','czytana','Progress',20,'Note','')::text
                     FROM generate_series(1,2500) u CROSS JOIN generate_series(1,@books) b
