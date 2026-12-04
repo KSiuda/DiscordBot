@@ -286,9 +286,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     {
         switch (sub.Name)
         {
-            case "lista": return store.Read(d => (d.VotingOpen ? "Głosowanie otwarte" : "Głosowanie zamknięte") + "\n" +
-                string.Join("\n",d.Proposals.OrderByDescending(p => d.Votes.Values.Count(v=>v==p.Id))
-                .Select(p => $"#{p.Id} {p.Title} — {p.Author}: {d.Votes.Values.Count(v=>v==p.Id)} gł.")));
+            case "lista": return store.Read(d => {var hidden=d.VotingOpen&&d.HideLiveResults&&!user.GuildPermissions.ManageGuild;return (d.VotingOpen?"Głosowanie otwarte":"Głosowanie zamknięte")+"\n"+string.Join("\n",(hidden?d.Proposals.OrderBy(p=>p.Id):d.Proposals.OrderByDescending(p=>d.Votes.Values.Count(v=>v==p.Id))).Select(p=>$"#{p.Id} {p.Title} — {p.Author}"+(hidden?"":$": {d.Votes.Values.Count(v=>v==p.Id)} gł.")));});
             case "proponuj":
                 return store.Change(d => { if (d.VotingOpen) throw new ArgumentException("Głosowanie trwa; lista jest zamknięta.");
                     var title = Text(sub,"tytul",180); var author = Text(sub,"autor",120);
@@ -320,11 +318,11 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "wyniki":
                 Admin(user);
                 var resultChannel=Channel(sub,"kanal",user);
-                var lines=store.Read(d=>new[]{ $"📊 **{d.RoundName} — {(d.VotingOpen?"wyniki w trakcie":"wyniki końcowe")}**" }.Concat(d.Proposals.OrderByDescending(p=>d.Votes.Values.Count(v=>v==p.Id)).Select(p=>$"#{p.Id} {p.Title} — {p.Author}: {d.Votes.Values.Count(v=>v==p.Id)} gł.")).ToArray());
+                var lines=store.Read(d=>{if(d.VotingOpen&&d.HideLiveResults)throw new ArgumentException("Wyniki są ukryte do zakończenia głosowania.");return new[]{ $"📊 **{d.RoundName} — {(d.VotingOpen?"wyniki w trakcie":"wyniki końcowe")}**" }.Concat(d.Proposals.OrderByDescending(p=>d.Votes.Values.Count(v=>v==p.Id)).Select(p=>$"#{p.Id} {p.Title} — {p.Author}: {d.Votes.Values.Count(v=>v==p.Id)} gł.")).ToArray();});
                 foreach(var chunk in lines.Chunk(5)) await resultChannel.SendMessageAsync(string.Join("\n",chunk),allowedMentions:AllowedMentions.None);
                 return "Opublikowano wyniki.";
             case "historia":
-                return store.Read(d=>string.Join("\n",d.ClubHistory.TakeLast(10).Reverse().Select(r=>$"{r.Closed:yyyy-MM-dd} — {r.Name}: "+string.Join(", ",r.Proposals.Where(p=>r.Counts.GetValueOrDefault(p.Id)==r.Counts.Values.DefaultIfEmpty(0).Max()).Select(p=>p.Title)))));
+                return store.Read(d=>string.Join("\n",d.ClubHistory.TakeLast(10).Reverse().Select(r=>$"{r.Closed:yyyy-MM-dd} — {r.Name}: "+string.Join(", ",r.Proposals.Where(p=>r.Counts.Values.DefaultIfEmpty(0).Max()>0&&r.Counts.GetValueOrDefault(p.Id)==r.Counts.Values.DefaultIfEmpty(0).Max()).Select(p=>p.Title).DefaultIfEmpty("brak głosów")))));
             case "wycofaj":
                 return store.Change(d=>{if(d.VotingOpen || d.Votes.Count>0)throw new ArgumentException("Nie można wycofać propozycji po rozpoczęciu głosowania.");
                     return d.Proposals.RemoveAll(p=>p.Owner==user.Id&&p.Id==Int(sub,"id"))>0;})?"Wycofano.":"Nie znaleziono.";
