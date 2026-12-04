@@ -18,7 +18,7 @@ public sealed class SocialData
     public List<BingoEntry> BingoEntries{get;set;}=[];
     public List<ReadingChallenge> Challenges{get;set;}=[];
     public List<ChallengeMember> ChallengeMembers{get;set;}=[];
-    public SocialData Snapshot()=>new(){Profiles=new(Profiles),Buddies=new(Buddies),BuddyMembers=new(BuddyMembers),Boards=Boards.Select(x=>x with{Categories=[..x.Categories]}).ToList(),BingoEntries=new(BingoEntries),Challenges=new(Challenges),ChallengeMembers=new(ChallengeMembers)};
+    public SocialData Snapshot(bool includeEntries=true)=>new(){Profiles=new(Profiles),Buddies=new(Buddies),BuddyMembers=new(BuddyMembers),Boards=Boards.Select(x=>x with{Categories=[..x.Categories]}).ToList(),BingoEntries=includeEntries?new(BingoEntries):[],Challenges=new(Challenges),ChallengeMembers=new(ChallengeMembers)};
 }
 public static class SocialRules
 {
