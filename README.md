@@ -109,3 +109,7 @@ Punktem wejścia jest /oaza. Panele są prywatne. Skróty slash pozostają dla z
 Uwagi: formularze korzystają z natywnych selektorów Discorda. Kalendarz terminów przyszłych obejmuje najbliższy rok, standardowa godzina ma krok pięciu minut; dokładne minuty dostępne w skrótach slash. Powiadomienia klubowe wysyłane są przy aktywnej rundzie, do pięciu subskrybentów na cykl harmonogramu; nieudany DM nie blokuje głosowania w kanale. Odłożenie dostarczonego przypomnienia tworzy nowe jednorazowe przypomnienie, nie zmienia cyklu oryginału. Przy cyklu miesięcznym brakujący dzień jest zastępowany ostatnim dniem miesiąca; cykle zachowują czas polski. Import podglądowy nie modyfikuje zapisanych danych do zatwierdzenia. Open Library pokazuje do 25 wydań w odpowiedzi na żądanie, preferując polskie spośród zwróconych wydań. Nie jest to pełny katalog wszystkich wydań. Goodreads RSS i LubimyCzytać nie są częścią tej iteracji.
 
 Testy automatyczne obejmują reguły danych, nie renderowanie formularzy przez klienta Discorda. Przed produkcyjnym udostępnieniem wykonaj powyższe testy na Discordzie.
+
+## 0.4 Stability & Performance (development)
+
+See [stability and migration runbook](docs/stability-performance.md) for architecture, configuration, CI load scenarios and remaining production acceptance gates. JSON stays the default until explicit migration.

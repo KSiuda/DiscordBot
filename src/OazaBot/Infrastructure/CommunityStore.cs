@@ -5,12 +5,14 @@ namespace OazaBot.Infrastructure;
 public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int ArchiveMinutes = 1440, string Welcome = "");
 public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null, bool Paused = false, string? RepeatLocalTime = null, int RepeatDay = 0);
 public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires);
+public sealed record ClubNotification(string RoundId,ulong Owner,int Attempts,DateTimeOffset Due);
 public sealed record DailySettings(ulong Channel, string Time, string LastDate = "");
 public sealed record Book(int Id, ulong Owner, string Title, string Author, int Pages, DateTimeOffset Finished, string Status = "przeczytana", int Progress = 0, int? Rating = null, string Note = "", string? Isbn = null, string? CoverUrl = null, string? Source = null, string? ExternalId = null, string? SourceUrl = null, int? OriginalRating = null);
 public sealed record Proposal(int Id, ulong Owner, string Title, string Author, string? Isbn = null, string? CoverUrl = null, string? SourceUrl = null);
 public sealed record ClubResult(string Name, DateTimeOffset Closed, List<Proposal> Proposals, Dictionary<int,int> Counts);
 public sealed class CommunityData
 {
+    public HashSet<ulong> EnabledChannels { get; set; } = [];
     public Dictionary<ulong, ThreadSettings> Threads { get; set; } = [];
     public List<Reminder> Reminders { get; set; } = [];
     public List<ReminderDelivery> ReminderDeliveries { get; set; } = [];
@@ -22,6 +24,7 @@ public sealed class CommunityData
     public Dictionary<ulong, int> Votes { get; set; } = [];
     public HashSet<ulong> ClubSubscribers { get; set; } = [];
     public Dictionary<ulong,string> ClubNotified { get; set; } = [];
+    public Dictionary<ulong,ClubNotification> ClubPending { get; set; } = [];
     public bool HideLiveResults { get; set; }
     public Proposal? CurrentClubBook { get; set; }
     public bool VotingOpen { get; set; }
@@ -31,6 +34,8 @@ public sealed class CommunityData
     public List<ClubResult> ClubHistory { get; set; } = [];
     public Dictionary<string,int> ReadingGoals { get; set; } = [];
     public int NextId { get; set; } = 1;
+    // Records are immutable; copy collections and nested mutable history, not every record via JSON.
+    public CommunityData Snapshot(bool includeItems=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
@@ -40,28 +45,33 @@ public sealed class CommunityStore
     private readonly string _path;
     private readonly object _gate = new();
     private CommunityData _data;
-    public CommunityStore(string path)
+    private readonly PostgresCommunityPersistence? _postgres;
+    public CommunityStore(string path,PostgresCommunityPersistence? postgres=null,bool importLegacy=false,string? legacyChannelsPath=null)
     {
         _path = Path.GetFullPath(path);
-        _data = File.Exists(_path)
+        _postgres=postgres;
+        _data = postgres is not null ? postgres.Load(_path,importLegacy,legacyChannelsPath) : File.Exists(_path)
             ? JsonSerializer.Deserialize<CommunityData>(File.ReadAllText(_path)) ?? throw new InvalidDataException("Invalid community data")
             : new CommunityData();
     }
-    private CommunityData Clone() => JsonSerializer.Deserialize<CommunityData>(JsonSerializer.Serialize(_data))!;
-    public T Read<T>(Func<CommunityData,T> read) { lock (_gate) return read(Clone()); }
+    public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
+    public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();
+    public bool Probe()=>_postgres?.Probe()??true;
+    public T Read<T>(Func<CommunityData,T> read) => read(Volatile.Read(ref _data).Snapshot());
     public T Change<T>(Func<CommunityData,T> change)
     {
         lock (_gate)
         {
-            var next = Clone();
+            var next = _data.Snapshot();
             var result = change(next);
+            if(_postgres is not null){_postgres.Save(_data,next);Volatile.Write(ref _data,next.Snapshot());return result;}
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(next));
                 File.Move(temp, _path, true);
-                _data = next;
+                Volatile.Write(ref _data,next.Snapshot());
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
             return result;
