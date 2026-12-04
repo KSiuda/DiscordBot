@@ -29,6 +29,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
             client.ButtonExecuted -= OnSelectAsync;
             client.ModalSubmitted -= OnModalAsync;
             foreach(var g in registry.All)g.ThreadQueue.Writer.TryComplete();
+            await dispatcher.DrainAsync(TimeSpan.FromSeconds(15));
             try { await client.StopAsync(); }
             finally { await client.LogoutAsync(); client.Log -= LogAsync; }
         }
