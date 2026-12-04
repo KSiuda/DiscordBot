@@ -21,9 +21,11 @@ var provider=builder.Configuration["Storage:Provider"]??"Json";
 if(provider is not ("Json" or "Postgres"))throw new InvalidOperationException("Unknown Storage:Provider.");
 var connection=builder.Configuration.GetConnectionString("OazaBot");
 if(provider=="Postgres"&&string.IsNullOrWhiteSpace(connection))throw new InvalidOperationException("Set ConnectionStrings__OazaBot.");
+var importLegacy=builder.Configuration.GetValue<bool>("Storage:ImportLegacyJson");
+if(provider=="Postgres"&&importLegacy&&(!ulong.TryParse(builder.Configuration["Storage:LegacyGuildId"],out var legacyGuild)||legacyGuild!=guildId))throw new InvalidOperationException("Set Storage__LegacyGuildId to the verified source server ID before importing.");
 var storage=new CommunityStore(channelPath+".community.json",
     provider=="Postgres"?new PostgresCommunityPersistence(connection!,guildId):null,
-    builder.Configuration.GetValue<bool>("Storage:ImportLegacyJson"),channelPath);
+    importLegacy,channelPath);
 builder.Services.AddSingleton(storage);
 builder.Services.AddSingleton(new ChannelStore(channelPath,provider=="Postgres"?storage:null));
 builder.Services.AddSingleton<CommunityFeature>();
