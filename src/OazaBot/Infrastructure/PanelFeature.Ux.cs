@@ -16,15 +16,15 @@ public sealed partial class PanelFeature
     private static string DateKey(DateOnly date)=>date.ToString("yyyyMMdd",CultureInfo.InvariantCulture);
     private static DateOnly ParseDay(string key)=>DateOnly.ParseExact(key,"yyyyMMdd",CultureInfo.InvariantCulture);
     private static string BookStatusLabel(string status)=>status switch{"czytana"=>"Czytam","planowana"=>"Chcę przeczytać","przeczytana"=>"Ukończone","porzucona"=>"Porzucone",_=>"Wszystkie"};
-    private string HomeSummary(SocketGuildUser user)=>store.Read(d=>{
-        var stats=CommunityRules.Stats(d,user.Id,LocalYear);
+    private async Task<string> HomeSummary(SocketGuildUser user){var own=await library.ReadAsync(user.Id,d=>d.Books);return store.Read(d=>{
+        var finished=own.Where(b=>b.Status=="przeczytana"&&b.Finished.Year==LocalYear).ToArray();var stats=(Count:finished.Length,Pages:finished.Sum(b=>(long)b.Pages));
         var goal=d.ReadingGoals.GetValueOrDefault(CommunityRules.GoalKey(user.Id,LocalYear));
-        var active=d.Books.Count(b=>b.Owner==user.Id&&b.Status=="czytana");
+        var active=own.Count(b=>b.Status=="czytana");
         var reminder=d.Reminders.Where(r=>r.Owner==user.Id&&r.Channel==0&&!r.Paused).OrderBy(r=>r.Due).FirstOrDefault();
         return $"**Twój rok {LocalYear}**\n📚 {stats.Count} książek • {stats.Pages} stron\nCzytasz: {active}"+(goal>0?$" • Cel: {stats.Count}/{goal}":"")+
             (reminder is null?"\n\nBrak nadchodzących przypomnień.":$"\n\n🔔 {Clip(reminder.Text,150)} • <t:{reminder.Due.ToUnixTimeSeconds()}:R>")+
             (d.VotingOpen?$"\n📖 Głosowanie klubowe: {Clip(d.RoundName,100)}":"")+(d.CurrentClubBook is {} book?$"\n📖 Aktualna lektura: {Clip(book.Title,120)}":"");
-    });
+    });}
     private string AdminSummary()=>store.Read(d=>$"Włączone kanały Auto Threads: {channels.List().Length}\nPytanie dnia: {(d.Daily is null?"wyłączone":$"<#{d.Daily.Channel}> • {d.Daily.Time}")}\nGłosowanie: {(d.VotingOpen?"otwarte":"zamknięte")}\nPrzypomnienia grupowe: {d.Reminders.Count(r=>r.Channel!=0)}");
     private string ThreadSummary()=>channels.List().Length==0?"Nie skonfigurowano jeszcze kanałów.":"Aktywne kanały:\n"+string.Join("\n",channels.List().Take(50).Select(x=>$"• <#{x}>"));
     private string DailySummary()=>store.Read(d=>$"Publikacja: {(d.Daily is null?"wyłączona":$"<#{d.Daily.Channel}> • {d.Daily.Time} (czas polski)")}\nPula: {d.Questions.Count} pytań"+(d.Questions.Count>0?$"\n\n**Następne pytanie**\n{d.Questions[d.NextQuestion%d.Questions.Count]}":""));
@@ -57,7 +57,7 @@ public sealed partial class PanelFeature
     private static async Task Finish(SocketInteraction interaction,Embed embed,MessageComponent components)
         =>await interaction.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
     private async Task Result(SocketMessageComponent component,SocketGuildUser user,string route,string result)
-    {var (e,c)=Render(user,route,result);if(component.HasResponded)await Finish(component,e,c);else await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});}
+    {var (e,c)=await Render(user,route,result);if(component.HasResponded)await Finish(component,e,c);else await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});}
     private async Task<bool> StartUxAsync(SocketMessageComponent component,SocketGuildUser user,Action action)
     {
         if(action.Module=="books"){
@@ -73,17 +73,17 @@ public sealed partial class PanelFeature
             if(action.Id is "termin" or "termin-grupowy"){await Calendar(component,user,action.Id=="termin"?"reminder":"group",Today);return true;}
         }
         if(action.Module=="club"){
-            if(action.Id=="visibility"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hidden=store.Change(d=>d.HideLiveResults=!d.HideLiveResults);await Result(component,user,"club",hidden?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
+            if(action.Id=="visibility"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hidden=await store.ChangeAsync(d=>d.HideLiveResults=!d.HideLiveResults);await Result(component,user,"club",hidden?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
             if(action.Id=="current"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await CurrentBookList(component,user);return true;}
             if(action.Id=="wycofaj"){await ProposalList(component,user,0);return true;}
             if(action.Id=="otworz"){await Calendar(component,user,"round",Today);return true;}
             if(action.Id=="wydarzenie"){await Calendar(component,user,"event",Today);return true;}
             if(action.Id is "reset" or "zamknij" or "unvote" or "subscribe"){
                 if(action.Id=="subscribe"){
-                    await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var enabled=store.Change(d=>{if(d.ClubSubscribers.Remove(user.Id)){d.ClubNotified.Remove(user.Id);d.ClubPending.Remove(user.Id);return false;}d.ClubSubscribers.Add(user.Id);return true;});
+                    await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var enabled=await store.ChangeAsync(d=>{if(d.ClubSubscribers.Remove(user.Id)){d.ClubNotified.Remove(user.Id);d.ClubPending.Remove(user.Id);return false;}d.ClubSubscribers.Add(user.Id);return true;});
                     await Result(component,user,"club",enabled?"Włączono powiadomienia DM.":"Wyłączono powiadomienia DM.");return true;
                 }
-                if(action.Id=="unvote"){await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var ok=store.Change(d=>d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>DateTimeOffset.UtcNow)&&d.Votes.Remove(user.Id));await Result(component,user,"club",ok?"Wycofano głos.":"Głosowanie niedostępne.");return true;}
+                if(action.Id=="unvote"){await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var ok=await store.ChangeAsync(d=>d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>DateTimeOffset.UtcNow)&&d.Votes.Remove(user.Id));await Result(component,user,"club",ok?"Wycofano głos.":"Głosowanie niedostępne.");return true;}
                 await Confirm(component,user,"club",action.Id,"Czy na pewno "+(action.Id=="reset"?"wyczyścić propozycje i głosy?":"zamknąć głosowanie?"));return true;
             }
         }
@@ -106,13 +106,12 @@ public sealed partial class PanelFeature
     }
     private async Task BookList(SocketMessageComponent component,SocketGuildUser user,string filter,int page)
     {
-        var (embed,components)=LibraryPage(user,filter,page);
-        await component.UpdateAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
+        await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var (embed,components)=await LibraryPage(user,filter,page);await Finish(component,embed,components);
     }
-    private (Embed,MessageComponent) LibraryPage(SocketGuildUser user,string filter,int page)
+    private async Task<(Embed,MessageComponent)> LibraryPage(SocketGuildUser user,string filter,int page)
     {
         var query="";if(filter.StartsWith("q-")){if(!_librarySearches.TryGetValue(filter[2..],out var search)||search.Owner!=user.Id||search.Expires<=DateTimeOffset.UtcNow)throw new ArgumentException("Wyszukiwanie wygasło.");query=search.Query;}
-        var items=store.Read(d=>d.Books.Where(b=>b.Owner==user.Id&&(filter=="all"||filter.StartsWith("q-")&&(b.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||b.Author.Contains(query,StringComparison.OrdinalIgnoreCase))||b.Status==filter)).OrderByDescending(b=>b.Id).ToArray());
+        var items=await library.ReadAsync(user.Id,d=>d.Books.Where(b=>b.Owner==user.Id&&(filter=="all"||filter.StartsWith("q-")&&(b.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||b.Author.Contains(query,StringComparison.OrdinalIgnoreCase))||b.Status==filter)).OrderByDescending(b=>b.Id).ToArray());
         page=Math.Clamp(page,0,Math.Max(0,(items.Length-1)/20));var b=Back(user,"books");
         var filters=new SelectMenuBuilder().WithCustomId(Uid(user,"shelf")).WithPlaceholder("Wybierz półkę");
         foreach(var status in new[]{"all","czytana","planowana","przeczytana","porzucona"})filters.AddOption(BookStatusLabel(status),status,isDefault:status==filter);
@@ -126,12 +125,11 @@ public sealed partial class PanelFeature
     }
     private async Task BookDetail(SocketMessageComponent component,SocketGuildUser user,int id)
     {
-        var (embed,components)=RenderBookDetail(user,id);
-        await component.UpdateAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
+        await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var (embed,components)=await RenderBookDetail(user,id);await Finish(component,embed,components);
     }
-    private (Embed,MessageComponent) RenderBookDetail(SocketGuildUser user,int id,string? result=null)
+    private async Task<(Embed,MessageComponent)> RenderBookDetail(SocketGuildUser user,int id,string? result=null)
     {
-        var x=store.Read(d=>d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==id))??throw new ArgumentException("Książki nie ma już w biblioteczce.");
+        var x=await library.GetAsync(user.Id,id)??throw new ArgumentException("Książki nie ma już w biblioteczce.");
         var b=Back(user,"books").WithButton("Moje książki",Uid(user,"books.all.0"),ButtonStyle.Secondary,row:3);
         b.WithButton("Postęp",Uid(user,"bookedit."+id+".postep"),disabled:x.Pages==0,row:0)
          .WithButton("Ukończyłem",Uid(user,"bookdone."+id),ButtonStyle.Success,disabled:x.Status=="przeczytana",row:0)
@@ -214,7 +212,8 @@ public sealed partial class PanelFeature
     }
     private async Task PastCalendar(SocketMessageComponent c,SocketGuildUser u,int book,DateOnly month)
     {
-        if(!store.Read(d=>d.Books.Any(x=>x.Id==book&&x.Owner==u.Id&&x.Status=="przeczytana")))throw new ArgumentException("Książka niedostępna.");
+        if(!c.HasResponded)await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());
+        if((await library.GetAsync(u.Id,book))?.Status!="przeczytana")throw new ArgumentException("Książka niedostępna.");
         month=new DateOnly(month.Year,month.Month,1);var now=Today;if(month>now||month.Year<1900)throw new ArgumentException("Data poza zakresem.");
         var b=Back(u,"books");var days=Enumerable.Range(1,DateTime.DaysInMonth(month.Year,month.Month)).Select(i=>month.AddDays(i-1)).Where(d=>d<=now).ToArray();int row=0;
         foreach(var group in days.Chunk(25)){var select=new SelectMenuBuilder().WithCustomId(Uid(u,"pastday."+book+"."+row)).WithPlaceholder("Wybierz dzień ukończenia");
@@ -253,11 +252,11 @@ public sealed partial class PanelFeature
             case "books":await BookList(c,u,a[1],int.Parse(a[2]));break;
             case "book":await BookDetail(c,u,int.Parse(value));break;
             case "librarysearch":await c.RespondWithModalAsync(new ModalBuilder().WithTitle("Szukaj w biblioteczce").WithCustomId(Mid(u,"librarysearch")).AddTextInput("Tytuł lub autor","query",maxLength:180).Build());break;
-            case "bookdate":{var bookId=int.Parse(a[1]);if(!store.Read(d=>d.Books.Any(x=>x.Id==bookId&&x.Owner==u.Id&&x.Status=="przeczytana")))throw new ArgumentException("Książka niedostępna.");await PastCalendar(c,u,bookId,Today);break;}
+            case "bookdate":{var bookId=int.Parse(a[1]);await PastCalendar(c,u,bookId,Today);break;}
             case "pastcalendar":await PastCalendar(c,u,int.Parse(a[1]),ParseDay(a[2]));break;
-            case "pastday":{int bookId=int.Parse(a[1]);var day=ParseDay(value);if(day>Today)throw new ArgumentException("Data nie może być w przyszłości.");await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var result=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",bookId},{"status","przeczytana"},{"data",day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)}}),u);var (embed,components)=RenderBookDetail(u,bookId,result);await Finish(c,embed,components);break;}
+            case "pastday":{int bookId=int.Parse(a[1]);var day=ParseDay(value);if(day>Today)throw new ArgumentException("Data nie może być w przyszłości.");await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var result=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",bookId},{"status","przeczytana"},{"data",day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)}}),u);var (embed,components)=await RenderBookDetail(u,bookId,result);await Finish(c,embed,components);break;}
             case "bookedit":{
-                var id=int.Parse(a[1]);var x=store.Read(d=>d.Books.FirstOrDefault(b=>b.Id==id&&b.Owner==u.Id))??throw new ArgumentException("Nie znaleziono książki.");
+                var id=int.Parse(a[1]);using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(2));var x=await library.GetAsync(u.Id,id,timeout.Token)??throw new ArgumentException("Nie znaleziono książki.");
                 var action=Actions.Single(t=>t.Module=="books"&&t.Id==a[2]);var m=new ModalBuilder().WithTitle(action.Label).WithCustomId(Mid(u,"book."+id+"."+a[2]));
                 foreach(var field in action.Fields.Where(f=>f.Id!="id")){
                     if(field.Id=="strony")m.AddTextInput(field.Label,"strony",value:(a[2]=="postep"?x.Progress:x.Pages).ToString(),maxLength:5);
@@ -265,15 +264,15 @@ public sealed partial class PanelFeature
                     else BuildField(m,action,field);
                 }await c.RespondWithModalAsync(m.Build());break;
             }
-            case "bookdone":await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var completed=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",int.Parse(a[1])},{"status","przeczytana"}}),u);var (be,bc)=RenderBookDetail(u,int.Parse(a[1]),completed);await Finish(c,be,bc);break;
+            case "bookdone":await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var completed=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",int.Parse(a[1])},{"status","przeczytana"}}),u);var (be,bc)=await RenderBookDetail(u,int.Parse(a[1]),completed);await Finish(c,be,bc);break;
             case "bookremove":await Confirm(c,u,"books","remove-"+a[1],"Usunąć książkę z biblioteczki?");break;
             case "reminders":await ReminderList(c,u,a[1]=="group",int.Parse(a[2]));break;
             case "reminder":await ReminderDetail(c,u,int.Parse(value));break;
             case "remedit":{var r=GetReminder(u,int.Parse(a[1]));await c.RespondWithModalAsync(new ModalBuilder().WithTitle("Edytuj przypomnienie").WithCustomId(Mid(u,"remedit."+r.Id)).AddTextInput("Treść","tekst",TextInputStyle.Paragraph,value:r.Text,maxLength:500).Build());break;}
-            case "remdelay":{await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var r=GetReminder(u,int.Parse(a[1]));store.Change(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];d.Reminders[i]=CommunityRules.Reschedule(old,(old.Due>DateTimeOffset.UtcNow?old.Due:DateTimeOffset.UtcNow).AddMinutes(15));return true;});await ReminderDetail(c,u,r.Id);break;}
-            case "rempause":{await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var r=GetReminder(u,int.Parse(a[1]));store.Change(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];if(old.Paused&&old.Due<=DateTimeOffset.UtcNow)old=CommunityRules.NextReminder(old,DateTimeOffset.UtcNow)??CommunityRules.Reschedule(old,DateTimeOffset.UtcNow.AddMinutes(1));d.Reminders[i]=old with{Paused=!old.Paused};return true;});await ReminderDetail(c,u,r.Id);break;}
+            case "remdelay":{await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var r=GetReminder(u,int.Parse(a[1]));await store.ChangeAsync(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];d.Reminders[i]=CommunityRules.Reschedule(old,(old.Due>DateTimeOffset.UtcNow?old.Due:DateTimeOffset.UtcNow).AddMinutes(15));return true;});await ReminderDetail(c,u,r.Id);break;}
+            case "rempause":{await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var r=GetReminder(u,int.Parse(a[1]));await store.ChangeAsync(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];if(old.Paused&&old.Due<=DateTimeOffset.UtcNow)old=CommunityRules.NextReminder(old,DateTimeOffset.UtcNow)??CommunityRules.Reschedule(old,DateTimeOffset.UtcNow.AddMinutes(1));d.Reminders[i]=old with{Paused=!old.Paused};return true;});await ReminderDetail(c,u,r.Id);break;}
             case "remremove":GetReminder(u,int.Parse(a[1]));await Confirm(c,u,"reminders","remove-"+a[1],"Anulować przypomnienie?");break;
-            case "current":{if(!Admin(u))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var book=store.Change(d=>{if(d.VotingOpen)throw new ArgumentException("Najpierw zamknij głosowanie.");var p=d.Proposals.FirstOrDefault(x=>x.Id==int.Parse(value))??throw new ArgumentException("Propozycja nie istnieje.");d.CurrentClubBook=p;return p;});await Result(c,u,"club","Aktualna lektura: "+book.Title);break;}
+            case "current":{if(!Admin(u))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var book=await store.ChangeAsync(d=>{if(d.VotingOpen)throw new ArgumentException("Najpierw zamknij głosowanie.");var p=d.Proposals.FirstOrDefault(x=>x.Id==int.Parse(value))??throw new ArgumentException("Propozycja nie istnieje.");d.CurrentClubBook=p;return p;});await Result(c,u,"club","Aktualna lektura: "+book.Title);break;}
             case "proposal":await Confirm(c,u,"club","withdraw-"+value,"Wycofać tę propozycję?");break;
             case "questions":await QuestionList(c,u,int.Parse(a[1]));break;
             case "question":{if(!Admin(u))throw new ArgumentException("Brak uprawnień.");var question=store.Read(d=>d.Questions[ValidateQuestion(d,value)]);
@@ -294,7 +293,7 @@ public sealed partial class PanelFeature
         if(route=="daily"||route=="threads"||route=="club"&&(key is "reset" or "zamknij"))if(!Admin(u))throw new ArgumentException("Brak uprawnień.");
         await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());string result;
         if(route=="daily"&&key.StartsWith("qremove-")){
-            store.Change(d=>{d.Questions.RemoveAt(ValidateQuestion(d,key[8..]));d.NextQuestion=0;return true;});result="Usunięto pytanie.";
+            await store.ChangeAsync(d=>{d.Questions.RemoveAt(ValidateQuestion(d,key[8..]));d.NextQuestion=0;return true;});result="Usunięto pytanie.";
         }else if(route=="daily"&&key=="teraz")result=await community.PublishDailyNowAsync(u);
         else{
             var args=new Dictionary<string,object?>();var action=key;
@@ -302,7 +301,7 @@ public sealed partial class PanelFeature
             if(key.StartsWith("withdraw-")){args["id"]=int.Parse(key[9..]);action="wycofaj";}
             result=await community.ExecutePanelAsync(route,new(action,args),u);
         }
-        var(e,components)=Render(u,route,result);await Finish(c,e,components);
+        var(e,components)=await Render(u,route,result);await Finish(c,e,components);
     }
     private SocketTextChannel ThreadChannel(SocketGuildUser u,ulong id)
     {
@@ -329,16 +328,16 @@ public sealed partial class PanelFeature
         string route,result;
         await InteractionTelemetry.ObserveAsync(m,m.DeferAsync());
         switch(a[0]){
-            case "book":route="books";values["id"]=int.Parse(a[1]);if(a[2]=="ocena"&&!values.ContainsKey("notatka"))values["notatka"]="";result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
+            case "book":route="books";values["id"]=int.Parse(a[1]);if(a[2]=="ocena"&&!values.ContainsKey("notatka"))values["notatka"]="";result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=await RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
             case "librarysearch":{
                 var q=Get("query");if(q.Length==0)throw new ArgumentException("Wpisz tytuł lub autora.");foreach(var item in _librarySearches)if(item.Value.Expires<=DateTimeOffset.UtcNow||item.Value.Owner==u.Id)_librarySearches.TryRemove(item.Key,out _);
-                if(_librarySearches.Count>=500)throw new ArgumentException("Za dużo aktywnych wyszukiwań.");var token=Guid.NewGuid().ToString("N");_librarySearches[token]=new(u.Id,q,DateTimeOffset.UtcNow.AddMinutes(15));var (searchEmbed,searchComponents)=LibraryPage(u,"q-"+token,0);await Finish(m,searchEmbed,searchComponents);return true;}
-            case "remedit":route="reminders";var r=GetReminder(u,int.Parse(a[1]));if(Get("tekst").Length==0)throw new ArgumentException("Treść nie może być pusta.");store.Change(d=>{var i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=d.Reminders[i] with{Text=Get("tekst")};return true;});result="Zmieniono treść.";break;
-            case "qedit":route="daily";if(!Admin(u)||Get("tekst").Length==0)throw new ArgumentException("Brak uprawnień lub puste pytanie.");store.Change(d=>{d.Questions[ValidateQuestion(d,a[1])]=Get("tekst");return true;});result="Zmieniono pytanie.";break;
+                if(_librarySearches.Count>=500)throw new ArgumentException("Za dużo aktywnych wyszukiwań.");var token=Guid.NewGuid().ToString("N");_librarySearches[token]=new(u.Id,q,DateTimeOffset.UtcNow.AddMinutes(15));var (searchEmbed,searchComponents)=await LibraryPage(u,"q-"+token,0);await Finish(m,searchEmbed,searchComponents);return true;}
+            case "remedit":route="reminders";var r=GetReminder(u,int.Parse(a[1]));if(Get("tekst").Length==0)throw new ArgumentException("Treść nie może być pusta.");await store.ChangeAsync(d=>{var i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=d.Reminders[i] with{Text=Get("tekst")};return true;});result="Zmieniono treść.";break;
+            case "qedit":route="daily";if(!Admin(u)||Get("tekst").Length==0)throw new ArgumentException("Brak uprawnień lub puste pytanie.");await store.ChangeAsync(d=>{d.Questions[ValidateQuestion(d,a[1])]=Get("tekst");return true;});result="Zmieniono pytanie.";break;
             case "date":{
                 var mode=a[1];route=DateRoute(mode);CheckDateAccess(u,mode);
                 var date=ParseDay(a[2]).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)+" "+Get("hour")+":"+Get("minute");
-                if(mode.StartsWith("reschedule-")){var old=GetReminder(u,int.Parse(mode[11..]));if(!CommunityRules.TryLocalDate(date,Warsaw,out var due)||due<=DateTimeOffset.UtcNow||Get("tekst").Length==0)throw new ArgumentException("Wybierz przyszły termin i podaj treść.");store.Change(d=>{var i=d.Reminders.FindIndex(x=>x.Id==old.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=CommunityRules.Reschedule(d.Reminders[i],due) with{Text=Get("tekst")};return true;});result="Zmieniono termin.";break;}
+                if(mode.StartsWith("reschedule-")){var old=GetReminder(u,int.Parse(mode[11..]));if(!CommunityRules.TryLocalDate(date,Warsaw,out var due)||due<=DateTimeOffset.UtcNow||Get("tekst").Length==0)throw new ArgumentException("Wybierz przyszły termin i podaj treść.");await store.ChangeAsync(d=>{var i=d.Reminders.FindIndex(x=>x.Id==old.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=CommunityRules.Reschedule(d.Reminders[i],due) with{Text=Get("tekst")};return true;});result="Zmieniono termin.";break;}
                 values[mode=="event"?"start":mode=="round"?"koniec":"data"]=date;
                 result=await community.ExecutePanelAsync(route,new(mode switch{"event"=>"wydarzenie","round"=>"otworz","group"=>"termin-grupowy",_=>"termin"},values),u);break;}
             case "roundnone":route="club";if(!Admin(u))throw new ArgumentException("Brak uprawnień.");result=await community.ExecutePanelAsync(route,new("otworz",values),u);break;
@@ -353,9 +352,9 @@ public sealed partial class PanelFeature
             case "threadsave":{
                 route="threads";var ch=ThreadChannel(u,ulong.Parse(a[1]));var minutes=int.Parse(Get("minuty"));if(!CommunityRules.ValidArchive(minutes)||Get("nazwa").Length==0)throw new ArgumentException("Nieprawidłowe ustawienia.");
                 if(Get("powitanie").Length>0&&!ch.Guild.CurrentUser.GetPermissions(ch).SendMessagesInThreads)throw new ArgumentException("Bot potrzebuje Send Messages in Threads.");
-                store.Change(d=>d.Threads[ch.Id]=new ThreadSettings(Get("nazwa"),minutes,Get("powitanie")));result="Zapisano ustawienia. Przykład: "+CommunityRules.ThreadName(Get("nazwa"),u.Username,ch.Name);break;}
+                await store.ChangeAsync(d=>d.Threads[ch.Id]=new ThreadSettings(Get("nazwa"),minutes,Get("powitanie")));result="Zapisano ustawienia. Przykład: "+CommunityRules.ThreadName(Get("nazwa"),u.Username,ch.Name);break;}
             default:throw new ArgumentException("Nieznany formularz.");
         }
-        var(e,components)=Render(u,route,result);await Finish(m,e,components);return true;
+        var(e,components)=await Render(u,route,result);await Finish(m,e,components);return true;
     }
 }

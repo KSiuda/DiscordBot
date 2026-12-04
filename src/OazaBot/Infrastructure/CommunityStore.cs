@@ -43,7 +43,7 @@ public sealed class CommunityData
 public sealed class CommunityStore
 {
     private readonly string _path;
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1,1);
     private CommunityData _data;
     private readonly PostgresCommunityPersistence? _postgres;
     public CommunityStore(string path,PostgresCommunityPersistence? postgres=null,bool importLegacy=false,string? legacyChannelsPath=null)
@@ -56,26 +56,31 @@ public sealed class CommunityStore
     }
     public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
     public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();
+    public Task<CommunityBackup> ExportAsync(ulong guildId,ChannelStore channels,CancellationToken ct=default)=>_postgres is not null?_postgres.ExportAsync(ct):Task.FromResult(new CommunityBackup(2,guildId,DateTimeOffset.UtcNow,Read(d=>d),channels.List(),null));
     public bool Probe()=>_postgres?.Probe()??true;
+    public Task<bool> ProbeAsync(CancellationToken ct=default)=>_postgres?.ProbeAsync(ct)??Task.FromResult(true);
     public T Read<T>(Func<CommunityData,T> read) => read(Volatile.Read(ref _data).Snapshot());
-    public T Change<T>(Func<CommunityData,T> change)
+    public T Change<T>(Func<CommunityData,T> change)=>ChangeAsync(change).GetAwaiter().GetResult();
+    public async Task<T> ChangeAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)
     {
-        lock (_gate)
+        await _gate.WaitAsync(ct);
+        try
         {
             var next = _data.Snapshot();
             var result = change(next);
-            if(_postgres is not null){_postgres.Save(_data,next);Volatile.Write(ref _data,next.Snapshot());return result;}
+            if(_postgres is not null){await _postgres.SaveAsync(_data,next,ct);Volatile.Write(ref _data,next.Snapshot());return result;}
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, JsonSerializer.Serialize(next));
+                await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(next),ct);
                 File.Move(temp, _path, true);
                 Volatile.Write(ref _data,next.Snapshot());
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
             return result;
         }
+        finally{_gate.Release();}
     }
 }
 
