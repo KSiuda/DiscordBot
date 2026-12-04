@@ -36,7 +36,7 @@ public sealed class CommunityData
     public SocialData Social { get; set; } = new();
     public int NextId { get; set; } = 1;
     // Records are immutable; copy collections and nested mutable history, not every record via JSON.
-    public CommunityData Snapshot(bool includeItems=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Social=Social.Snapshot(),NextId=NextId};
+    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Social=includeSocial?Social.Snapshot():new(),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
@@ -57,26 +57,32 @@ public sealed class CommunityStore
     }
     public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
     public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();
-    public Task<CommunityBackup> ExportAsync(ulong guildId,ChannelStore channels,CancellationToken ct=default)=>_postgres is not null?_postgres.ExportAsync(ct):Task.FromResult(new CommunityBackup(2,guildId,DateTimeOffset.UtcNow,Read(d=>d),channels.List(),null));
+    public Task<CommunityBackup> ExportAsync(ulong guildId,ChannelStore channels,CancellationToken ct=default)=>_postgres is not null?_postgres.ExportAsync(ct):Task.FromResult(new CommunityBackup(2,guildId,DateTimeOffset.UtcNow,Read(d=>d,includeSocial:true),channels.List(),null));
     public bool Probe()=>_postgres?.Probe()??true;
     public Task<bool> ProbeAsync(CancellationToken ct=default)=>_postgres?.ProbeAsync(ct)??Task.FromResult(true);
-    public T Read<T>(Func<CommunityData,T> read) => read(Volatile.Read(ref _data).Snapshot());
+    public T Read<T>(Func<CommunityData,T> read,bool includeSocial=false) => read(Volatile.Read(ref _data).Snapshot(includeSocial:includeSocial));
+    public T ReadSocial<T>(Func<CommunityData,T> read)=>read(Volatile.Read(ref _data).Snapshot(includeItems:false));
     public T Change<T>(Func<CommunityData,T> change)=>ChangeAsync(change).GetAwaiter().GetResult();
-    public async Task<T> ChangeAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)
+    public Task<T> ChangeAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)=>ChangeCoreAsync(change,false,ct);
+    public Task<T> ChangeSocialAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)=>ChangeCoreAsync(change,true,ct);
+    private async Task<T> ChangeCoreAsync<T>(Func<CommunityData,T> change,bool social,CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try
         {
-            var next = _data.Snapshot();
+            var next = _data.Snapshot(includeSocial:social);
             var result = change(next);
-            if(_postgres is not null){await _postgres.SaveAsync(_data,next,ct);Volatile.Write(ref _data,next.Snapshot());return result;}
+            if(!social)next.Social=_data.Social;
+            // Published collections must not be mutable through callback results.
+            var published=next.Snapshot(includeSocial:social);if(!social)published.Social=_data.Social;
+            if(_postgres is not null){await _postgres.SaveAsync(_data,next,ct);Volatile.Write(ref _data,published);return result;}
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(next),ct);
                 File.Move(temp, _path, true);
-                Volatile.Write(ref _data,next.Snapshot());
+                Volatile.Write(ref _data,published);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
             return result;
