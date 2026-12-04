@@ -57,9 +57,27 @@ public sealed class BookIntegrationTests
     public void KnownDistinctEditionsAreNotMerged()
     {
         var first=new Book(1,1,"Same","Author",200,DateTimeOffset.UtcNow,Isbn:"9780306406157");
-        var second=first with{Id=2,Isbn:"9780131103627"};
+        var second=first with{Id=2,Isbn="9780131103627"};
         Assert.False(BookIdentity.Same(first,second));
-        Assert.True(BookIdentity.Same(first,first with{Id=3,Isbn:"0306406152"}));
+        Assert.True(BookIdentity.Same(first,first with{Id=3,Isbn="0306406152"}));
+    }
+    [Fact]
+    public void DailyRecurrencePreservesWarsawTimeAcrossDst()
+    {
+        var due=new DateTimeOffset(2027,3,27,9,0,0,TimeSpan.FromHours(1));
+        var d=new CommunityData();CommunityRules.AddReminder(d,1,0,due,"test",1440);
+        var next=CommunityRules.NextReminder(d.Reminders[0],due)!;
+        Assert.Equal(new DateTimeOffset(2027,3,28,9,0,0,TimeSpan.FromHours(2)),next.Due);
+    }
+    [Fact]
+    public void MonthlyRecurrenceRetainsOriginalDay()
+    {
+        var due=new DateTimeOffset(2027,1,31,9,0,0,TimeSpan.FromHours(1));
+        var d=new CommunityData();CommunityRules.AddReminder(d,1,0,due,"test",-1);
+        var feb=CommunityRules.NextReminder(d.Reminders[0],due)!;
+        Assert.Equal(28,feb.Due.Day);Assert.Equal(2,feb.Due.Month);
+        var mar=CommunityRules.NextReminder(feb,feb.Due)!;
+        Assert.Equal(31,mar.Due.Day);Assert.Equal(3,mar.Due.Month);
     }
     [Theory]
     [InlineData("https://evil.example/cover.png")]
