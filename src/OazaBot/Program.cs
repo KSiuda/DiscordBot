@@ -16,14 +16,16 @@ builder.Services.AddSingleton(new DiscordSocketClient(new DiscordSocketConfig
     MessageCacheSize = 0
 }));
 var path = builder.Configuration["Storage:Path"] ?? "App_Data/autothreads.json";
-builder.Services.AddSingleton(new ChannelStore(Path.GetFullPath(path, builder.Environment.ContentRootPath)));
+var channelPath=Path.GetFullPath(path,builder.Environment.ContentRootPath);
 var provider=builder.Configuration["Storage:Provider"]??"Json";
 if(provider is not ("Json" or "Postgres"))throw new InvalidOperationException("Unknown Storage:Provider.");
 var connection=builder.Configuration.GetConnectionString("OazaBot");
 if(provider=="Postgres"&&string.IsNullOrWhiteSpace(connection))throw new InvalidOperationException("Set ConnectionStrings__OazaBot.");
-builder.Services.AddSingleton(new CommunityStore(Path.GetFullPath(path,builder.Environment.ContentRootPath)+".community.json",
+var storage=new CommunityStore(channelPath+".community.json",
     provider=="Postgres"?new PostgresCommunityPersistence(connection!,guildId):null,
-    builder.Configuration.GetValue<bool>("Storage:ImportLegacyJson")));
+    builder.Configuration.GetValue<bool>("Storage:ImportLegacyJson"),channelPath);
+builder.Services.AddSingleton(storage);
+builder.Services.AddSingleton(new ChannelStore(channelPath,provider=="Postgres"?storage:null));
 builder.Services.AddSingleton<CommunityFeature>();
 builder.Services.AddSingleton<PanelFeature>();
 builder.Services.AddHttpClient("book-catalog", c=>{c.Timeout=TimeSpan.FromSeconds(15);c.MaxResponseContentBufferSize=4*1024*1024;c.DefaultRequestHeaders.UserAgent.ParseAdd("OazaBot/0.3");})
@@ -40,8 +42,8 @@ builder.Services.AddHostedService<StorageBackupService>();
 var app = builder.Build();
 app.MapGet("/", () => Results.Text("OazaBot"));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
-app.MapGet("/health/ready", (DiscordSocketClient client, BotState state, CommunityStore storage) =>
-    client.ConnectionState == ConnectionState.Connected && state.CommandsRegistered && storage.Probe()
+app.MapGet("/health/ready", (DiscordSocketClient client, BotState state, CommunityStore communityStorage) =>
+    client.ConnectionState == ConnectionState.Connected && state.CommandsRegistered && communityStorage.Probe()
         ? Results.Ok(new { status = "ready" })
         : Results.Json(new { status = "not-ready" }, statusCode: 503));
 // Detailed counters are disabled unless an operator configures a secret.
