@@ -18,7 +18,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     private static string Encode<T>(T value)=>JsonSerializer.Serialize(value);
     private static T Decode<T>(string value) where T:class=>JsonSerializer.Deserialize<T>(value)??throw new InvalidDataException("Invalid PostgreSQL payload.");
 
-    public CommunityData Load(string legacyPath,bool importLegacy)
+    public CommunityData Load(string legacyPath,bool importLegacy,string? legacyChannelsPath=null)
     {
         using var db=Context();
         db.Database.ExecuteSqlRaw("""
@@ -35,10 +35,12 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
         using var tx=db.Database.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
         var state=db.States.AsNoTracking().SingleOrDefault(x=>x.Scope==_scope);
         if(state is null){
-            if(File.Exists(legacyPath)&&!importLegacy)throw new InvalidOperationException("Legacy JSON exists. Back it up and explicitly enable Storage:ImportLegacyJson.");
-            var initial=importLegacy
+            if((File.Exists(legacyPath)||File.Exists(legacyChannelsPath))&&!importLegacy)throw new InvalidOperationException("Legacy JSON exists. Back it up and explicitly enable Storage:ImportLegacyJson.");
+            var initial=importLegacy&&File.Exists(legacyPath)
                 ? Decode<CommunityData>(File.ReadAllText(legacyPath))
                 : new CommunityData();
+            if(importLegacy&&!File.Exists(legacyPath)&&!File.Exists(legacyChannelsPath))throw new FileNotFoundException("Legacy storage not found; import stopped.");
+            if(importLegacy&&File.Exists(legacyChannelsPath))initial.EnabledChannels=Decode<HashSet<ulong>>(File.ReadAllText(legacyChannelsPath!));
             Validate(initial);
             db.States.Add(new StateRow{Scope=_scope,Revision=1,Payload=Core(initial)});
             db.SaveChanges();db.Items.AddRange(Rows(initial));db.SaveChanges();tx.Commit();
