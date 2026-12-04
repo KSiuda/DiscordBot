@@ -12,6 +12,7 @@ public sealed record Proposal(int Id, ulong Owner, string Title, string Author, 
 public sealed record ClubResult(string Name, DateTimeOffset Closed, List<Proposal> Proposals, Dictionary<int,int> Counts);
 public sealed class CommunityData
 {
+    public HashSet<ulong> EnabledChannels { get; set; } = [];
     public Dictionary<ulong, ThreadSettings> Threads { get; set; } = [];
     public List<Reminder> Reminders { get; set; } = [];
     public List<ReminderDelivery> ReminderDeliveries { get; set; } = [];
@@ -34,7 +35,7 @@ public sealed class CommunityData
     public Dictionary<string,int> ReadingGoals { get; set; } = [];
     public int NextId { get; set; } = 1;
     // Records are immutable; copy collections and nested mutable history, not every record via JSON.
-    public CommunityData Snapshot(bool includeItems=true)=>new(){Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),NextId=NextId};
+    public CommunityData Snapshot(bool includeItems=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
@@ -45,14 +46,16 @@ public sealed class CommunityStore
     private readonly object _gate = new();
     private CommunityData _data;
     private readonly PostgresCommunityPersistence? _postgres;
-    public CommunityStore(string path,PostgresCommunityPersistence? postgres=null,bool importLegacy=false)
+    public CommunityStore(string path,PostgresCommunityPersistence? postgres=null,bool importLegacy=false,string? legacyChannelsPath=null)
     {
         _path = Path.GetFullPath(path);
         _postgres=postgres;
-        _data = postgres is not null ? postgres.Load(_path,importLegacy) : File.Exists(_path)
+        _data = postgres is not null ? postgres.Load(_path,importLegacy,legacyChannelsPath) : File.Exists(_path)
             ? JsonSerializer.Deserialize<CommunityData>(File.ReadAllText(_path)) ?? throw new InvalidDataException("Invalid community data")
             : new CommunityData();
     }
+    public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
+    public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();
     public bool Probe()=>_postgres?.Probe()??true;
     public T Read<T>(Func<CommunityData,T> read) => read(Volatile.Read(ref _data).Snapshot());
     public T Change<T>(Func<CommunityData,T> change)
