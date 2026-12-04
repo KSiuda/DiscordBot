@@ -373,6 +373,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             var owner=component.User.Id;
             if(p[0]=="remdm"){
                 if(!int.TryParse(p[1],out var id)||p[2] is not ("done" or "15" or "60" or "1440"))throw new ArgumentException("Nieprawidłowa operacja.");
+                await component.DeferAsync();
                 var result=store.Change(d=>{
                     var item=d.ReminderDeliveries.FirstOrDefault(x=>x.Id==id&&x.Owner==owner&&x.Expires>DateTimeOffset.UtcNow);
                     if(item is null)throw new ArgumentException("Przypomnienie zostało już obsłużone lub wygasło.");
@@ -380,11 +381,11 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     d.ReminderDeliveries.Remove(item);
                     return p[2]=="done"?"✓ Wykonane.":$"🔔 Odłożono o {p[2]} min.";
                 });
-                await component.UpdateAsync(m=>{m.Content=component.Message.Content+"\n\n"+result;m.Components=new ComponentBuilder().Build();m.AllowedMentions=AllowedMentions.None;});return;
+                await component.ModifyOriginalResponseAsync(m=>{m.Content=component.Message.Content+"\n\n"+result;m.Components=new ComponentBuilder().Build();m.AllowedMentions=AllowedMentions.None;});return;
             }
             if(p[0]!="clubdm")throw new ArgumentException("Nieznana operacja.");
             if(p[2]=="unsubscribe"){
-                store.Change(d=>{d.ClubPending.Remove(owner);return d.ClubSubscribers.Remove(owner);});await component.UpdateAsync(m=>{m.Content="Wyłączono powiadomienia klubu.";m.Components=new ComponentBuilder().Build();});return;
+                await component.DeferAsync();store.Change(d=>{d.ClubPending.Remove(owner);return d.ClubSubscribers.Remove(owner);});await component.ModifyOriginalResponseAsync(m=>{m.Content="Wyłączono powiadomienia klubu.";m.Components=new ComponentBuilder().Build();});return;
             }
             var guild=client.GetGuild(settings.GuildId);
             await component.DeferAsync();
