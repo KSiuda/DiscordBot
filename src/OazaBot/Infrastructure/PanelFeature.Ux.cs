@@ -48,12 +48,12 @@ public sealed partial class PanelFeature
             _=>true});
         return true;
     }
-    private static ComponentBuilder Back(SocketGuildUser user,string route)=>new ComponentBuilder()
+    private static ComponentBuilder Back(SocketGuildUser user,string route)=>PanelRows.Create()
         .WithButton("Wstecz",Id(user.Id,"nav",route),ButtonStyle.Secondary,row:4)
         .WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:4)
         .WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:4);
     private static async Task Update(SocketMessageComponent component,string title,string body,ComponentBuilder buttons)
-        {var embed=EmbedFor(title,body);var components=buttons.Build();if(component.HasResponded)await Finish(component,embed,components);else await component.UpdateAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});}
+        {var embed=EmbedFor(title,body);var components=PanelRows.Build(buttons);if(component.HasResponded)await Finish(component,embed,components);else await component.UpdateAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});}
     private static async Task Finish(SocketInteraction interaction,Embed embed,MessageComponent components)
         =>await interaction.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
     private async Task Result(SocketMessageComponent component,SocketGuildUser user,string route,string result)
@@ -121,7 +121,7 @@ public sealed partial class PanelFeature
             foreach(var x in slice)menu.AddOption(Short(x.Title),x.Id.ToString(),Short(x.Author+" • "+BookStatusLabel(x.Status)));b.WithSelectMenu(menu,row:1);}
         Pager(b,user,"books."+filter,page,items.Length);
         b.WithButton("Szukaj w moich książkach",Uid(user,"librarysearch"),row:3);
-        return (EmbedFor("📚 "+(query.Length>0?"Wyniki: "+Clip(query,100):BookStatusLabel(filter)),$"{items.Length} książek • strona {page+1}/{Math.Max(1,(items.Length+19)/20)}\n"+(slice.Length==0?"Brak książek.":string.Join("\n",slice.Select(x=>$"• **{Short(x.Title,100)}** — {Short(x.Author,70)}"+(x.Status=="czytana"&&x.Pages>0?$" • {Math.Round(100.0*x.Progress/x.Pages)}%":""))))),b.Build());
+        return (EmbedFor("📚 "+(query.Length>0?"Wyniki: "+Clip(query,100):BookStatusLabel(filter)),$"{items.Length} książek • strona {page+1}/{Math.Max(1,(items.Length+19)/20)}\n"+(slice.Length==0?"Brak książek.":string.Join("\n",slice.Select(x=>$"• **{Short(x.Title,100)}** — {Short(x.Author,70)}"+(x.Status=="czytana"&&x.Pages>0?$" • {Math.Round(100.0*x.Progress/x.Pages)}%":""))))),PanelRows.Build(b));
     }
     private async Task BookDetail(SocketMessageComponent component,SocketGuildUser user,int id)
     {
@@ -141,7 +141,7 @@ public sealed partial class PanelFeature
         if(x.Status=="przeczytana")b.WithButton("Data ukończenia",Uid(user,"bookdate."+id),row:2);
         var e=new EmbedBuilder().WithTitle(Clip(x.Title,256)).WithDescription($"{x.Author}\n{BookStatusLabel(x.Status)}\n{(x.Pages>0?$"{progressBar} {pct}% • {(x.Status=="przeczytana"?x.Pages:x.Progress)}/{x.Pages} stron":"Nieznana liczba stron")}\nOcena: {(x.Rating is {} rating?$"{rating}/10":"—")}\n"+(x.Status=="przeczytana"?$"Ukończono: {(x.Finished==DateTimeOffset.MinValue?"brak daty":x.Finished.ToString("dd.MM.yyyy"))}\n":"")+Clip(x.Note,1000)+(result is null?"":"\n\n"+Clip(result,200))).WithColor(new Color(0xD6A34A));
         if(CatalogJson.SafeCover(x.CoverUrl) is {} cover)e.WithThumbnailUrl(cover);
-        return (e.Build(),b.Build());
+        return (e.Build(),PanelRows.Build(b));
     }
     private async Task ReminderList(SocketMessageComponent component,SocketGuildUser user,bool group,int page)
     {
@@ -344,7 +344,7 @@ public sealed partial class PanelFeature
             case "thread":{
                 route="threads";var ch=ThreadChannel(u,ulong.Parse(Get("kanal")));
                 if(a[1]=="settings"){
-                    await Finish(m,EmbedFor("Konfiguracja kanału",$"<#{ch.Id}>"),Back(u,"threads").WithButton("Edytuj ustawienia",Uid(u,"threadedit."+ch.Id)).Build());return true;
+                    await Finish(m,EmbedFor("Konfiguracja kanału",$"<#{ch.Id}>"),PanelRows.Build(Back(u,"threads").WithButton("Edytuj ustawienia",Uid(u,"threadedit."+ch.Id))));return true;
                 }
                 bool enabled=a[1]=="enable";if(enabled){var perms=ch.Guild.CurrentUser.GetPermissions(ch);
                     if(!perms.ViewChannel||!perms.CreatePublicThreads||!perms.SendMessages||!perms.ReadMessageHistory)throw new ArgumentException("Bot potrzebuje View Channel, Create Public Threads, Send Messages i Read Message History.");}
