@@ -13,7 +13,7 @@ public sealed class ProjectionPerformanceTests
                     d.Social.Profiles[owner]=new(ShareStats:true,Bio:"test");
                     for(int j=0;j<10;j++)d.Reminders.Add(new(d.NextId++,owner,0,now.AddMinutes(j),"test"));
                 }
-                d.Access.Minimum[Feature.Reminders]=0;return true;
+                d.Access.Set(Feature.Reminders,AccessMode.Everyone);return true;
             });
             var first=store.DueReminders(now,50).First();
             Assert.True(store.ReminderCurrent(first));Assert.Equal(2500,store.StatsOwners().Count);
@@ -30,7 +30,7 @@ public sealed class ProjectionPerformanceTests
             long projected=GC.GetAllocatedBytesForCurrentThread()-start;
             Assert.True(projected*10<legacy,$"legacy={legacy} projected={projected}");
             var owners=store.StatsOwners();owners.Clear();Assert.Equal(2500,store.StatsOwners().Count);
-            await store.ChangeAccessAsync(1,p=>p.Minimum[Feature.Reminders]=-1);
+            await store.ChangeAccessAsync(1,p=>p.Set(Feature.Reminders,AccessMode.Disabled));
             Assert.Empty(store.DueReminders(now,50));Assert.False(store.ReminderCurrent(first));
         }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
     }

@@ -4,46 +4,59 @@ using Xunit;
 public sealed class FeatureAccessTests
 {
     [Fact]
-    public void HighestRoleWinsAndRolesDoNotStack()
+    public void AnySelectedRoleGrantsAccessWithoutNumericLevels()
     {
-        var p=new FeaturePolicy{LevelRoles=new(){{10,1},{11,2},{12,11},{13,21}},Minimum=new(){{Feature.Library,11},{Feature.Bingo,21}}};
-        Assert.Equal(21,FeatureAccessService.Level(p,new ulong[]{10,11,12,13}));
+        var p=new FeaturePolicy();p.Set(Feature.Library,AccessMode.Roles,[12,13]);p.Set(Feature.Bingo,AccessMode.Roles,[13,90]);
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{12}).Allowed);
-        Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{10,11,12}).Allowed);
-        Assert.True(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{13}).Allowed);
-        Assert.False(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{999}).Allowed);
+        Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{13}).Allowed);
+        Assert.False(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{11,99}).Allowed);
+        Assert.True(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{90}).Allowed);
+        Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{12}).Allowed);
     }
     [Fact]
-    public void ClubRequiresExplicitRoleRegardlessOfLevel()
+    public void ClubRetainsExplicitRoleRestriction()
     {
-        var p=new FeaturePolicy{LevelRoles=new(){{13,21}},ClubRoleId=90};
+        var p=new FeaturePolicy();p.Set(Feature.BookClub,AccessMode.Roles,[90]);
         Assert.True(FeatureAccessService.Evaluate(p,Feature.BookClub,new ulong[]{90}).Allowed);
         Assert.False(FeatureAccessService.Evaluate(p,Feature.BookClub,new ulong[]{13}).Allowed);
-        p.ClubRoleId=0;Assert.False(FeatureAccessService.Evaluate(p,Feature.BookClub,new ulong[]{90,13}).Allowed);
+        Assert.True(FeatureAccessService.Evaluate(p,Feature.BookClub,Array.Empty<ulong>(),admin:true).Allowed);
+        Assert.Throws<ArgumentException>(()=>p.Set(Feature.BookClub,AccessMode.Everyone));
     }
     [Fact]
     public void UnconfiguredModulesAreAdministrationOnly()
     {
-        var p=new FeaturePolicy{LevelRoles=new(){{10,100}}};
+        var p=new FeaturePolicy();
         foreach(var f in Enum.GetValues<Feature>()){
-            Assert.False(FeatureAccessService.Evaluate(p,f,Array.Empty<ulong>()).Allowed);
             Assert.False(FeatureAccessService.Evaluate(p,f,new ulong[]{10}).Allowed);
-            Assert.Equal(-2,p.Threshold(f));
+            Assert.Equal(AccessMode.Administration,p.Mode(f));
             Assert.True(FeatureAccessService.Evaluate(p,f,Array.Empty<ulong>(),admin:true).Allowed);
         }
-        p.Minimum[Feature.Library]=1;
-        Assert.False(FeatureAccessService.Evaluate(p,Feature.Library,Array.Empty<ulong>()).Allowed);
+        p.Set(Feature.Library,AccessMode.Roles,[10]);p.Set(Feature.Bingo,AccessMode.Everyone);
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{10}).Allowed);
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,Array.Empty<ulong>(),admin:true).Allowed);
-        p.Minimum[Feature.Bingo]=0;
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Bingo,Array.Empty<ulong>()).Allowed);
-        p.Minimum[Feature.Bingo]=-1;
+        p.Set(Feature.Bingo,AccessMode.Disabled);p.Set(Feature.BookClub,AccessMode.Disabled);
         Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{10}).Allowed);
         Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,Array.Empty<ulong>(),admin:true).Allowed);
-        p.Minimum[Feature.BookClub]=-1;p.ClubRoleId=90;
         Assert.False(FeatureAccessService.Evaluate(p,Feature.BookClub,new ulong[]{90},admin:true).Allowed);
         Assert.True(FeatureAccessService.ShowButton(new(false,"disabled"),true));
         Assert.False(FeatureAccessService.ShowButton(new(false,"disabled"),false));
+        Assert.Throws<ArgumentException>(()=>p.Set(Feature.Library,AccessMode.Roles,[]));
+        Assert.Throws<ArgumentException>(()=>p.Set(Feature.Library,AccessMode.Roles,[0UL]));
+        Assert.Throws<ArgumentException>(()=>p.Set(Feature.Library,AccessMode.Roles,Enumerable.Range(1,26).Select(n=>(ulong)n)));
+    }
+    [Fact]
+    public void LegacyThresholdMigrationPreservesExactRoleEligibility()
+    {
+        var p=new FeaturePolicy{LevelRoles=new(){{10,1},{11,2},{12,11},{13,21}},Minimum=new(){{Feature.Library,11},{Feature.Bingo,-1},{Feature.Reminders,0},{Feature.Challenges,999}},ClubRoleId=90};
+        p.MigrateLegacy();
+        Assert.Equal(new ulong[]{12,13},p.Rule(Feature.Library).RoleIds);
+        Assert.Equal(new ulong[]{90},p.Rule(Feature.BookClub).RoleIds);
+        Assert.Equal(AccessMode.Disabled,p.Mode(Feature.Bingo));
+        Assert.Equal(AccessMode.Everyone,p.Mode(Feature.Reminders));
+        Assert.Equal(AccessMode.Administration,p.Mode(Feature.Challenges));
+        Assert.Empty(p.LevelRoles);Assert.Empty(p.Minimum);Assert.Equal(0UL,p.ClubRoleId);
+        p.MigrateLegacy();Assert.Equal(new ulong[]{12,13},p.Rule(Feature.Library).RoleIds);
     }
     [Theory]
     [InlineData("panel:123:nav:clubadmin",Feature.BookClub)]
@@ -79,14 +92,14 @@ public sealed class FeatureAccessTests
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
         try{
             var a=new CommunityStore(Path.Combine(dir,"a.json"));var b=new CommunityStore(Path.Combine(dir,"b.json"));
-            await a.ChangeAsync(d=>{d.Access.LevelRoles[10]=21;d.Access.Minimum[Feature.Library]=21;d.Access.ClubRoleId=90;return true;});
-            var detached=a.ReadAccess();detached.ClubRoleId=0;detached.LevelRoles.Clear();
-            Assert.Equal(90UL,a.ReadAccess().ClubRoleId);
-            Assert.Equal(0UL,b.ReadAccess().ClubRoleId);
+            await a.ChangeAccessAsync(1,p=>{p.Set(Feature.Library,AccessMode.Roles,[10]);p.Set(Feature.BookClub,AccessMode.Roles,[90]);});
+            var detached=a.ReadAccess();detached.Rule(Feature.BookClub).RoleIds[0]=91;detached.Rules.Clear();
+            Assert.Equal(new ulong[]{90},a.ReadAccess().Rule(Feature.BookClub).RoleIds);
+            Assert.Equal(AccessMode.Administration,b.ReadAccess().Mode(Feature.BookClub));
             await a.ChangeSocialAsync(d=>true);
             var reload=new CommunityStore(Path.Combine(dir,"a.json"));
             Assert.True(FeatureAccessService.Evaluate(reload.ReadAccess(),Feature.Library,new ulong[]{10}).Allowed);
-            Assert.Equal(90UL,reload.ReadAccess().ClubRoleId);
+            Assert.Equal(new ulong[]{90},reload.ReadAccess().Rule(Feature.BookClub).RoleIds);
         }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
     }
 }

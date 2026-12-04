@@ -21,7 +21,7 @@ public sealed partial class PanelFeature
         var goal=d.ReadingGoals.GetValueOrDefault(CommunityRules.GoalKey(user.Id,LocalYear));
         var active=own.Count(b=>b.Status=="czytana");
         var reminder=d.Reminders.Where(r=>r.Owner==user.Id&&r.Channel==0&&!r.Paused).OrderBy(r=>r.Due).FirstOrDefault();
-        return $"**Twój poziom dostępu: {FeatureAccessService.Level(policy,roles)}**\n"+(Can(Feature.Library)?$"**Twój rok {LocalYear}**\n📚 {stats.Count} książek • {stats.Pages} stron\nCzytasz: {active}"+(goal>0?$" • Cel: {stats.Count}/{goal}":""):Admin(user)?"🔒 Biblioteczka: "+FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)user).Message:"")+
+        return (Admin(user)?"**Dostęp administracyjny**\n":"**Twój panel**\n")+(Can(Feature.Library)?$"**Twój rok {LocalYear}**\n📚 {stats.Count} książek • {stats.Pages} stron\nCzytasz: {active}"+(goal>0?$" • Cel: {stats.Count}/{goal}":""):Admin(user)?"🔒 Biblioteczka: "+FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)user).Message:"")+
             (Can(Feature.Reminders)?(reminder is null?"\n\nBrak nadchodzących przypomnień.":$"\n\n🔔 {Clip(reminder.Text,150)} • <t:{reminder.Due.ToUnixTimeSeconds()}:R>"):Admin(user)?"\n🔒 Przypomnienia: "+FeatureAccessService.Evaluate(policy,Feature.Reminders,(IGuildUser)user).Message:"")+
             (Can(Feature.BookClub)?(d.VotingOpen?$"\n📖 Głosowanie klubowe: {Clip(d.RoundName,100)}":"")+(d.CurrentClubBook is {} book?$"\n📖 Aktualna lektura: {Clip(book.Title,120)}":""):Admin(user)?"\n🔒 Klub: "+FeatureAccessService.Evaluate(policy,Feature.BookClub,(IGuildUser)user).Message:"");
     });}

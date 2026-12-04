@@ -33,12 +33,12 @@ public sealed class SecurityHardeningTests
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
         try{
             var path=Path.Combine(dir,"a.json");var store=new CommunityStore(path);
-            await store.ChangeAccessAsync(5,p=>p.Minimum[Feature.Library]=1);
-            await store.ChangeAccessAsync(5,p=>p.Minimum[Feature.Library]=1);
-            await store.ChangeAccessAsync(7,p=>p.ClubRoleId=90);
+            await store.ChangeAccessAsync(5,p=>p.Set(Feature.Library,AccessMode.Roles,[10]));
+            await store.ChangeAccessAsync(5,p=>p.Set(Feature.Library,AccessMode.Roles,[10]));
+            await store.ChangeAccessAsync(7,p=>p.Set(Feature.BookClub,AccessMode.Roles,[90]));
             var reload=new CommunityStore(path);var entries=reload.RecentAccessAudit();
-            Assert.Equal(2,entries.Length);Assert.Equal(7UL,entries[0].Actor);Assert.Equal("90",entries[0].After);
-            Assert.Equal("administracja",entries[1].Before);Assert.Equal("1",entries[1].After);
+            Assert.Equal(2,entries.Length);Assert.Equal(7UL,entries[0].Actor);Assert.Equal("role: 90",entries[0].After);
+            Assert.Equal("administracja",entries[1].Before);Assert.Equal("role: 10",entries[1].After);
             var list=new List<AccessAuditEntry>();var a=new FeaturePolicy();var b=new FeaturePolicy{ClubRoleId=90};
             for(var i=0;i<600;i++)AccessAuditRules.Record(list,a,b,5,DateTimeOffset.UtcNow);
             Assert.Equal(AccessAuditRules.Limit,list.Count);
