@@ -2,7 +2,7 @@ using System.Text.Json;
 namespace OazaBot.Infrastructure;
 
 // Logical export for single-instance deployment. PostgreSQL native backup/PITR is still recommended.
-public sealed class StorageBackupService(CommunityStore store,LibraryRepository library,ChannelStore channels,BotSettings settings,IConfiguration config,IHostEnvironment environment,ILogger<StorageBackupService> logger):BackgroundService
+public sealed class StorageBackupService(GuildRuntimeRegistry registry,IConfiguration config,IHostEnvironment environment,ILogger<StorageBackupService> logger):BackgroundService
 {
     private sealed record Backup(int Version,ulong GuildId,DateTimeOffset Created,CommunityData Community,ulong[] Channels);
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -16,6 +16,8 @@ public sealed class StorageBackupService(CommunityStore store,LibraryRepository 
             logger.LogError("Storage backup must be outside the deployed application directory");return;
         }
         while(!ct.IsCancellationRequested){
+            foreach(var g in registry.All){
+            var store=g.Store;var library=g.Library;var channels=g.Channels;var settings=g.Settings;
             try{
                 if(!store.Probe())throw new InvalidOperationException("Storage is not healthy.");
                 Directory.CreateDirectory(directory);
@@ -33,6 +35,7 @@ public sealed class StorageBackupService(CommunityStore store,LibraryRepository 
                 }finally{if(File.Exists(temp))File.Delete(temp);}
             }catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
             catch(Exception ex){logger.LogError(ex,"Logical backup failed");}
+            }
             await Task.Delay(TimeSpan.FromHours(6),ct);
         }
     }
