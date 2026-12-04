@@ -80,3 +80,11 @@ Biblioteczki prywatne; ręczne metadane, statusy planowana/czytana/przeczytana/p
 ## Interaktywne panele (feature/interactive-ui)
 
 /oaza, /biblioteczka, /przypomnienia, /klub, /administracja, /pomoc otwierają prywatne panele. Skróty biblioteczki przeniesiono do /ksiazki, klubu do /klub-komendy. Pozostałe skróty bez zmian. Formularze korzystają z tej samej logiki co komendy. Kanały w formularzach podaje się jako ID. Wyniki długich list mogą być skrócone w panelu; pełne wyniki dostępne przez skróty. Formularz otwiera nową prywatną odpowiedź; nawigacja przyciskami aktualizuje panel. Auto Threads nadal przez /autothread. Testy na żywo wymagane.
+
+## Katalog i import (0.3, gałąź rozwojowa)
+
+- /szukaj-ksiazki tytul [cel: biblioteczka lub klub] — Google Books (wydania) i Open Library (dzieła), prywatny wybór, karta i zapis.
+- /import-goodreads plik — oryginalny Goodreads CSV do 4 MB / 5000 wierszy. Import tylko dodaje; duplikaty pomija. Brak daty pozostaje nieznany, oceny 1–5 są zachowane i przeliczone na 2–10. Nie importuje recenzji.
+- /eksport-biblioteczki — prywatny CSV OazaBota, nie jest formatem importu Goodreads.
+- Opcjonalny Books__GoogleApiKey. Bez klucza Google może ograniczać zapytania. Open Library zwraca na razie dzieła, nie konkretne wydania; nieznana liczba stron = 0.
+- Brak automatycznej synchronizacji, brak scrapingu LubimyCzytać. Wyszukiwarka nie wysyła identyfikatora Discord do katalogów. Testy na żywo wymagane.
