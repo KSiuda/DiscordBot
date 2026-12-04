@@ -153,7 +153,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     {
         return Encode(data.Snapshot(includeItems:false,includeSocial:false));
     }
-    private static bool HasSocial(SocialData d)=>d.Profiles.Count+d.Buddies.Count+d.BuddyMembers.Count+d.Boards.Count+d.BingoEntries.Count+d.Challenges.Count+d.ChallengeMembers.Count>0;
+    private static bool HasSocial(SocialData d)=>d.ContestWatch is not null||d.Profiles.Count+d.Buddies.Count+d.BuddyMembers.Count+d.Boards.Count+d.BingoEntries.Count+d.Challenges.Count+d.ChallengeMembers.Count>0;
     private static string SocialCore(SocialData data)=>Encode(data.Snapshot(includeEntries:false));
     private BingoRow Bingo(BingoEntry e)=>new(){Scope=_scope,Board=e.Board,Owner=e.Owner.ToString(CultureInfo.InvariantCulture),Cell=e.Cell,Payload=Encode(e)};
     private async Task SaveSocialAsync(StorageContext db,SocialData old,SocialData next,CancellationToken ct)
