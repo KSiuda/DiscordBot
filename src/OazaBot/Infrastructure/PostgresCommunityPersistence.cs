@@ -128,6 +128,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
                 case "reminder":result.Reminders.Add(Decode<Reminder>(row.Payload));break;
                 case "delivery":result.ReminderDeliveries.Add(Decode<ReminderDelivery>(row.Payload));break;
                 case "library-v2" when separateLibrary:break;
+                case "social-v1":break;
                 default:throw new InvalidDataException("Unknown item kind.");
             }
         }
