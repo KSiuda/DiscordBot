@@ -54,7 +54,7 @@ public sealed partial class PanelFeature
     private static async Task Finish(SocketInteraction interaction,Embed embed,MessageComponent components)
         =>await interaction.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
     private async Task Result(SocketMessageComponent component,SocketGuildUser user,string route,string result)
-    {var (e,c)=Render(user,route,result);await Update(component,e.Title,e.Description,new ComponentBuilder().WithButton("Wróć",Id(user.Id,"nav",route)).WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary));}
+    {var (e,c)=Render(user,route,result);await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});}
     private async Task<bool> StartUxAsync(SocketMessageComponent component,SocketGuildUser user,Action action)
     {
         if(action.Module=="books"){
@@ -75,7 +75,7 @@ public sealed partial class PanelFeature
             if(action.Id=="wydarzenie"){await Calendar(component,user,"event",Today);return true;}
             if(action.Id is "reset" or "zamknij" or "unvote" or "subscribe"){
                 if(action.Id=="subscribe"){
-                    var enabled=store.Change(d=>d.ClubSubscribers.Contains(user.Id)?!d.ClubSubscribers.Remove(user.Id):d.ClubSubscribers.Add(user.Id));
+                    var enabled=store.Change(d=>{if(d.ClubSubscribers.Remove(user.Id)){d.ClubNotified.Remove(user.Id);return false;}d.ClubSubscribers.Add(user.Id);return true;});
                     await Result(component,user,"club",enabled?"Włączono powiadomienia DM.":"Wyłączono powiadomienia DM.");return true;
                 }
                 if(action.Id=="unvote"){var ok=store.Change(d=>d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>DateTimeOffset.UtcNow)&&d.Votes.Remove(user.Id));await Result(component,user,"club",ok?"Wycofano głos.":"Głosowanie niedostępne.");return true;}
@@ -273,11 +273,10 @@ public sealed partial class PanelFeature
     private async Task<bool> HandleUxModalAsync(SocketModal m,SocketGuildUser u,string key)
     {
         if(!key.StartsWith("ux."))return false;
-        var a=key[3..].Split('.');var values=ModalValues(m);string Get(string k)=>values.GetValueOrDefault(k)?.ToString()??"";
+        var a=key[3..].Split('.');if(a[0]=="import"){await catalogUi.ImportFromPanelAsync(m);return true;}var values=ModalValues(m);string Get(string k)=>values.GetValueOrDefault(k)?.ToString()??"";
         if(a[0]=="search"){await catalogUi.SearchFromPanelAsync(m,Get("query"),a[1]=="club"?"klub":"biblioteczka");return true;}
-        if(a[0]=="import"){await catalogUi.ImportFromPanelAsync(m);return true;}
         string route,result;
-        await m.DeferAsync(ephemeral:true);
+        await m.DeferAsync();
         switch(a[0]){
             case "book":route="books";values["id"]=int.Parse(a[1]);result=await community.ExecutePanelAsync(route,new(a[2],values),u);break;
             case "remedit":route="reminders";var r=GetReminder(u,int.Parse(a[1]));if(Get("tekst").Length==0)throw new ArgumentException("Treść nie może być pusta.");store.Change(d=>{var i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=d.Reminders[i] with{Text=Get("tekst")};return true;});result="Zmieniono treść.";break;
