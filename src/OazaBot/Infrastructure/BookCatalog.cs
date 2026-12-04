@@ -42,12 +42,16 @@ public sealed class BookCatalog(IEnumerable<IBookMetadataProvider> providers,ILo
 {
     private readonly MemoryCache _cache=new(new MemoryCacheOptions{SizeLimit=200});
     private readonly SemaphoreSlim _slots=new(4);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string,Lazy<Task<CatalogSearch>>> _inflight=new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string,ProviderHealth> _health=new();
+    private sealed class ProviderHealth { public int Failures; public long RetryAt; }
     public async Task<IReadOnlyList<CatalogBook>> EditionsAsync(CatalogBook work,CancellationToken ct=default)
     {
         var provider=providers.OfType<OpenLibraryProvider>().SingleOrDefault();if(provider is null)return [];
         var key="editions:"+work.ExternalId;
         if(_cache.TryGetValue<IReadOnlyList<CatalogBook>>(key,out var cached)&&cached is not null)return cached;
-        await _slots.WaitAsync(ct);try{var editions=await provider.EditionsAsync(work,ct);_cache.Set(key,editions,new MemoryCacheEntryOptions{Size=1,AbsoluteExpirationRelativeToNow=TimeSpan.FromMinutes(10)});return editions;}finally{_slots.Release();}
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        if(!await _slots.WaitAsync(TimeSpan.FromSeconds(4),deadline.Token))throw new ArgumentException("Katalog jest zajęty. Spróbuj ponownie za chwilę.");try{var editions=await provider.EditionsAsync(work,deadline.Token);_cache.Set(key,editions,new MemoryCacheEntryOptions{Size=1,AbsoluteExpirationRelativeToNow=TimeSpan.FromMinutes(10)});return editions;}finally{_slots.Release();}
     }
     public async Task<CatalogSearch> SearchAsync(string query,CancellationToken ct=default)
     {
@@ -55,19 +59,38 @@ public sealed class BookCatalog(IEnumerable<IBookMetadataProvider> providers,ILo
         if(query.Length is <2 or >180)throw new ArgumentException("Wpisz od 2 do 180 znaków.");
         var key=BookIdentity.Normalize(query);
         if(_cache.TryGetValue<CatalogSearch>(key,out var cached)&&cached is not null)return cached;
-        await _slots.WaitAsync(ct);
-        try{
-            if(_cache.TryGetValue<CatalogSearch>(key,out cached)&&cached is not null)return cached;
-            var tasks=providers.Select(async p=>{
-                try{return (Name:p.Name,Books:await p.SearchAsync(query,ct),Failed:false);}
-                catch(Exception ex) when(!ct.IsCancellationRequested){logger.LogWarning("Catalog provider {Provider} failed: {Type}",p.Name,ex.GetType().Name);return (Name:p.Name,Books:(IReadOnlyList<CatalogBook>)Array.Empty<CatalogBook>(),Failed:true);}
-            });
-            var all=await Task.WhenAll(tasks);
-            var result=new CatalogSearch(all.SelectMany(x=>x.Books.Take(8)).DistinctBy(x=>(x.Source,x.ExternalId)).Take(16).ToArray(),all.Where(x=>x.Failed).Select(x=>x.Name).ToArray());
-            if(result.Unavailable.Count==0)_cache.Set(key,result,new MemoryCacheEntryOptions{Size=1,AbsoluteExpirationRelativeToNow=TimeSpan.FromMinutes(10)});
-            return result;
-        }finally{_slots.Release();}
+        var task=_inflight.GetOrAdd(key,_=>new Lazy<Task<CatalogSearch>>(()=>SearchCoreAsync(key,query),LazyThreadSafetyMode.ExecutionAndPublication));
+        return await task.Value.WaitAsync(ct);
     }
+    private async Task<CatalogSearch> SearchCoreAsync(string key,string query)
+    {
+        try{
+            if(!await _slots.WaitAsync(TimeSpan.FromSeconds(4)))throw new ArgumentException("Katalog jest zajęty. Spróbuj ponownie za chwilę.");
+            try{
+                if(_cache.TryGetValue<CatalogSearch>(key,out var cached)&&cached is not null)return cached;
+                var all=await Task.WhenAll(providers.Select(p=>SearchProviderAsync(p,query)));
+                var result=new CatalogSearch(all.SelectMany(x=>x.Books.Take(8)).DistinctBy(x=>(x.Source,x.ExternalId)).Take(16).ToArray(),all.Where(x=>x.Failed).Select(x=>x.Name).ToArray());
+                _cache.Set(key,result,new MemoryCacheEntryOptions{Size=1,AbsoluteExpirationRelativeToNow=result.Unavailable.Count==0?TimeSpan.FromMinutes(10):TimeSpan.FromSeconds(20)});
+                return result;
+            }finally{_slots.Release();}
+        }finally{_inflight.TryRemove(key,out _);}
+    }
+    private async Task<(string Name,IReadOnlyList<CatalogBook> Books,bool Failed)> SearchProviderAsync(IBookMetadataProvider provider,string query)
+    {
+        var health=_health.GetOrAdd(provider.Name,_=>new());
+        if(Environment.TickCount64<Interlocked.Read(ref health.RetryAt))return (provider.Name,[],true);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        try{
+            var books=await provider.SearchAsync(query,timeout.Token);Interlocked.Exchange(ref health.Failures,0);
+            return (provider.Name,books,false);
+        }catch(Exception ex){
+            var failures=Interlocked.Increment(ref health.Failures);
+            if(failures>=3||ex is HttpRequestException{StatusCode:System.Net.HttpStatusCode.TooManyRequests})
+                Interlocked.Exchange(ref health.RetryAt,Environment.TickCount64+60_000);
+            logger.LogWarning("Catalog provider {Provider} failed: {Type}",provider.Name,ex.GetType().Name);return (provider.Name,[],true);
+        }
+    }
+
 }
 public static class CatalogJson
 {
