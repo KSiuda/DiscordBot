@@ -30,6 +30,8 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
                 PRIMARY KEY(scope,kind,id)
             );
             CREATE INDEX IF NOT EXISTS oazabot_items_v1_owner ON oazabot_items_v1(scope,kind,owner);
+            CREATE TABLE IF NOT EXISTS oazabot_social_v1 (scope text PRIMARY KEY REFERENCES oazabot_state_v1(scope) ON DELETE CASCADE,payload text NOT NULL);
+            CREATE TABLE IF NOT EXISTS oazabot_bingo_v1 (scope text NOT NULL REFERENCES oazabot_state_v1(scope) ON DELETE CASCADE,board integer NOT NULL,owner text NOT NULL,cell integer NOT NULL,payload text NOT NULL,PRIMARY KEY(scope,board,owner,cell));
             """);
         if(separateLibrary)db.Database.ExecuteSqlRaw("""
             CREATE TABLE IF NOT EXISTS oazabot_library_owners_v2 (
@@ -73,11 +75,14 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
             switch(row.Kind){
                 case "book" when !separateLibrary:result.Books.Add(Decode<Book>(row.Payload));break;
                 case "library-v2" when separateLibrary:break;
+                case "social-v1":break;
                 case "reminder":result.Reminders.Add(Decode<Reminder>(row.Payload));break;
                 case "delivery":result.ReminderDeliveries.Add(Decode<ReminderDelivery>(row.Payload));break;
                 default:throw new InvalidDataException("Unknown item kind.");
             }
         }
+        var social=db.Social.AsNoTracking().SingleOrDefault(x=>x.Scope==_scope);
+        if(social is not null){result.Social=Decode<SocialData>(social.Payload);result.Social.BingoEntries=db.Bingo.AsNoTracking().Where(x=>x.Scope==_scope).AsEnumerable().Select(x=>Decode<BingoEntry>(x.Payload)).ToList();}
         Validate(result,separateLibrary);tx.Commit();_revision=state.Revision;_initialized=true;return result;
     }
     private void InsertInitial(StorageContext db,CommunityData initial,Dictionary<ulong,int>? counters)
@@ -99,7 +104,9 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
             initial.Books.Clear();
             db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});
         }
-        db.Items.AddRange(Rows(initial));db.SaveChanges();
+        db.Items.AddRange(Rows(initial));
+        if(HasSocial(initial.Social)){db.Items.Add(new ItemRow{Scope=_scope,Kind="social-v1",Id=0,Owner="",Payload="{}"});db.Social.Add(new SocialRow{Scope=_scope,Payload=SocialCore(initial.Social)});db.Bingo.AddRange(initial.Social.BingoEntries.Select(Bingo));}
+        db.SaveChanges();
     }
     public void Restore(CommunityBackup backup)
     {
@@ -121,9 +128,12 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
                 case "reminder":result.Reminders.Add(Decode<Reminder>(row.Payload));break;
                 case "delivery":result.ReminderDeliveries.Add(Decode<ReminderDelivery>(row.Payload));break;
                 case "library-v2" when separateLibrary:break;
+                case "social-v1":break;
                 default:throw new InvalidDataException("Unknown item kind.");
             }
         }
+        var social=await db.Social.AsNoTracking().SingleOrDefaultAsync(x=>x.Scope==_scope,ct);
+        if(social is not null){result.Social=Decode<SocialData>(social.Payload);await foreach(var row in db.Bingo.AsNoTracking().Where(x=>x.Scope==_scope).AsAsyncEnumerable().WithCancellation(ct))result.Social.BingoEntries.Add(Decode<BingoEntry>(row.Payload));}
         Dictionary<ulong,int>? counters=null;
         if(separateLibrary){
             counters=new();
@@ -137,12 +147,29 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     {
         if(separateLibrary&&d.Books.Any(x=>x.Id<=0))throw new InvalidDataException("Invalid library IDs.");
         if(separateLibrary&&d.Books.GroupBy(x=>(x.Owner,x.Id)).Any(g=>g.Count()!=1))throw new InvalidDataException("Duplicate owner book IDs.");
-        var ids=(separateLibrary?Enumerable.Empty<int>():d.Books.Select(x=>x.Id)).Concat(d.Reminders.Select(x=>x.Id)).Concat(d.ReminderDeliveries.Select(x=>x.Id)).Concat(d.Proposals.Select(x=>x.Id)).ToArray();
+        var ids=(separateLibrary?Enumerable.Empty<int>():d.Books.Select(x=>x.Id)).Concat(d.Reminders.Select(x=>x.Id)).Concat(d.ReminderDeliveries.Select(x=>x.Id)).Concat(d.Proposals.Select(x=>x.Id)).Concat(d.Social.Buddies.Select(x=>x.Id)).Concat(d.Social.Boards.Select(x=>x.Id)).Concat(d.Social.Challenges.Select(x=>x.Id)).ToArray();
         if(ids.Any(x=>x<=0)||ids.Distinct().Count()!=ids.Length||d.NextId<=ids.DefaultIfEmpty(0).Max())throw new InvalidDataException("Invalid identifiers in storage; migration stopped.");
     }
     private static string Core(CommunityData data)
     {
-        return Encode(data.Snapshot(includeItems:false));
+        return Encode(data.Snapshot(includeItems:false,includeSocial:false));
+    }
+    private static bool HasSocial(SocialData d)=>d.ContestWatch is not null||d.Profiles.Count+d.Buddies.Count+d.BuddyMembers.Count+d.Boards.Count+d.BingoEntries.Count+d.Challenges.Count+d.ChallengeMembers.Count>0;
+    private static string SocialCore(SocialData data)=>Encode(data.Snapshot(includeEntries:false));
+    private BingoRow Bingo(BingoEntry e)=>new(){Scope=_scope,Board=e.Board,Owner=e.Owner.ToString(CultureInfo.InvariantCulture),Cell=e.Cell,Payload=Encode(e)};
+    private async Task SaveSocialAsync(StorageContext db,SocialData old,SocialData next,CancellationToken ct)
+    {
+        if(ReferenceEquals(old,next))return;
+        var payload=SocialCore(next);
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO oazabot_social_v1(scope,payload) VALUES({_scope},{payload}) ON CONFLICT(scope) DO UPDATE SET payload=EXCLUDED.payload",ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO oazabot_items_v1(scope,kind,id,owner,payload) VALUES({_scope},'social-v1',0,'','{{}}') ON CONFLICT DO NOTHING",ct);
+        if(old.BingoEntries.Count==next.BingoEntries.Count&&old.BingoEntries.SequenceEqual(next.BingoEntries))return;
+        var previous=old.BingoEntries.ToDictionary(e=>(e.Board,e.Owner,e.Cell));
+        foreach(var e in next.BingoEntries){
+            if(previous.Remove((e.Board,e.Owner,e.Cell),out var before)){if(before!=e)db.Bingo.Update(Bingo(e));}
+            else db.Bingo.Add(Bingo(e));
+        }
+        foreach(var key in previous.Keys)db.Bingo.Remove(new BingoRow{Scope=_scope,Board=key.Board,Owner=key.Owner.ToString(CultureInfo.InvariantCulture),Cell=key.Cell});
     }
     private ItemRow Row<T>(string kind,int id,ulong owner,T value)=>new(){Scope=_scope,Kind=kind,Id=id,Owner=owner.ToString(CultureInfo.InvariantCulture),Payload=Encode(value)};
     private IEnumerable<ItemRow> Rows(CommunityData data)=>data.Books.Select(x=>Row("book",x.Id,x.Owner,x))
@@ -171,6 +198,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
         Delta(db,"book",old.Books,next.Books,x=>x.Id,x=>x.Owner);
         Delta(db,"reminder",old.Reminders,next.Reminders,x=>x.Id,x=>x.Owner);
         Delta(db,"delivery",old.ReminderDeliveries,next.ReminderDeliveries,x=>x.Id,x=>x.Owner);
+        await SaveSocialAsync(db,old.Social,next.Social,ct);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(CancellationToken.None);Interlocked.Exchange(ref _revision,revision);
     }
     public bool Probe()=>ProbeAsync().GetAwaiter().GetResult();
@@ -180,6 +208,8 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch{return false;}
     }
+    private sealed class SocialRow{public string Scope{get;set;}="";public string Payload{get;set;}="";}
+    private sealed class BingoRow{public string Scope{get;set;}="";public int Board{get;set;}public string Owner{get;set;}="";public int Cell{get;set;}public string Payload{get;set;}="";}
     private sealed class StateRow{public string Scope{get;set;}="";public long Revision{get;set;}public string Payload{get;set;}="";}
     private sealed class ItemRow{public string Scope{get;set;}="";public string Kind{get;set;}="";public int Id{get;set;}public string Owner{get;set;}="";public string Payload{get;set;}="";}
     private sealed class LibraryOwnerRow{public string Scope{get;set;}="";public string Owner{get;set;}="";public int NextId{get;set;}}
@@ -187,10 +217,13 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     private sealed class StorageContext(DbContextOptions<StorageContext> options):DbContext(options)
     {
         public DbSet<LibraryOwnerRow> LibraryOwners=>Set<LibraryOwnerRow>();public DbSet<LibraryRow> Library=>Set<LibraryRow>();
+        public DbSet<SocialRow> Social=>Set<SocialRow>();public DbSet<BingoRow> Bingo=>Set<BingoRow>();
         public DbSet<StateRow> States=>Set<StateRow>();public DbSet<ItemRow> Items=>Set<ItemRow>();
         protected override void OnModelCreating(ModelBuilder b){
             b.Entity<LibraryOwnerRow>(e=>{e.ToTable("oazabot_library_owners_v2");e.HasKey(x=>new{x.Scope,x.Owner});e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Owner).HasColumnName("owner");e.Property(x=>x.NextId).HasColumnName("next_id");});
             b.Entity<LibraryRow>(e=>{e.ToTable("oazabot_library_v2");e.HasKey(x=>new{x.Scope,x.Owner,x.Id});e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Owner).HasColumnName("owner");e.Property(x=>x.Id).HasColumnName("id").ValueGeneratedNever();e.Property(x=>x.Payload).HasColumnName("payload");});
+            b.Entity<SocialRow>(e=>{e.ToTable("oazabot_social_v1");e.HasKey(x=>x.Scope);e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Payload).HasColumnName("payload");});
+            b.Entity<BingoRow>(e=>{e.ToTable("oazabot_bingo_v1");e.HasKey(x=>new{x.Scope,x.Board,x.Owner,x.Cell});e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Board).HasColumnName("board");e.Property(x=>x.Owner).HasColumnName("owner");e.Property(x=>x.Cell).HasColumnName("cell");e.Property(x=>x.Payload).HasColumnName("payload");});
             b.Entity<StateRow>(e=>{e.ToTable("oazabot_state_v1");e.HasKey(x=>x.Scope);e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Revision).HasColumnName("revision");e.Property(x=>x.Payload).HasColumnName("payload");});
             b.Entity<ItemRow>(e=>{e.ToTable("oazabot_items_v1");e.HasKey(x=>new{x.Scope,x.Kind,x.Id});e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Kind).HasColumnName("kind");e.Property(x=>x.Id).HasColumnName("id").ValueGeneratedNever();e.Property(x=>x.Owner).HasColumnName("owner");e.Property(x=>x.Payload).HasColumnName("payload");});
         }

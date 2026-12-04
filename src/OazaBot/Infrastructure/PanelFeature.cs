@@ -81,6 +81,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             description=route=="admin"?AdminSummary():route=="help"?"📚 Biblioteczka — wybierz półkę, wyszukaj książkę, zapisz postęp lub zaimportuj Goodreads.\n🔔 Przypomnienia — wybierz termin; bot przypomni przez DM.\n📖 Klub — proponuj książki i głosuj; możesz włączyć DM.\n🔒 Wszystkie panele są prywatne. Zamknij panel, gdy skończysz. Jeśli DM nie dochodzą, sprawdź ustawienia prywatności Discorda.":await HomeSummary(user);
             if(route=="home"){
                 b.WithButton("Biblioteczka",Id(user.Id,"nav","books"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0).WithButton("Klub książki",Id(user.Id,"nav","club"),row:0);
+                b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Success,row:1);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
@@ -91,7 +92,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=await library.ReadAsync(user.Id,d=>{var own=d.Books.ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
-            if(route=="books")description+="\nWybierz półkę lub wyszukaj książkę.";
+            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";b.WithButton("Losuj z TBR",$"social:{user.Id}:tbr",row:1);}
             if(route is "club" or "clubadmin")description=ClubSummary(user,route=="clubadmin");
             if(route=="reminders")description=ReminderSummary(user);
             if(route=="daily")description=DailySummary();

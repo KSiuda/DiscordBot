@@ -17,7 +17,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         {
             await client.LoginAsync(TokenType.Bot, settings.Token);
             await client.StartAsync();
-            await Task.WhenAll(registry.All.SelectMany(g=>new[]{RegisterAsync(g,stoppingToken),ConsumeAsync(g,stoppingToken),g.Community.RunSchedulerAsync(stoppingToken),g.Community.RunClubSchedulerAsync(stoppingToken)}));
+            await Task.WhenAll(registry.All.SelectMany(g=>new[]{RegisterAsync(g,stoppingToken),ConsumeAsync(g,stoppingToken),g.Community.RunSchedulerAsync(stoppingToken),g.Community.RunClubSchedulerAsync(stoppingToken),g.Social.RunContestSchedulerAsync(client,stoppingToken)}));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
@@ -63,6 +63,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         var g=registry.Find(component.GuildId);if(g is null)return RejectGuild(component);
         if(id.StartsWith("clubvote:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Community.HandleVoteMenuAsync(component));
         if(id.StartsWith("catalog:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
+        if(id.StartsWith("social:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Social.HandleAsync(component),id.Contains(":graphic.")||id.Contains(":stat.")||id.Contains(":contest"));
         if(id.StartsWith("panel:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Panels.HandleComponentAsync(component));
         return Task.CompletedTask;
     }
@@ -70,6 +71,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     {
         var id=modal.Data.CustomId;var g=registry.Find(modal.GuildId);
         if(g is null)return RejectGuild(modal);
+        if(id.StartsWith("social:",StringComparison.Ordinal))return dispatcher.DispatchAsync(modal,()=>g.Social.HandleModalAsync(modal));
         return id.StartsWith("panel:",StringComparison.Ordinal)?dispatcher.DispatchAsync(modal,()=>g.Panels.HandleModalAsync(modal),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
     }
     private async Task RejectGuild(SocketInteraction interaction)
@@ -107,7 +109,8 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                     await guild.BulkOverwriteApplicationCommandAsync(new ApplicationCommandProperties[]{command.Build()}
                         .Concat(CommunityFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build())).ToArray());
+                        .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
+                        .Concat(SocialFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build())).ToArray());
                     g.State.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
@@ -119,6 +122,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     private Task OnCommandAsync(SocketSlashCommand command)
     {
         var g=registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
+        if(SocialFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Social.OpenAsync(command),command.Data.Name is "konkursy" or "statystyki-oazy");
         if(CatalogFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Catalog.HandleCommandAsync(command),true);
         if(PanelFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Panels.OpenAsync(command));
         if(command.Data.Name=="autothread")return dispatcher.DispatchAsync(command,()=>HandleCommandAsync(g,command));

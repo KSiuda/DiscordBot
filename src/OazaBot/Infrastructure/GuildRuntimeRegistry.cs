@@ -14,15 +14,17 @@ public sealed class GuildRuntime
     public CommunityFeature Community {get;}
     public CatalogFeature Catalog {get;}
     public PanelFeature Panels {get;}
+    public SocialFeature Social {get;}
     public AutoThreadFeature AutoThreads {get;}
     public BotState State {get;}=new();
     public Channel<Func<Task>> ThreadQueue {get;}=Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(512){SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.Wait});
-    public GuildRuntime(BotSettings settings,CommunityStore store,LibraryRepository library,ChannelStore channels,DiscordSocketClient client,BookCatalog catalog,IHttpClientFactory factory,ILoggerFactory logs)
+    public GuildRuntime(BotSettings settings,CommunityStore store,LibraryRepository library,ChannelStore channels,DiscordSocketClient client,BookCatalog catalog,ContestCatalog contests,BingoGraphic graphics,IHttpClientFactory factory,ILoggerFactory logs)
     {
         Settings=settings;Store=store;Library=library;Channels=channels;
         Community=new(client,settings,store,library,channels,logs.CreateLogger<CommunityFeature>());
         Catalog=new(settings,catalog,store,library,factory,logs.CreateLogger<CatalogFeature>());
         Panels=new(settings,Community,store,library,channels,Catalog,logs.CreateLogger<PanelFeature>());
+        Social=new(settings,store,library,contests,graphics,logs.CreateLogger<SocialFeature>());
         AutoThreads=new(channels,store,settings,logs.CreateLogger<AutoThreadFeature>());
     }
 }
@@ -50,7 +52,7 @@ public sealed class GuildRuntimeRegistry
         return p.Length==4&&ulong.TryParse(p[1],NumberStyles.None,CultureInfo.InvariantCulture,out var id)&&id!=0?id:null;
     }
     public GuildRuntime? FindDm(string customId)=>Find(DmGuild(customId,_primary));
-    public GuildRuntimeRegistry(BotSettings primary,IConfiguration config,IHostEnvironment environment,DiscordSocketClient client,BookCatalog catalog,IHttpClientFactory factory,ILoggerFactory logs)
+    public GuildRuntimeRegistry(BotSettings primary,IConfiguration config,IHostEnvironment environment,DiscordSocketClient client,BookCatalog catalog,ContestCatalog contests,BingoGraphic graphics,IHttpClientFactory factory,ILoggerFactory logs)
     {
         _primary=primary.GuildId;
         var ids=ParseGuilds(_primary,config["Discord:AdditionalGuildIds"]);
@@ -67,7 +69,7 @@ public sealed class GuildRuntimeRegistry
             var store=new CommunityStore(channelPath+".community.json",provider=="Postgres"?new PostgresCommunityPersistence(connection!,id,separateLibrary:true):null,import&&id==_primary,channelPath);
             var library=new LibraryRepository(store,provider=="Postgres"?new PostgresLibraryRepository(connection!,id):null);
             var channels=new ChannelStore(channelPath,provider=="Postgres"?store:null);
-            _guilds.Add(id,new GuildRuntime(new BotSettings(primary.Token,id),store,library,channels,client,catalog,factory,logs));
+            _guilds.Add(id,new GuildRuntime(new BotSettings(primary.Token,id),store,library,channels,client,catalog,contests,graphics,factory,logs));
         }
     }
     public async Task<bool> ReadyAsync(DiscordSocketClient client,CancellationToken ct=default){if(client.ConnectionState!=Discord.ConnectionState.Connected||All.Any(g=>client.GetGuild(g.Settings.GuildId) is null||!g.State.CommandsRegistered))return false;return (await Task.WhenAll(All.Select(g=>g.Store.ProbeAsync(ct)))).All(x=>x);}
