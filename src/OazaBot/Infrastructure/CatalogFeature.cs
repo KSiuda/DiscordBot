@@ -3,7 +3,7 @@ using Discord;
 using Discord.WebSocket;
 namespace OazaBot.Infrastructure;
 
-public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,CommunityStore store,IHttpClientFactory factory,ILogger<CatalogFeature> logger)
+public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,CommunityStore store,LibraryRepository library,IHttpClientFactory factory,ILogger<CatalogFeature> logger)
 {
     private sealed record Session(ulong Owner,string Mode,CatalogBook[] Books,DateTimeOffset Expires,string? Parent=null);
     private readonly ConcurrentDictionary<string,Session> _sessions=new();
@@ -61,7 +61,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
     }
     private async Task ExportCoreAsync(SocketInteraction interaction)
     {
-        var bytes=store.Read(d=>GoodreadsCsv.Export(d.Books.Where(b=>b.Owner==interaction.User.Id)));
+        var bytes=await library.ReadAsync(interaction.User.Id,d=>GoodreadsCsv.Export(d.Books));
         using var stream=new MemoryStream(bytes);
         await interaction.FollowupWithFileAsync(stream,"oazabot-biblioteczka.csv",text:"Twój prywatny eksport.",ephemeral:true,allowedMentions:AllowedMentions.None);
     }
@@ -88,7 +88,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
                 }
                 data.Position=0;var batch=GoodreadsCsv.Parse(data,interaction.User.Id);
 
-        var preview=store.Read(d=>GoodreadsCsv.Merge(d,interaction.User.Id,batch));
+        var preview=await library.ReadAsync(interaction.User.Id,d=>GoodreadsCsv.Merge(d,interaction.User.Id,batch));
         var key=Guid.NewGuid().ToString("N");
         lock(_importGate){foreach(var pair in _imports)if(pair.Value.Expires<=DateTimeOffset.UtcNow||pair.Value.Owner==interaction.User.Id)_imports.TryRemove(pair.Key,out _);
             if(_imports.Count>=16)throw new ArgumentException("Za dużo aktywnych importów.");
@@ -128,7 +128,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
                 if(!_imports.TryRemove(p[1],out _)){await component.RespondAsync("Import został już obsłużony.",ephemeral:true);return;}
                 await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
                 var msg="Anulowano import.";
-                if(p[2]=="import-confirm"){var count=store.Change(d=>GoodreadsCsv.Merge(d,component.User.Id,pending.Batch));msg=$"Dodano {count.Added} książek. Duplikaty: {count.Duplicates}; pominięte: {pending.Batch.Skipped}; limit: {count.Limit}.";}
+                if(p[2]=="import-confirm"){var count=await library.ChangeAsync(component.User.Id,d=>GoodreadsCsv.Merge(d,component.User.Id,pending.Batch));msg=$"Dodano {count.Added} książek. Duplikaty: {count.Duplicates}; pominięte: {pending.Batch.Skipped}; limit: {count.Limit}.";}
                 await component.ModifyOriginalResponseAsync(m=>{m.Content=msg;m.Embeds=Array.Empty<Embed>();m.Components=new ComponentBuilder().WithButton("Biblioteczka",$"panel:{component.User.Id}:nav:books").Build();});return;
             }
             if(!Authorized(component)||p.Length!=3||!_sessions.TryGetValue(p[1],out var session)||session.Owner!=component.User.Id||session.Expires<=DateTimeOffset.UtcNow)
@@ -159,12 +159,11 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             if(action.Length!=2||!int.TryParse(action[1],out var index)||index<0||index>=session.Books.Length)throw new ArgumentException("Nieprawidłowa operacja.");
             var book=session.Books[index];var owner=component.User.Id;
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
-            var message=store.Change(d=>{
-                if(session.Mode=="klub"&&action[0]=="club"){
+            var message=session.Mode=="klub"&&action[0]=="club"?store.Change(d=>{
                     if(d.VotingOpen||d.Proposals.Count>=30||d.Proposals.Count(x=>x.Owner==owner)>=5)throw new ArgumentException("Lista zamknięta lub limit propozycji.");
                     if(d.Proposals.Any(x=>BookIdentity.Normalize(x.Title)==BookIdentity.Normalize(book.Title)&&BookIdentity.Normalize(x.Author)==BookIdentity.Normalize(book.Author)))return "Ta książka już jest na liście.";
                     d.Proposals.Add(new(d.NextId++,owner,book.Title,book.Author,book.Isbn,book.CoverUrl,book.SourceUrl));return "Dodano propozycję.";
-                }
+            }):await library.ChangeAsync(owner,d=>{
                 if(session.Mode!="biblioteczka")throw new ArgumentException("Nieprawidłowy cel.");
                 var status=CommunityRules.BookStatus(action[0]);
                 var entry=new Book(0,owner,book.Title,book.Author,book.Pages,DateTimeOffset.UtcNow,status,status=="przeczytana"?book.Pages:0,Isbn:book.Isbn,CoverUrl:book.CoverUrl,Source:book.Source,ExternalId:book.ExternalId,SourceUrl:book.SourceUrl);
