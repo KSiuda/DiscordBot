@@ -137,7 +137,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         {
             if (cmd.GuildId != settings.GuildId || cmd.User is not SocketGuildUser user)
             { await cmd.RespondAsync("Komenda niedostępna.", ephemeral:true); return; }
-            await cmd.DeferAsync(ephemeral:true);
+            await InteractionTelemetry.ObserveAsync(cmd,cmd.DeferAsync(ephemeral:true));
             var sub = ActionArgs.From(cmd.Data.Options.Single());
             var result = cmd.Data.Name switch
             {
@@ -347,7 +347,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 component.Data.Values.Count()!=1 || !int.TryParse(component.Data.Values.Single(),out int id))
             {await component.RespondAsync("Nieprawidłowy głos.",ephemeral:true);return;}
             var round=component.Data.CustomId.Split(':');
-            await component.DeferAsync(ephemeral:true);
+            await InteractionTelemetry.ObserveAsync(component,component.DeferAsync(ephemeral:true));
             bool ok=store.Change(d=>round.Length==3&&round[1]==d.RoundId&&CommunityRules.Vote(d,component.User.Id,id));
             await component.FollowupAsync(ok?"Zapisano Twój głos.":"To głosowanie już nie jest aktywne.",ephemeral:true);
         }
@@ -373,7 +373,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             var owner=component.User.Id;
             if(p[0]=="remdm"){
                 if(!int.TryParse(p[1],out var id)||p[2] is not ("done" or "15" or "60" or "1440"))throw new ArgumentException("Nieprawidłowa operacja.");
-                await component.DeferAsync();
+                await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
                 var result=store.Change(d=>{
                     var item=d.ReminderDeliveries.FirstOrDefault(x=>x.Id==id&&x.Owner==owner&&x.Expires>DateTimeOffset.UtcNow);
                     if(item is null)throw new ArgumentException("Przypomnienie zostało już obsłużone lub wygasło.");
@@ -385,10 +385,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             }
             if(p[0]!="clubdm")throw new ArgumentException("Nieznana operacja.");
             if(p[2]=="unsubscribe"){
-                await component.DeferAsync();store.Change(d=>{d.ClubPending.Remove(owner);return d.ClubSubscribers.Remove(owner);});await component.ModifyOriginalResponseAsync(m=>{m.Content="Wyłączono powiadomienia klubu.";m.Components=new ComponentBuilder().Build();});return;
+                await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());store.Change(d=>{d.ClubPending.Remove(owner);return d.ClubSubscribers.Remove(owner);});await component.ModifyOriginalResponseAsync(m=>{m.Content="Wyłączono powiadomienia klubu.";m.Components=new ComponentBuilder().Build();});return;
             }
             var guild=client.GetGuild(settings.GuildId);
-            await component.DeferAsync();
+            await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
             if(guild is null||await ((IGuild)guild).GetUserAsync(owner,CacheMode.AllowDownload) is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");
             var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out var proposal)&&store.Change(d=>d.ClubSubscribers.Contains(owner)&&d.RoundId==p[1]&&CommunityRules.Vote(d,owner,proposal));
             await component.FollowupAsync(ok?"✓ Zapisano Twój głos.":"Głosowanie nie jest już dostępne.",ephemeral:true);
