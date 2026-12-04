@@ -5,9 +5,9 @@ using OazaBot.Features.AutoThreads;
 namespace OazaBot.Infrastructure;
 public sealed class DiscordBotService(
     DiscordSocketClient client, BotSettings settings, BotState state, ChannelStore store,
-    AutoThreadFeature autoThreads, ILogger<DiscordBotService> logger) : BackgroundService
+    AutoThreadFeature autoThreads, CommunityFeature community, ILogger<DiscordBotService> logger) : BackgroundService
 {
-    private readonly Channel<SocketMessage> _queue = Channel.CreateBounded<SocketMessage>(new BoundedChannelOptions(512)
+    private readonly Channel<Func<Task>> _queue = Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(512)
     {
         SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait
     });
@@ -16,11 +16,12 @@ public sealed class DiscordBotService(
         client.Log += LogAsync;
         client.MessageReceived += OnMessageAsync;
         client.SlashCommandExecuted += OnCommandAsync;
+        client.SelectMenuExecuted += OnSelectAsync;
         try
         {
             await client.LoginAsync(TokenType.Bot, settings.Token);
             await client.StartAsync();
-            await Task.WhenAll(RegisterAsync(stoppingToken), ConsumeAsync(stoppingToken));
+            await Task.WhenAll(RegisterAsync(stoppingToken), ConsumeAsync(stoppingToken), community.RunSchedulerAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
@@ -28,6 +29,7 @@ public sealed class DiscordBotService(
             state.CommandsRegistered = false;
             client.MessageReceived -= OnMessageAsync;
             client.SlashCommandExecuted -= OnCommandAsync;
+            client.SelectMenuExecuted -= OnSelectAsync;
             _queue.Writer.TryComplete();
             try { await client.StopAsync(); }
             finally { await client.LogoutAsync(); client.Log -= LogAsync; }
@@ -48,16 +50,22 @@ public sealed class DiscordBotService(
     }
     private Task OnMessageAsync(SocketMessage message)
     {
-        if (autoThreads.ShouldHandle(message) && !_queue.Writer.TryWrite(message))
+        if (autoThreads.ShouldHandle(message) && !_queue.Writer.TryWrite(() => autoThreads.HandleAsync(message)))
             logger.LogWarning("Thread queue full; skipped message {MessageId}", message.Id);
+        return Task.CompletedTask;
+    }
+    private Task OnSelectAsync(SocketMessageComponent component)
+    {
+        if(component.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))
+            _=Task.Run(()=>community.HandleVoteMenuAsync(component));
         return Task.CompletedTask;
     }
     private async Task ConsumeAsync(CancellationToken ct)
     {
-        await foreach (var message in _queue.Reader.ReadAllAsync(ct))
+        await foreach (var work in _queue.Reader.ReadAllAsync(ct))
         {
-            try { await autoThreads.HandleAsync(message); }
-            catch (Exception ex) { logger.LogError(ex, "Auto-thread failed for {MessageId}", message.Id); }
+            try { await work(); }
+            catch (Exception ex) { logger.LogError(ex, "Queued Discord operation failed"); }
         }
     }
     private async Task RegisterAsync(CancellationToken ct)
@@ -81,7 +89,9 @@ public sealed class DiscordBotService(
                                 .WithRequired(true)));
                     command.AddOption(new SlashCommandOptionBuilder().WithName("list")
                         .WithDescription("Pokaż aktywne kanały").WithType(ApplicationCommandOptionType.SubCommand));
-                    await guild.CreateApplicationCommandAsync(command.Build());
+                    command.AddOption(CommunityFeature.ThreadSettingsCommand());
+                    await guild.BulkOverwriteApplicationCommandAsync(new ApplicationCommandProperties[]{command.Build()}
+                        .Concat(CommunityFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build())).ToArray());
                     state.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
@@ -94,6 +104,8 @@ public sealed class DiscordBotService(
     {
         if (command.Data.Name == "autothread")
             _ = Task.Run(() => HandleCommandAsync(command));
+        else if (CommunityFeature.IsCommand(command.Data.Name))
+            _ = Task.Run(() => community.HandleCommandAsync(command));
         return Task.CompletedTask;
     }
     private async Task HandleCommandAsync(SocketSlashCommand command)
@@ -108,6 +120,11 @@ public sealed class DiscordBotService(
             }
             await command.DeferAsync(ephemeral: true);
             var action = command.Data.Options.Single();
+            if (action.Name == "settings")
+            {
+                await community.ConfigureThreadAsync(command, action);
+                return;
+            }
             if (action.Name == "list")
             {
                 var ids = store.List();
