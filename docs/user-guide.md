@@ -27,7 +27,7 @@ Katalog może nie znaleźć każdego wydania. Możesz zawsze wpisać książkę 
 | Bingo | Uzupełnić planszę ukończonymi książkami i wygenerować grafikę |
 | Wyzwania | Śledzić indywidualny lub grupowy cel książek/stron |
 | Konkursy | Przeglądać nabory, źródła i terminy, ustawiać przypomnienia |
-| Statystyki | Zobaczyć anonimowe sumy opt-in (minimum 5 aktywnych czytelników) |
+| Statystyki | Zobaczyć zbiorcze sumy opt-in, bez rankingu osób (minimum 5 aktywnych czytelników) |
 | Losowanie TBR | Wylosować książkę z własnej półki planowanych |
 
 ## Prywatność i problemy

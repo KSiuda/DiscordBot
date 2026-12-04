@@ -84,6 +84,8 @@ public static class OperatorDashboard
         app.MapGet(Root+"/login",(HttpContext c,IAntiforgery csrf)=>LoginPage(c,csrf));
         app.MapPost(Root+"/login",async (HttpContext c,IAntiforgery csrf,IConfiguration config)=>{
             if(!c.Request.HasFormContentType||c.Request.ContentLength is >4096)return Results.BadRequest();
+            if(c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is {IsReadOnly:false} limit)limit.MaxRequestBodySize=4096;
+            c.Features.Set<Microsoft.AspNetCore.Http.Features.IFormFeature>(new Microsoft.AspNetCore.Http.Features.FormFeature(c.Request,new Microsoft.AspNetCore.Http.Features.FormOptions{ValueCountLimit=4,ValueLengthLimit=1024,KeyLengthLimit=128,MultipartBodyLengthLimit=4096,BufferBodyLengthLimit=4096}));
             try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
             var form=await c.Request.ReadFormAsync(c.RequestAborted);
             var hash=Hash(config);
