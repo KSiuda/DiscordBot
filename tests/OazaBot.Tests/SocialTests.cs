@@ -51,7 +51,7 @@ public sealed class SocialTests
         var board=new BingoBoard(1,"<script>alert(1)</script>",Enumerable.Repeat("A & B",9).ToArray(),Start,End);
         var entries=new[]{new BingoEntry(1,1,0,1,"<image onload='x'>","A & B",null)};
         var xml=XDocument.Parse(Encoding.UTF8.GetString(BingoGraphic.Render(board,entries)));
-        Assert.Equal("svg",xml.Root!.Name.LocalName);Assert.Empty(xml.Descendants().Where(x=>x.Name.LocalName is "script" or "image"));
+        Assert.Equal("svg",xml.Root!.Name.LocalName);Assert.DoesNotContain(xml.Descendants(),x=>x.Name.LocalName is "script" or "image");
         Assert.Contains("A & B",xml.Root.Value);
     }
     [Fact]
@@ -72,6 +72,26 @@ public sealed class SocialTests
         Assert.Equal(2,result.Entries.Count);Assert.Equal("Proza",result.Entries[0].Category);Assert.Equal(ContestCatalog.Site,result.Entries[1].Link);
     }
     [Fact]
+    public async Task CoreWritesDoNotReplaceSocialDataAndJsonRemainsCompatible(){
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        var path=Path.Combine(dir,"social.json");
+        try{
+            var store=new CommunityStore(path);
+            int board=await store.ChangeSocialAsync(d=>{
+                SocialRules.SetProfile(d.Social,1,new(true,true,true));
+                int id=SocialRules.CreateBoard(d,"Bingo",string.Join("\n",Enumerable.Range(1,9).Select(i=>"Category "+i)),Start,End);
+                SocialRules.Assign(d.Social,id,1,0,Book(1,1),Start.AddDays(5));return id;
+            });
+            var returned=await store.ChangeAsync(d=>{d.Questions.Add("Question");return d;});returned.Social.Profiles.Clear();
+            Assert.True(store.ReadSocial(d=>SocialRules.Profile(d.Social,1).ShareLibrary));
+            Assert.Empty(store.ReadBingo(board,2).Entries);
+            var view=store.ReadBingo(board,1);view.Board.Categories[0]="changed";
+            Assert.Equal("Category 1",store.ReadBingo(board,1).Board.Categories[0]);
+            var reopened=new CommunityStore(path);Assert.Single(reopened.ReadBingo(board,1).Entries);Assert.Single(reopened.Read(d=>d.Questions));
+            var backup=await reopened.ExportAsync(10,new ChannelStore(Path.Combine(dir,"channels.json")));Assert.Single(backup.Community.Social.BingoEntries);
+        }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+    }
+    [Fact]
     public async Task PostgresAggregatesOnlyConsentedOwnersAndPersistsSocialData(){
         var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");if(string.IsNullOrWhiteSpace(connection))return;
         var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-1);var scope=guild.ToString(CultureInfo.InvariantCulture);
@@ -80,13 +100,16 @@ public sealed class SocialTests
             var store=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));
             var repo=new LibraryRepository(store,new PostgresLibraryRepository(connection,guild));
             foreach(ulong owner in new ulong[]{1,2,3})await repo.ChangeAsync(owner,d=>{d.Books.Add(Book(d.NextId++,owner));return true;});
-            await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,1,new(true,true,true));SocialRules.SetProfile(d.Social,2,new(false,false,true));return true;});
+            int board=await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,1,new(true,true,true));SocialRules.SetProfile(d.Social,2,new(false,false,true));var id=SocialRules.CreateBoard(d,"Bingo",string.Join("\n",Enumerable.Range(1,9).Select(i=>"Category "+i)),Start,End);SocialRules.Assign(d.Social,id,1,0,Book(1,1),Start.AddDays(5));d.Social.ContestWatch=new(12,"all",["k01"],"revision");return id;});
+            await store.ChangeAsync(d=>{d.Questions.Add("test");return true;});
             var reopened=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));
             var owners=reopened.ReadSocial(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
             Assert.Equal(new ReadingTotals(2,2,400),await repo.TotalsAsync(owners,Start,End));
             Assert.True(reopened.ReadSocial(d=>SocialRules.PublicProfile(d.Social,1).ShareLibrary));
             Assert.Throws<ArgumentException>(()=>reopened.ReadSocial(d=>SocialRules.PublicProfile(d.Social,3)));
-            var backup=await reopened.ExportAsync(guild,new ChannelStore(path,reopened));Assert.Equal(2,backup.Community.Social.Profiles.Count);
+            var backup=await reopened.ExportAsync(guild,new ChannelStore(path,reopened));Assert.Equal(2,backup.Community.Social.Profiles.Count);Assert.Single(backup.Community.Social.BingoEntries);Assert.Single(reopened.ReadBingo(board,1).Entries);Assert.Empty(reopened.ReadBingo(board,2).Entries);Assert.Equal("k01",backup.Community.Social.ContestWatch!.Seen.Single());
+            await reopened.ChangeSocialAsync(d=>{SocialRules.Assign(d.Social,board,1,0,Book(2,1,"Changed"),Start.AddDays(5));return true;});
+            var final=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));Assert.Equal("Changed",final.ReadBingo(board,1).Entries.Single().Title);
         }finally{
             await using var db=new NpgsqlConnection(connection);await db.OpenAsync();
             await using var cmd=new NpgsqlCommand("DELETE FROM oazabot_library_v2 WHERE scope=@scope; DELETE FROM oazabot_library_owners_v2 WHERE scope=@scope; DELETE FROM oazabot_items_v1 WHERE scope=@scope; DELETE FROM oazabot_state_v1 WHERE scope=@scope;",db);
