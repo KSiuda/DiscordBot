@@ -125,9 +125,10 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     {
         try{
             if(!Authorized(command,out var user)||!AllowedRoute(Routes[command.Data.Name],user)){await command.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            await command.DeferAsync(ephemeral:true);
             var (embed,components)=Render(user,Routes[command.Data.Name]);
-            await command.RespondAsync(embed:embed,components:components,ephemeral:true,allowedMentions:AllowedMentions.None);
-        }catch(Exception ex){logger.LogWarning(ex,"Panel open failed");if(!command.HasResponded)await command.RespondAsync("Nie udało się otworzyć panelu.",ephemeral:true);}
+            await command.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
+        }catch(Exception ex){logger.LogWarning(ex,"Panel open failed");if(!command.HasResponded)await command.RespondAsync("Nie udało się otworzyć panelu.",ephemeral:true);else await command.ModifyOriginalResponseAsync(m=>m.Content="Nie udało się otworzyć panelu.");}
     }
     public async Task HandleComponentAsync(SocketMessageComponent component)
     {
