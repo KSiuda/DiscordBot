@@ -186,7 +186,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             bool group = sub.Name == "lista-grupowa";
             if(group) Admin(user);
             return store.Read(d => string.Join("\n",d.Reminders.Where(x=>group ? x.Channel!=0 : x.Owner==user.Id)
-                .OrderBy(x=>x.Due).Take(100).Select(x=>$"#{x.Id} <t:{x.Due.ToUnixTimeSeconds()}:F> — {x.Text}{(x.Channel==0?"":$" (<#{x.Channel}>)")}{(x.RepeatMinutes>0?$" [co {x.RepeatMinutes/1440} dni]":"")}")));
+                .OrderBy(x=>x.Due).Take(100).Select(x=>$"#{x.Id} <t:{x.Due.ToUnixTimeSeconds()}:F> — {x.Text}{(x.Channel==0?"":$" (<#{x.Channel}>)")}{(x.RepeatMinutes!=0?$" [{CommunityRules.RepeatLabel(x.RepeatMinutes)}]":"")}")));
         }
         if (sub.Name == "anuluj") return store.Change(d => CommunityRules.CancelReminder(d, Int(sub,"id"), user.Id,user.GuildPermissions.ManageGuild))
             ? "Anulowano." : "Nie znaleziono przypomnienia.";
@@ -195,7 +195,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         var due=sub.Name is "termin" or "termin-grupowy" ? FutureDate(Str(sub,"data")) : DateTimeOffset.UtcNow.AddMinutes(Range(sub,"minuty",1,525600));
         var repeat=CommunityRules.RepeatInterval(Str(sub,"cykl"));
         var id=store.Change(d=>CommunityRules.AddReminder(d,user.Id,channel,due,Text(sub,"tekst",500),repeat));
-        return $"Zapisano #{id}, <t:{due.ToUnixTimeSeconds()}:F> (<t:{due.ToUnixTimeSeconds()}:R>). {(repeat>0?$"Cykl co {repeat/60} godzin. ":"")}{(channel==0?"Dostaniesz DM (jeśli masz włączone wiadomości prywatne).":$"Kanał <#{channel}>.")}";
+        return $"Zapisano #{id}, <t:{due.ToUnixTimeSeconds()}:F> (<t:{due.ToUnixTimeSeconds()}:R>). {(repeat!=0?$"Cykl: {CommunityRules.RepeatLabel(repeat)}. ":"")}{(channel==0?"Dostaniesz DM (jeśli masz włączone wiadomości prywatne).":$"Kanał <#{channel}>.")}";
     }
     private string DailyCommand(ActionArgs sub, SocketGuildUser user)
     {
@@ -432,9 +432,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     if(store.Read(d=>d.ReminderDeliveries.Any(x=>x.Expires<=now)))store.Change(d=>d.ReminderDeliveries.RemoveAll(x=>x.Expires<=now));
                     if(store.Read(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now))
                         store.Change(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now&&CommunityRules.CloseVoting(d,now));
-                    foreach (var reminder in store.Read(d=>d.Reminders.Where(r=>r.Due<=now).OrderBy(r=>r.Due).Take(20).ToArray()))
+                    foreach (var reminder in store.Read(d=>d.Reminders.Where(r=>!r.Paused&&r.Due<=now).OrderBy(r=>r.Due).Take(20).ToArray()))
                     {
-                        if (!store.Read(d=>d.Reminders.Any(r=>r.Id==reminder.Id))) continue;
+                        if (!store.Read(d=>d.Reminders.Any(r=>r==reminder&&!r.Paused))) continue;
                         try
                         {
                             if (reminder.Channel == 0)
@@ -456,13 +456,13 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                                     throw new InvalidOperationException("Channel unavailable.");
                                 await ch.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}",allowedMentions:AllowedMentions.None);
                             }
-                            store.Change(d=>{var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id);if(i<0)return false;var next=CommunityRules.NextReminder(reminder,now);
+                            store.Change(d=>{var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id);if(i<0||d.Reminders[i]!=reminder)return false;var next=CommunityRules.NextReminder(reminder,now);
                                 if(next is null)d.Reminders.RemoveAt(i);else d.Reminders[i]=next;return true;});
                         }
                         catch (Exception ex)
                         {
                             logger.LogWarning(ex,"Reminder {Id} delivery failed",reminder.Id);
-                            store.Change(d=>{ var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id); if(i<0)return false;
+                            store.Change(d=>{ var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id); if(i<0||d.Reminders[i]!=reminder)return false;
                                 if(reminder.Attempts>=2){var next=CommunityRules.NextReminder(reminder,now);if(next is null)d.Reminders.RemoveAt(i);else d.Reminders[i]=next;}
                                 else d.Reminders[i]=reminder with { Due=now.AddMinutes(5), Attempts=reminder.Attempts+1 }; return true; });
                         }
