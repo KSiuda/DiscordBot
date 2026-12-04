@@ -80,19 +80,19 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
             description=route=="admin"?AdminSummary():route=="help"?"📚 Biblioteczka — wybierz półkę, wyszukaj książkę, zapisz postęp lub zaimportuj Goodreads.\n🔔 Przypomnienia — wybierz termin; bot przypomni przez DM.\n📖 Klub — proponuj książki i głosuj; możesz włączyć DM.\n🔒 Wszystkie panele są prywatne. Zamknij panel, gdy skończysz. Jeśli DM nie dochodzą, sprawdź ustawienia prywatności Discorda.":await HomeSummary(user);
             if(route=="home"){
-                b.WithButton("Biblioteczka",Id(user.Id,"nav","books"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0).WithButton("Klub książki",Id(user.Id,"nav","club"),row:0);
+                AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
                 b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Success,row:1);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
-                b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1);
-                b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0).WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0);
+                b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1);
+                b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminders",0);
             }
         }else{
             title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=await library.ReadAsync(user.Id,d=>{var own=d.Books.ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
-            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";b.WithButton("Losuj z TBR",$"social:{user.Id}:tbr",row:1);}
+            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,((IGuildUser)user).RoleIds);b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
             if(route is "club" or "clubadmin")description=ClubSummary(user,route=="clubadmin");
             if(route=="reminders")description=ReminderSummary(user);
             if(route=="daily")description=DailySummary();
@@ -117,6 +117,11 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         if(route is "daily" or "threads")b.WithButton("Wstecz",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3).WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
         return (EmbedFor(title,result is null?description:description+"\n\n"+result),PanelRows.Build(b));
+    }
+    private void AddAccessButton(ComponentBuilder b,SocketGuildUser u,Feature feature,string route,int row,string? label=null)
+    {
+        var decision=FeatureAccessService.Evaluate(store.ReadAccess(),feature,((IGuildUser)u).RoleIds);
+        b.WithButton((decision.Allowed?"":"🔒 ")+(label??FeatureAccessService.Label(feature)),Id(u.Id,"nav",route),disabled:!decision.Allowed,row:row);
     }
     private bool Authorized(SocketInteraction i,out SocketGuildUser user)
     {
