@@ -18,6 +18,7 @@ public sealed class CommunityData
     public List<Book> Books { get; set; } = [];
     public List<Proposal> Proposals { get; set; } = [];
     public Dictionary<ulong, int> Votes { get; set; } = [];
+    public HashSet<ulong> ClubSubscribers { get; set; } = [];
     public bool VotingOpen { get; set; }
     public string RoundId { get; set; } = Guid.NewGuid().ToString("N");
     public string RoundName { get; set; } = "Klub książki";
