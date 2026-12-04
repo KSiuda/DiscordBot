@@ -20,6 +20,7 @@ public sealed class LibraryRepository(CommunityStore store,PostgresLibraryReposi
         },ct);
     }
     public Task<Book?> GetAsync(ulong owner,int id,CancellationToken ct=default)=>postgres is null?Task.FromResult(store.Read(d=>d.Books.FirstOrDefault(b=>b.Owner==owner&&b.Id==id))):postgres.GetAsync(owner,id,ct);
+    public Task<ReadingTotals> TotalsAsync(HashSet<ulong> owners,DateOnly start,DateOnly end,CancellationToken ct=default)=>owners.Count==0?Task.FromResult(new ReadingTotals(0,0,0)):postgres is null?Task.FromResult(store.Read(d=>SocialRules.Totals(d.Books,owners,start,end))):postgres.TotalsAsync(owners,start,end,ct);
     public Task<List<Book>> AllAsync(CancellationToken ct=default)=>postgres is null?Task.FromResult(store.Read(d=>d.Books)):postgres.AllAsync(ct);
 }
 
@@ -83,6 +84,20 @@ public sealed class PostgresLibraryRepository(string connectionString,ulong guil
         if(local.NextId!=nextId)Add("UPDATE oazabot_library_owners_v2 SET next_id=@next WHERE scope=@scope AND owner=@owner",("next",local.NextId));
         if(batch.BatchCommands.Count>0)await batch.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);return result;
+    }
+    public async Task<ReadingTotals> TotalsAsync(HashSet<ulong> owners,DateOnly start,DateOnly end,CancellationToken ct=default)
+    {
+        if(owners.Count==0)return new(0,0,0);
+        await using var db=new NpgsqlConnection(connectionString);await db.OpenAsync(ct);
+        // Only aggregate explicitly selected owners. Do not materialize other readers' private libraries.
+        await using var cmd=Command(db,null,"""
+            SELECT count(DISTINCT owner),count(*),COALESCE(sum((b->>'Pages')::bigint),0)
+            FROM (SELECT owner,payload::jsonb AS b FROM oazabot_library_v2 WHERE scope=@scope AND owner=ANY(@owners)) s
+            WHERE b->>'Status'='przeczytana' AND substring(b->>'Finished',1,10) BETWEEN @start AND @end
+            AND substring(b->>'Finished',1,10) <> '0001-01-01'
+            """,("scope",_scope),("owners",owners.Select(Owner).ToArray()),("start",start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)),("end",end.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)));
+        await using var reader=await cmd.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);
+        return new(checked((int)reader.GetInt64(0)),reader.GetInt64(1),checked((long)reader.GetDecimal(2)));
     }
     public async Task<List<Book>> AllAsync(CancellationToken ct=default)
     {
