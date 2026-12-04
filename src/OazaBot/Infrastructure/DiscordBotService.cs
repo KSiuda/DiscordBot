@@ -62,10 +62,10 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         }
         var g=registry.Find(component.GuildId);if(g is null)return RejectGuild(component);
         if(id.StartsWith("access:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Access.HandleAsync(component));
-        if(id.StartsWith("clubvote:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>Guard(g,component,Feature.BookClub,()=>g.Community.HandleVoteMenuAsync(component)));
+        if(id.StartsWith("clubvote:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>Guard(g,component,new(true,Feature.BookClub),()=>g.Community.HandleVoteMenuAsync(component)));
         if(id.StartsWith("catalog:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
         if(id.StartsWith("social:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Social.HandleAsync(component),id.Contains(":graphic.")||id.Contains(":stat.")||id.Contains(":contest"));
-        if(id.StartsWith("panel:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>Guard(g,component,FeatureAccessService.PanelComponent(id),()=>g.Panels.HandleComponentAsync(component)));
+        if(id.StartsWith("panel:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>Guard(g,component,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleComponentAsync(component)));
         return Task.CompletedTask;
     }
     private Task OnModalAsync(SocketModal modal)
@@ -74,7 +74,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         if(g is null)return RejectGuild(modal);
         if(id.StartsWith("access:",StringComparison.Ordinal))return dispatcher.DispatchAsync(modal,()=>g.Access.HandleModalAsync(modal));
         if(id.StartsWith("social:",StringComparison.Ordinal))return dispatcher.DispatchAsync(modal,()=>g.Social.HandleModalAsync(modal));
-        return id.StartsWith("panel:",StringComparison.Ordinal)?dispatcher.DispatchAsync(modal,()=>Guard(g,modal,FeatureAccessService.PanelComponent(id),()=>g.Panels.HandleModalAsync(modal)),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
+        return id.StartsWith("panel:",StringComparison.Ordinal)?dispatcher.DispatchAsync(modal,()=>Guard(g,modal,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleModalAsync(modal)),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
     }
     private async Task RejectGuild(SocketInteraction interaction)
     {
@@ -113,7 +113,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                         .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(SocialFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Append(AccessPanel.Command().Build()).ToArray());
+                        .Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).ToArray());
                     g.State.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
@@ -125,17 +125,20 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     private Task OnCommandAsync(SocketSlashCommand command)
     {
         var g=registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
+        if(command.Data.Name=="moje-dane")return dispatcher.DispatchAsync(command,()=>g.Privacy.ExportAsync(command),true);
         if(command.Data.Name=="uprawnienia")return dispatcher.DispatchAsync(command,()=>g.Access.OpenAsync(command));
         if(SocialFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Social.OpenAsync(command),command.Data.Name is "konkursy" or "statystyki-oazy");
         if(CatalogFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Catalog.HandleCommandAsync(command),true);
-        if(PanelFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>Guard(g,command,FeatureAccessService.Command(command.Data.Name),()=>g.Panels.OpenAsync(command)));
-        if(command.Data.Name=="autothread")return dispatcher.DispatchAsync(command,()=>HandleCommandAsync(g,command));
-        if(CommunityFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>Guard(g,command,FeatureAccessService.Command(command.Data.Name),()=>g.Community.HandleCommandAsync(command)));
+        if(PanelFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>g.Panels.OpenAsync(command)));
+        if(command.Data.Name=="autothread")return dispatcher.DispatchAsync(command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>HandleCommandAsync(g,command)));
+        if(CommunityFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>g.Community.HandleCommandAsync(command)));
         return Task.CompletedTask;
     }
-    private async Task Guard(GuildRuntime g,SocketInteraction i,Feature? feature,Func<Task> next)
+    private async Task Guard(GuildRuntime g,SocketInteraction i,OperationAccess operation,Func<Task> next)
     {
-        if(feature is {} f){var decision=FeatureAccessService.Evaluate(g.Store.ReadAccess(),f,(i.User as IGuildUser)?.RoleIds??Array.Empty<ulong>(),FeatureAccessService.IsAdmin(i.User as IGuildUser));if(!decision.Allowed){await i.RespondAsync(decision.Message,ephemeral:true,allowedMentions:AllowedMentions.None);return;}}
+        var member=i.User as IGuildUser;
+        var decision=member is null||i.GuildId!=g.Settings.GuildId?new AccessDecision(false,"Brak dostępu."):FeatureAccessService.Authorize(g.Store.ReadAccess(),operation,member.RoleIds,FeatureAccessService.IsAdmin(member));
+        if(!decision.Allowed){await i.RespondAsync(decision.Message,ephemeral:true,allowedMentions:AllowedMentions.None);return;}
         await next();
     }
     private async Task HandleCommandAsync(GuildRuntime g,SocketSlashCommand command)
@@ -181,7 +184,8 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                     return;
                 }
             }
-            var changed = await g.Channels.SetAsync(channel.Id, enabled);
+            var changed = await g.Channels.SetAsync(channel.Id, enabled,actor:user.Id);
+            if(changed&&!g.Channels.HasSharedStorage)await g.Store.ChangeAsync(d=>{CommunityStore.RecordAdmin(d,user.Id,enabled?"Włączono automatyczne wątki":"Wyłączono automatyczne wątki",channel.Id.ToString());return true;});
             await command.FollowupAsync(changed
                 ? $"Automatyczne wątki {(enabled ? "włączone" : "wyłączone")} na <#{channel.Id}>."
                 : "Konfiguracja już jest ustawiona w ten sposób.", ephemeral: true, allowedMentions: AllowedMentions.None);

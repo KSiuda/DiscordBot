@@ -1,0 +1,10 @@
+# Security hardening
+
+Explicit panel/legacy command operation registry fails closed on unknown routes, even for administration. Administration-only operations are identified before dispatch; module methods repeat feature checks for shared slash/panel execution. Catalogue sessions, social routes and DM ownership checks retain their independent context validation.
+
+Access policy edits and bounded audit entries are saved in the same guild-scoped community transaction. /uprawnienia → Historia zmian shows the last 25 changes; up to 500 records are retained per guild. Records contain timestamp, actor ID, target, previous/new threshold or role ID only, or named administration operation and target. No message contents. Audit covers access policies, club administration, daily-question configuration, thread configuration, bingo creation, admin group closure and contest announcements. PostgreSQL channel changes share the same transaction. JSON channel changes use a separate file. Discord sends and event creation are external effects; audit writes after them may fail separately. A no-op string result may still be audited as an operation.
+
+## Privacy
+/moje-dane provides a private guild-scoped JSON export of the requesting member's library, profile, own reminders and deliveries, goals, club participation, own proposals, buddy/challenge records, bingo entries and their audit records. It does not expose other users' private data. No feature threshold is required. The two storage reads are not a single atomic snapshot; an in-flight change may be reflected in only one section. The export can include personal notes and should be handled privately.
+
+Remaining: comprehensive data deletion across library/community and backup retention, exhaustive audit of every admin action, live Discord acceptance, and review of access to public messages/events. This increment does not remove previously delivered messages or guarantee atomicity between a Discord API side effect and database persistence.

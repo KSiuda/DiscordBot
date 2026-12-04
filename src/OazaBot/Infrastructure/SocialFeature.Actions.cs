@@ -56,7 +56,7 @@ public sealed partial class SocialFeature
                 case "stat":await Stats(c,u,a[1]);break;
                 case "reroll":await Tbr(c,u,Num(a[1]));break;
                 case "startbook":await library.ChangeAsync(u.Id,d=>{int k=d.Books.FindIndex(x=>x.Id==Num(a[1])&&x.Status=="planowana");if(k<0)throw new ArgumentException("Książka nie jest już na TBR.");d.Books[k]=d.Books[k] with{Status="czytana",Progress=0};return true;});await Show(c,"📚 Miłego czytania!","Książka przeniesiona na półkę Czytam.",Back(u));break;
-                case "unwatch":RequireAdmin(u);await store.ChangeSocialAsync(d=>{d.Social.ContestWatch=null;return true;});await Contests(c,u,"all",0);break;
+                case "unwatch":RequireAdmin(u);await store.ChangeAuditedAsync(u.Id,"Wyłączono ogłoszenia konkursów","konkursy",d=>{d.Social.ContestWatch=null;return true;},social:true);await Contests(c,u,"all",0);break;
                 case "contestfilter":await Contests(c,u,v,0);break;
                 case "contestpage":await Contests(c,u,a[1],Num(a[2]));break;
                 case "contestselect":await ContestDetail(c,u,v);break;
@@ -77,7 +77,7 @@ public sealed partial class SocialFeature
                 case "reader":await Reader(m,u,UserId(Get("user")),0);break;
                 case "watch":await ConfigureContestWatch(m,u,UserId(Get("channel")),Get("filter"));break;
                 case "buddycreate":{var book=await library.GetAsync(u.Id,Num(a[1]))??throw new ArgumentException("Książka nie istnieje.");var ch=Channel(u,UserId(Get("channel")),true);var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBuddy(d,u.Id,book,ch.Id));await BuddyDetail(m,u,id);break;}
-                case "boardcreate":{RequireAdmin(u);int days=Num(Get("days"));if(days is not(30 or 90 or 180 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowa plansza.");var start=Get("start") switch{"today"=>Today,"tomorrow"=>Today.AddDays(1),"month"=>new DateOnly(Today.Year,Today.Month,1),"year"=>new DateOnly(Today.Year,1,1),_=>throw new ArgumentException("Nieprawidłowy początek.")};var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBoard(d,Get("name"),Get("cells"),start,start.AddDays(days-1)));await BoardDetail(m,u,id);break;}
+                case "boardcreate":{RequireAdmin(u);int days=Num(Get("days"));if(days is not(30 or 90 or 180 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowa plansza.");var start=Get("start") switch{"today"=>Today,"tomorrow"=>Today.AddDays(1),"month"=>new DateOnly(Today.Year,Today.Month,1),"year"=>new DateOnly(Today.Year,1,1),_=>throw new ArgumentException("Nieprawidłowy początek.")};var id=await store.ChangeAuditedAsync(u.Id,"Utworzono bingo","plansza",d=>SocialRules.CreateBoard(d,Get("name"),Get("cells"),start,start.AddDays(days-1)),social:true);await BoardDetail(m,u,id);break;}
                 case "challengecreate":{int days=Num(Get("days"));if(days is not(7 or 30 or 90 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowe wyzwanie.");var id=await store.ChangeSocialAsync(d=>SocialRules.CreateChallenge(d,u.Id,Get("name"),Get("group")=="1",Get("unit")=="pages",Num(Get("target")),Today,Today.AddDays(days-1)));await ChallengeDetail(m,u,id);break;}
                 default:throw new ArgumentException("Nieznany formularz.");
             }

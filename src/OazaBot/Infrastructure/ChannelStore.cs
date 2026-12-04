@@ -18,10 +18,11 @@ public sealed class ChannelStore
     }
     public bool Contains(ulong channelId) => _shared?.ChannelEnabled(channelId)??_channels.Contains(channelId);
     public ulong[] List() => _shared?.EnabledChannels()??_channels.Order().ToArray();
-    public async Task<bool> SetAsync(ulong channelId, bool enabled, CancellationToken ct = default)
+    public bool HasSharedStorage=>_shared is not null;
+    public async Task<bool> SetAsync(ulong channelId, bool enabled, CancellationToken ct = default,ulong actor=0)
     {
         if (channelId == 0) throw new ArgumentOutOfRangeException(nameof(channelId));
-        if(_shared is not null)return await _shared.ChangeAsync(d=>enabled?d.EnabledChannels.Add(channelId):d.EnabledChannels.Remove(channelId),ct);
+        if(_shared is not null)return await _shared.ChangeAsync(d=>{var changed=enabled?d.EnabledChannels.Add(channelId):d.EnabledChannels.Remove(channelId);if(changed&&actor!=0)CommunityStore.RecordAdmin(d,actor,enabled?"Włączono automatyczne wątki":"Wyłączono automatyczne wątki",channelId.ToString());return changed;},ct);
         await _gate.WaitAsync(ct);
         try
         {
