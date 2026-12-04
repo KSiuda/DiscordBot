@@ -17,7 +17,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         {
             await client.LoginAsync(TokenType.Bot, settings.Token);
             await client.StartAsync();
-            await Task.WhenAll(registry.All.SelectMany(g=>new[]{RegisterAsync(g,stoppingToken),ConsumeAsync(g,stoppingToken),g.Community.RunSchedulerAsync(stoppingToken),g.Community.RunClubSchedulerAsync(stoppingToken)}));
+            await Task.WhenAll(registry.All.SelectMany(g=>new[]{RegisterAsync(g,stoppingToken),ConsumeAsync(g,stoppingToken),g.Community.RunSchedulerAsync(stoppingToken),g.Community.RunClubSchedulerAsync(stoppingToken),g.Social.RunContestSchedulerAsync(client,stoppingToken)}));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
