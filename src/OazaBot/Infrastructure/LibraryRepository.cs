@@ -57,7 +57,7 @@ public sealed class PostgresLibraryRepository(string connectionString,ulong guil
     {
         await using var db=new NpgsqlConnection(connectionString);await db.OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
-        var parameters=new[]{("scope",(object)_scope),("owner",(object)Owner(owner))};
+        (string Name,object Value)[] parameters=[("scope",_scope),("owner",Owner(owner))];
         await using(var ensure=Command(db,tx,"INSERT INTO oazabot_library_owners_v2(scope,owner,next_id) VALUES(@scope,@owner,1) ON CONFLICT DO NOTHING",parameters))await ensure.ExecuteNonQueryAsync(ct);
         int nextId;
         await using(var claim=Command(db,tx,"SELECT next_id FROM oazabot_library_owners_v2 WHERE scope=@scope AND owner=@owner FOR UPDATE",parameters))nextId=(int)(await claim.ExecuteScalarAsync(ct)??throw new InvalidDataException("Missing library owner."));
