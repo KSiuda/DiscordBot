@@ -57,12 +57,12 @@ public sealed class LibraryScaleTests(ITestOutputHelper output)
                         switch(i%5){
                             case 0:Assert.Equal(booksPerUser,await repo.ReadAsync(owner,d=>d.Books.Count));break;
                             case 1:await repo.ChangeAsync(owner,d=>{d.Books[0]=d.Books[0] with{Progress=40};return true;});break;
-                            case 2:Assert.True(store.Change(d=>CommunityRules.Vote(d,owner,legacy.Proposals[0].Id)));break;
+                            case 2:Assert.True(await store.ChangeAsync(d=>CommunityRules.Vote(d,owner,legacy.Proposals[0].Id)));break;
                             case 3:var batch=new ImportBatch(new[]{new Book(0,owner,"Book 2","Author",300,DateTimeOffset.UtcNow)}.Concat(Enumerable.Range(1,10).Select(n=>new Book(0,owner,"Imported "+n,"Author",100,DateTimeOffset.UtcNow))).ToArray(),0);
                                 var preview=await repo.ReadAsync(owner,d=>GoodreadsCsv.Merge(d,owner,batch));
                                 var imported=await repo.ChangeAsync(owner,d=>GoodreadsCsv.Merge(d,owner,batch));
                                 Assert.Equal(preview,imported);Assert.Equal(11,imported.Added+imported.Duplicates);break;
-                            case 4:store.Change(d=>CommunityRules.AddReminder(d,owner,0,DateTimeOffset.UtcNow.AddDays(1),"Synthetic reminder"));break;
+                            case 4:await store.ChangeAsync(d=>CommunityRules.AddReminder(d,owner,0,DateTimeOffset.UtcNow.AddDays(1),"Synthetic reminder"));break;
                         }
                         return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                     }finally{limit.Release();}
