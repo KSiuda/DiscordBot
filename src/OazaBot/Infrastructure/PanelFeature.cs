@@ -49,6 +49,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("club","zamknij","Zamknij głosowanie",[],true),
         new("club","reset","Rozpocznij nową rundę",[],true),
         new("club","moderuj","Usuń propozycję",[],true),
+        new("club","dyskusja","Ustaw kanał dyskusji",[F("kanal","Kanał")],true),
         new("club","wydarzenie","Utwórz spotkanie",[F("nazwa","Nazwa"),F("start","RRRR-MM-DD GG:mm"),F("minuty","Czas trwania w minutach"),F("miejsce","Miejsce lub link")],true),
         new("daily","dodaj","Dodaj pytanie",[F("tekst","Pytanie",true,500)],true),
         new("daily","lista","Lista pytań",[],true),

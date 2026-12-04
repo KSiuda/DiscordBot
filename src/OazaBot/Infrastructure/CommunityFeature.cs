@@ -63,6 +63,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             Sub("zamknij", "Zamknij głosowanie (administracja)"),
             Sub("reset", "Rozpocznij nową rundę (administracja)"),
             Sub("moderuj", "Usuń propozycję przed głosowaniem (administracja)",Num("id","Numer propozycji")),
+            Sub("dyskusja","Ustaw kanał dyskusji (administracja)",Ch()),
             Sub("wydarzenie", "Utwórz wydarzenie Discorda (administracja)", Opt("nazwa", "Nazwa"),
                 Opt("start", "RRRR-MM-DD GG:mm +01:00 (podaj offset)"), Num("minuty", "Czas trwania"), Opt("miejsce", "Miejsce lub link")));
     }
@@ -298,7 +299,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "glosuj": return await store.ChangeAsync(d=>CommunityRules.Vote(d,user.Id,Int(sub,"id"))) ? "Zapisano Twój głos." : "Głosowanie zamknięte lub brak propozycji.";
             case "otworz":
                 Admin(user); return await store.ChangeAsync(d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
-                    if (d.VotingOpen) return "Głosowanie już otwarte."; ClubLifecycle.Open(d,Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100),Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec"))); return "Otwarto głosowanie. Opublikuj /klub-komendy karta."; });
+                    if (d.VotingOpen) return "Głosowanie już otwarte."; ClubLifecycle.CheckRound(d,Str(sub,"round")); ClubLifecycle.Open(d,Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100),Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec"))); return "Otwarto głosowanie. Opublikuj /klub-komendy karta."; });
             case "zamknij":
                 Admin(user); return await store.ChangeAsync(d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));return CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow);})?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
             case "karta":
@@ -330,13 +331,19 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 Admin(user); return await store.ChangeAsync(d=>ClubLifecycle.RemoveProposal(d,Int(sub,"id"),user.Id,true))?"Usunięto propozycję.":"Nie znaleziono propozycji.";
             case "reset":
                 Admin(user); await store.ChangeAsync(d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));ClubLifecycle.NewRound(d);return true;}); return "Rozpoczęto zbieranie nowych propozycji. Aktualna lektura i historia pozostają.";
-            default:
+            case "dyskusja":
+                Admin(user);var discussion=Channel(sub,"kanal",user,false);
+                await store.ChangeAsync(d=>{d.ClubDiscussionChannel=discussion.Id;return true;});return "Ustawiono kanał dyskusji.";
+            case "wydarzenie":
                 Admin(user);
+                var reading=store.Read(d=>d.CurrentClubBook)??throw new ArgumentException("Najpierw wybierz aktualną lekturę.");
                 if (!CommunityRules.TryLocalDate(Str(sub,"start"),Warsaw,out var start) || start <= DateTimeOffset.UtcNow)
                     throw new ArgumentException("Podaj przyszłą datę: RRRR-MM-DD GG:mm +01:00 (lub właściwy offset).");
                 var evt = await user.Guild.CreateEventAsync(Text(sub,"nazwa",100),start,GuildScheduledEventType.External,
                     endTime:start.AddMinutes(Range(sub,"minuty",15,1440)),location:Text(sub,"miejsce",100));
-                return $"Utworzono wydarzenie: https://discord.com/events/{user.Guild.Id}/{evt.Id}";
+                var linked=await store.ChangeAsync(d=>{if(d.CurrentClubBook?.Id!=reading.Id)return false;d.Meeting=new(evt.Id,reading.Id,start);return true;});
+                return $"Utworzono wydarzenie: https://discord.com/events/{user.Guild.Id}/{evt.Id}"+(linked?"":" (lektura zmieniła się; nie przypisano spotkania do nowej książki).");
+            default: throw new ArgumentException("Nieznana operacja klubu.");
         }
     }
     private static string Clip(string value,int max)=>value.Length<=max?value:value[..(char.IsHighSurrogate(value[max-1])?max-1:max)];
