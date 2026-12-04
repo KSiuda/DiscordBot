@@ -11,6 +11,7 @@ public sealed class FeaturePolicy
     public FeaturePolicy Snapshot()=>new(){LevelRoles=new(LevelRoles),Minimum=new(Minimum),ClubRoleId=ClubRoleId};
 }
 public readonly record struct AccessDecision(bool Allowed,string Message);
+public readonly record struct OperationAccess(bool Known,Feature? Feature,bool AdminOnly=false);
 public static class FeatureAccessService
 {
     public static int Level(FeaturePolicy policy,IReadOnlyCollection<ulong> roles)=>roles.Select(role=>policy.LevelRoles.GetValueOrDefault(role)).DefaultIfEmpty(0).Max();
@@ -30,26 +31,50 @@ public static class FeatureAccessService
     {var decision=Evaluate(policy,feature,roles,admin);if(!decision.Allowed)throw new ArgumentException(decision.Message);}
     public static string Label(Feature f)=>f switch{
         Feature.Library=>"Biblioteczka",Feature.ReaderProfile=>"Profile czytelnicze",Feature.Reminders=>"Przypomnienia",Feature.BookClub=>"Klub książki",Feature.BuddyRead=>"Buddy Read",Feature.Bingo=>"Bingo",Feature.Challenges=>"Wyzwania",Feature.LiteraryContests=>"Konkursy literackie",Feature.CommunityStatistics=>"Statystyki Oazy",Feature.RandomTbr=>"Losuj z TBR",_=>f.ToString()};
-    public static Feature? Command(string key)=>key switch{
-        "biblioteczka" or "ksiazki"=>Feature.Library,"przypomnienia" or "przypomnienie"=>Feature.Reminders,"klub" or "klub-komendy"=>Feature.BookClub,_=>null};
-    private static Feature? PanelRoute(string route)=>route switch{"books"=>Feature.Library,"reminders"=>Feature.Reminders,"club" or "clubadmin"=>Feature.BookClub,_=>null};
-    public static Feature? PanelComponent(string id)
+    public static OperationAccess CommandAccess(string key)=>key switch{
+        "biblioteczka" or "ksiazki"=>new(true,Feature.Library),
+        "przypomnienia" or "przypomnienie"=>new(true,Feature.Reminders),
+        "klub" or "klub-komendy"=>new(true,Feature.BookClub),
+        "oaza" or "pomoc"=>new(true,null),
+        "administracja" or "pytaniednia" or "autothread" or "uprawnienia"=>new(true,null,true),
+        _=>default};
+    public static Feature? Command(string key)=>CommandAccess(key).Feature;
+    private static OperationAccess PanelRoute(string route)=>route switch{
+        "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),
+        "club"=>new(true,Feature.BookClub),"clubadmin"=>new(true,Feature.BookClub,true),
+        "home" or "help"=>new(true,null),"admin" or "daily" or "threads"=>new(true,null,true),_=>default};
+    public static OperationAccess PanelAccess(string id)
     {
-        var p=id.Split(':');if(p.Length!=4)return null;
-        if(p[2]=="vote")return Feature.BookClub;
+        var p=id.Split(':');if(p.Length!=4||p[0]!="panel"||!ulong.TryParse(p[1],out var owner)||owner==0)return default;
+        if(p[2]=="vote")return new(true,Feature.BookClub);
         if(p[2] is "nav" or "action")return PanelRoute(p[3]);
-        if(p[2]=="close")return null;
+        if(p[2]=="close")return new(true,null);
+        if(p[2] is not ("modal" or "ux"))return default;
         var a=p[3].Split('.');
-        if(p[2]=="modal"&&a[0]!="ux")return PanelRoute(a[0]);
+        if(p[2]=="modal"&&a[0]!="ux")return a.Length==2?PanelRoute(a[0]):default;
         if(a[0]=="ux")a=a[1..];
-        if(a.Length==0)return null;
+        if(a.Length==0)return default;
         return a[0] switch{
-            "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>Feature.Library,
-            "reminders" or "reminder" or "remdetail" or "remedit" or "remdelay" or "rempause" or "remremove"=>Feature.Reminders,
-            "current" or "proposal" or "modlist" or "modproposal" or "roundnone"=>Feature.BookClub,
-            "search" or "confirm" when a.Length>1=>PanelRoute(a[1]),
-            "calendar" or "date" when a.Length>1=>a[1] is "reminder" or "group"||a[1].StartsWith("reschedule-")?Feature.Reminders:a[1]=="daily"?null:Feature.BookClub,
-            _=>null};
+            "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>new(true,Feature.Library),
+            "reminders" or "reminder" or "remdetail" or "remedit" or "remdelay" or "rempause" or "remremove"=>new(true,Feature.Reminders),
+            "proposal"=>new(true,Feature.BookClub),
+            "current" or "modlist" or "modproposal" or "roundnone"=>new(true,Feature.BookClub,true),
+            "questions" or "question" or "qedit" or "qremove" or "thread" or "threadedit" or "threadsave"=>new(true,null,true),
+            "search" when a.Length==2&&(a[1] is "books" or "club")=>PanelRoute(a[1]),
+            "confirm" when a.Length==3=>PanelRoute(a[1]),
+            "calendar" or "date" when a.Length>=2=>a[1] switch{
+                "reminder"=>new(true,Feature.Reminders),"group"=>new(true,Feature.Reminders,true),"daily"=>new(true,null,true),
+                var mode when mode.StartsWith("reschedule-")=>new(true,Feature.Reminders),
+                var mode when mode.StartsWith("round-")=>new(true,Feature.BookClub,true),
+                _=>default},
+            _=>default};
+    }
+    public static Feature? PanelComponent(string id)=>PanelAccess(id).Feature;
+    public static AccessDecision Authorize(FeaturePolicy policy,OperationAccess operation,IReadOnlyCollection<ulong> roles,bool admin)
+    {
+        if(!operation.Known)return new(false,"Nieznana operacja. Otwórz aktualny panel.");
+        if(operation.AdminOnly&&!admin)return new(false,"Brak uprawnień administracyjnych.");
+        return operation.Feature is {} f?Evaluate(policy,f,roles,admin):new(true,"");
     }
     public static Feature? SocialAction(string[] a)
     {

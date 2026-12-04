@@ -39,9 +39,10 @@ public sealed class CommunityData
     public Dictionary<string,int> ReadingGoals { get; set; } = [];
     public SocialData Social { get; set; } = new();
     public FeaturePolicy Access { get; set; } = new();
+    public List<AccessAuditEntry> AccessAudit { get; set; } = [];
     public int NextId { get; set; } = 1;
     // Records are immutable; copy collections and nested mutable history, not every record via JSON.
-    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true,bool includeBingoEntries=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,Meeting=Meeting,ClubDiscussionChannel=ClubDiscussionChannel,VotingOpen=VotingOpen,Phase=Phase,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Access=Access.Snapshot(),Social=includeSocial?Social.Snapshot(includeBingoEntries):new(),NextId=NextId};
+    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true,bool includeBingoEntries=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,Meeting=Meeting,ClubDiscussionChannel=ClubDiscussionChannel,VotingOpen=VotingOpen,Phase=Phase,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Access=Access.Snapshot(),AccessAudit=new(AccessAudit),Social=includeSocial?Social.Snapshot(includeBingoEntries):new(),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
@@ -60,6 +61,8 @@ public sealed class CommunityStore
             ? JsonSerializer.Deserialize<CommunityData>(File.ReadAllText(_path)) ?? throw new InvalidDataException("Invalid community data")
             : new CommunityData();
     }
+    public AccessAuditEntry[] RecentAccessAudit()=>Volatile.Read(ref _data).AccessAudit.TakeLast(25).Reverse().ToArray();
+    public Task<bool> ChangeAccessAsync(ulong actor,Action<FeaturePolicy> change,CancellationToken ct=default)=>ChangeAsync(d=>{var before=d.Access.Snapshot();change(d.Access);AccessAuditRules.Record(d.AccessAudit,before,d.Access,actor,DateTimeOffset.UtcNow);return true;},ct);
     public FeaturePolicy ReadAccess()=>Volatile.Read(ref _data).Access.Snapshot();
     public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
     public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();

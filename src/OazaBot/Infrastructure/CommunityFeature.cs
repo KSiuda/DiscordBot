@@ -143,10 +143,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             var sub = ActionArgs.From(cmd.Data.Options.Single());
             var result = cmd.Data.Name switch
             {
-                "przypomnienie" => await ReminderCommand(sub, user),
-                "pytaniednia" => await DailyCommand(sub, user),
-                "ksiazki" => await BookCommand(sub, user),
-                "klub-komendy" => await ClubCommand(sub, user),
+                "przypomnienie" => await ExecutePanelAsync("reminders",sub,user),
+                "pytaniednia" => await ExecutePanelAsync("daily",sub,user),
+                "ksiazki" => await ExecutePanelAsync("books",sub,user),
+                "klub-komendy" => await ExecutePanelAsync("club",sub,user),
                 _ => "Nieznana komenda."
             };
             await Reply(cmd, result);
@@ -167,14 +167,18 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             catch (Exception responseError) { logger.LogWarning(responseError, "Could not reply"); }
         }
     }
-    public Task<string> ExecutePanelAsync(string module, ActionArgs args, SocketGuildUser user) => module switch
+    public Task<string> ExecutePanelAsync(string module, ActionArgs args, SocketGuildUser user)
     {
-        "books" => BookCommand(args,user),
-        "reminders" => ReminderCommand(args,user),
-        "club" => ClubCommand(args,user),
-        "daily" => DailyCommand(args,user),
-        _ => throw new ArgumentException("Nieznany moduł.")
-    };
+        if(user.Guild.Id!=settings.GuildId)throw new ArgumentException("Brak dostępu.");
+        OperationAccess operation=module switch{
+            "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),
+            "club"=>new(true,Feature.BookClub),"daily"=>new(true,null,true),_=>default};
+        var decision=FeatureAccessService.Authorize(store.ReadAccess(),operation,((IGuildUser)user).RoleIds,FeatureAccessService.IsAdmin(user));
+        if(!decision.Allowed)throw new ArgumentException(decision.Message);
+        return module switch{
+            "books"=>BookCommand(args,user),"reminders"=>ReminderCommand(args,user),"club"=>ClubCommand(args,user),"daily"=>DailyCommand(args,user),
+            _=>throw new ArgumentException("Nieznany moduł.")};
+    }
     private static DateTimeOffset FutureDate(string text)
     {
         if (!CommunityRules.TryLocalDate(text,Warsaw,out var due) || due <= DateTimeOffset.UtcNow || due > DateTimeOffset.UtcNow.AddYears(1))
