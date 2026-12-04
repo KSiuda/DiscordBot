@@ -13,11 +13,11 @@ public sealed class LibraryRepository(CommunityStore store,PostgresLibraryReposi
     public Task<T> ChangeAsync<T>(ulong owner,Func<CommunityData,T> change,CancellationToken ct=default)
     {
         if(postgres is not null)return postgres.ChangeAsync(owner,change,ct);
-        return Task.FromResult(store.Change(d=>{
+        return store.ChangeAsync(d=>{
             var local=new CommunityData{Books=d.Books.Where(b=>b.Owner==owner).ToList(),NextId=d.NextId};
             var result=change(local);PostgresLibraryRepository.Validate(owner,local);
             d.Books.RemoveAll(b=>b.Owner==owner);d.Books.AddRange(local.Books);d.NextId=local.NextId;return result;
-        }));
+        },ct);
     }
     public Task<List<Book>> AllAsync(CancellationToken ct=default)=>postgres is null?Task.FromResult(store.Read(d=>d.Books)):postgres.AllAsync(ct);
 }
