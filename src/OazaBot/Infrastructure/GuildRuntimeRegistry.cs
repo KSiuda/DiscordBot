@@ -70,5 +70,5 @@ public sealed class GuildRuntimeRegistry
             _guilds.Add(id,new GuildRuntime(new BotSettings(primary.Token,id),store,library,channels,client,catalog,factory,logs));
         }
     }
-    public bool Ready(DiscordSocketClient client)=>client.ConnectionState==Discord.ConnectionState.Connected&&All.All(g=>client.GetGuild(g.Settings.GuildId) is not null&&g.State.CommandsRegistered&&g.Store.Probe());
+    public async Task<bool> ReadyAsync(DiscordSocketClient client,CancellationToken ct=default){if(client.ConnectionState!=Discord.ConnectionState.Connected||All.Any(g=>client.GetGuild(g.Settings.GuildId) is null||!g.State.CommandsRegistered))return false;return (await Task.WhenAll(All.Select(g=>g.Store.ProbeAsync(ct)))).All(x=>x);}
 }
