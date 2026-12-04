@@ -132,7 +132,7 @@ public sealed class DiscordBotService(
                 await command.RespondAsync("Brak uprawnień do konfiguracji bota.", ephemeral: true);
                 return;
             }
-            await command.DeferAsync(ephemeral: true);
+            await InteractionTelemetry.ObserveAsync(command,command.DeferAsync(ephemeral: true));
             var action = command.Data.Options.Single();
             if (action.Name == "settings")
             {
