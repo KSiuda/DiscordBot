@@ -92,7 +92,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=await library.ReadAsync(user.Id,d=>{var own=d.Books.ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
-            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,((IGuildUser)user).RoleIds);b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
+            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,(IGuildUser)user);if(FeatureAccessService.ShowButton(decision,Admin(user)))b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
             if(route is "club" or "clubadmin")description=ClubSummary(user,route=="clubadmin");
             if(route=="reminders")description=ReminderSummary(user);
             if(route=="daily")description=DailySummary();
@@ -120,7 +120,8 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     }
     private void AddAccessButton(ComponentBuilder b,SocketGuildUser u,Feature feature,string route,int row,string? label=null)
     {
-        var decision=FeatureAccessService.Evaluate(store.ReadAccess(),feature,((IGuildUser)u).RoleIds);
+        var decision=FeatureAccessService.Evaluate(store.ReadAccess(),feature,(IGuildUser)u);
+        if(!FeatureAccessService.ShowButton(decision,Admin(u)))return;
         b.WithButton((decision.Allowed?"":"🔒 ")+(label??FeatureAccessService.Label(feature)),Id(u.Id,"nav",route),disabled:!decision.Allowed,row:row);
     }
     private bool Authorized(SocketInteraction i,out SocketGuildUser user)

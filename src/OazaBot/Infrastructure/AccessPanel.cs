@@ -15,10 +15,10 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
     private async Task Show(SocketInteraction i,SocketGuildUser u,string? notice=null)
     {
         var p=store.ReadAccess();var lines=p.LevelRoles.OrderBy(x=>x.Value).Select(x=>$"• {BookIdentity.Clip(RoleName(u,x.Key),80)} → {x.Value}");
-        var body="**Role poziomowe**\n"+(p.LevelRoles.Count==0?"Brak mapowania.":string.Join("\n",lines))+"\n\n**Klub (niezależny od poziomu):** "+RoleName(u,p.ClubRoleId)+"\n\n**Dostęp do funkcji**\n"+string.Join("\n",Enum.GetValues<Feature>().Where(f=>f!=Feature.BookClub).Select(f=>FeatureAccessService.Label(f)+": "+(p.Threshold(f) switch{-1=>"wyłączone",0=>"wszyscy",var n=>$"od {n}"})))+(notice is null?"":"\n\n"+notice);
+        var body="**Role poziomowe**\n"+(p.LevelRoles.Count==0?"Brak mapowania.":string.Join("\n",lines))+"\n\n**Klub (niezależny od poziomu):** "+(p.Threshold(Feature.BookClub)==-1?"wyłączony dla wszystkich":p.ClubRoleId==0?"tylko administracja":RoleName(u,p.ClubRoleId)+" + administracja")+"\n\n**Dostęp do funkcji**\n"+string.Join("\n",Enum.GetValues<Feature>().Where(f=>f!=Feature.BookClub).Select(f=>FeatureAccessService.Label(f)+": "+(p.Threshold(f) switch{-2=>"tylko administracja",-1=>"wyłączone dla wszystkich",0=>"wszyscy",var n=>$"od {n} + administracja"})))+(notice is null?"":"\n\n"+notice);
         var menu=new SelectMenuBuilder().WithCustomId(Id(u,"feature")).WithPlaceholder("Zmień próg funkcji");
         foreach(var f in Enum.GetValues<Feature>().Where(f=>f!=Feature.BookClub))menu.AddOption(FeatureAccessService.Label(f),f.ToString());
-        var b=PanelRows.Create().WithSelectMenu(menu,row:0).WithButton("Dodaj / zmień rolę poziomową",Id(u,"level"),row:1).WithButton("Usuń mapowanie",Id(u,"remove"),ButtonStyle.Secondary,disabled:p.LevelRoles.Count==0,row:1).WithButton("Ustaw rolę klubu",Id(u,"club"),row:2).WithButton("Zablokuj klub",Id(u,"clubclear"),ButtonStyle.Danger,disabled:p.ClubRoleId==0,row:2).WithButton("Administracja",$"panel:{u.Id}:nav:admin",ButtonStyle.Secondary,row:3);
+        var b=PanelRows.Create().WithSelectMenu(menu,row:0).WithButton("Dodaj / zmień rolę poziomową",Id(u,"level"),row:1).WithButton("Usuń mapowanie",Id(u,"remove"),ButtonStyle.Secondary,disabled:p.LevelRoles.Count==0,row:1).WithButton("Ustaw rolę klubu",Id(u,"club"),row:2).WithButton("Tylko administracja",Id(u,"clubadminonly"),ButtonStyle.Secondary,disabled:p.ClubRoleId==0&&p.Threshold(Feature.BookClub)!=-1,row:2).WithButton("Wyłącz klub",Id(u,"clubclear"),ButtonStyle.Danger,disabled:p.Threshold(Feature.BookClub)==-1,row:2).WithButton("Administracja",$"panel:{u.Id}:nav:admin",ButtonStyle.Secondary,row:3);
         var e=new EmbedBuilder().WithTitle("🔐 Role i uprawnienia").WithDescription(BookIdentity.Clip(body,4000)).WithColor(new Color(0xD6A34A)).Build();var components=PanelRows.Build(b);
         if(i.HasResponded)await i.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=e;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         else if(i is SocketMessageComponent c)await c.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
@@ -30,11 +30,11 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
         try{
             var u=Admin(c);var a=Parse(u,c.Data.CustomId);
             if(a[0]=="home"){await Show(c,u);return;}
-            if(a[0]=="clubclear"){await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());await store.ChangeAsync(d=>{d.Access.ClubRoleId=0;return true;});await Show(c,u,"Klub zablokowany.");return;}
+            if(a[0] is "clubclear" or "clubadminonly"){await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());await store.ChangeAsync(d=>{if(a[0]=="clubadminonly"){d.Access.ClubRoleId=0;d.Access.Minimum[Feature.BookClub]=-2;}else d.Access.Minimum[Feature.BookClub]=-1;return true;});await Show(c,u,a[0]=="clubclear"?"Klub wyłączony dla wszystkich.":"Klub tylko dla administracji.");return;}
             var m=new ModalBuilder().WithCustomId(Id(u,a[0])).WithTitle(a[0] switch{"level"=>"Rola poziomowa","remove"=>"Usuń mapowanie","club"=>"Rola klubu",_=>"Próg funkcji"});
             if(a[0]=="feature"){
                 var feature=ParseFeature(c.Data.Values.Single());var levels=store.ReadAccess().LevelRoles.Values.Distinct().Order().ToArray();
-                var options=new List<SelectMenuOptionBuilder>{new("Wszyscy","0"),new("Wyłączone","-1")};
+                var options=new List<SelectMenuOptionBuilder>{new("Tylko administracja","-2"),new("Wszyscy","0"),new("Wyłączone dla wszystkich","-1")};
                 options.AddRange(levels.Select(n=>new SelectMenuOptionBuilder("Od poziomu "+n,n.ToString())));
                 m.WithCustomId(Id(u,"threshold."+feature)).AddSelectMenu("Minimalny poziom","minimum",options,placeholder:"Wybierz próg");
             }else if(a[0]=="remove"){
@@ -57,8 +57,8 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
                 switch(a[0]){
                     case "level":{var role=Role(u,Get("role"));if(!int.TryParse(Get("level"),out var level)||level<1||level>9999)throw new ArgumentException("Poziom musi być z zakresu 1–9999.");if(d.Access.LevelRoles.Count>=20&&!d.Access.LevelRoles.ContainsKey(role))throw new ArgumentException("Limit 20 ról poziomowych.");d.Access.LevelRoles[role]=level;break;}
                     case "remove":if(!ulong.TryParse(Get("role"),out var removeRole)||!d.Access.LevelRoles.Remove(removeRole))throw new ArgumentException("Nie znaleziono mapowania.");break;
-                    case "club":d.Access.ClubRoleId=Role(u,Get("role"));break;
-                    case "threshold":{var feature=ParseFeature(a[1]);if(!int.TryParse(Get("minimum"),out var level)||(level!=-1&&level!=0&&!d.Access.LevelRoles.ContainsValue(level)))throw new ArgumentException("Wybierz skonfigurowany poziom.");d.Access.Minimum[feature]=level;break;}
+                    case "club":d.Access.ClubRoleId=Role(u,Get("role"));d.Access.Minimum[Feature.BookClub]=-2;break;
+                    case "threshold":{var feature=ParseFeature(a[1]);if(!int.TryParse(Get("minimum"),out var level)||(level!=-2&&level!=-1&&level!=0&&!d.Access.LevelRoles.ContainsValue(level)))throw new ArgumentException("Wybierz skonfigurowany poziom.");d.Access.Minimum[feature]=level;break;}
                     default:throw new ArgumentException("Nieznana operacja.");
                 }return true;
             });await Show(m,u,"Zapisano. Zmiany obowiązują od razu.");
