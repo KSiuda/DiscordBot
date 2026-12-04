@@ -91,13 +91,13 @@ public sealed class PostgresLibraryRepository(string connectionString,ulong guil
         await using var db=new NpgsqlConnection(connectionString);await db.OpenAsync(ct);
         // Only aggregate explicitly selected owners. Do not materialize other readers' private libraries.
         await using var cmd=Command(db,null,"""
-            SELECT count(DISTINCT owner),count(*),COALESCE(sum((b->>'Pages')::bigint),0)
+            SELECT count(DISTINCT owner),count(*),COALESCE(sum((b->>'Pages')::bigint),0)::bigint
             FROM (SELECT owner,payload::jsonb AS b FROM oazabot_library_v2 WHERE scope=@scope AND owner=ANY(@owners)) s
             WHERE b->>'Status'='przeczytana' AND substring(b->>'Finished',1,10) BETWEEN @start AND @end
             AND substring(b->>'Finished',1,10) <> '0001-01-01'
             """,("scope",_scope),("owners",owners.Select(Owner).ToArray()),("start",start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)),("end",end.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)));
         await using var reader=await cmd.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);
-        return new(checked((int)reader.GetInt64(0)),reader.GetInt64(1),checked((long)reader.GetDecimal(2)));
+        return new(checked((int)reader.GetInt64(0)),reader.GetInt64(1),reader.GetInt64(2));
     }
     public async Task<List<Book>> AllAsync(CancellationToken ct=default)
     {
