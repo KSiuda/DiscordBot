@@ -19,6 +19,7 @@ var path = builder.Configuration["Storage:Path"] ?? "App_Data/autothreads.json";
 builder.Services.AddSingleton(new ChannelStore(Path.GetFullPath(path, builder.Environment.ContentRootPath)));
 builder.Services.AddSingleton(new CommunityStore(Path.GetFullPath(path, builder.Environment.ContentRootPath) + ".community.json"));
 builder.Services.AddSingleton<CommunityFeature>();
+builder.Services.AddSingleton<PanelFeature>();
 builder.Services.AddSingleton<AutoThreadFeature>();
 builder.Services.AddSingleton<BotState>();
 builder.Services.AddHostedService<DiscordBotService>();
