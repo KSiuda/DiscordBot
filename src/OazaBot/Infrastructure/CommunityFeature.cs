@@ -367,6 +367,59 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         store.Change(d=>{if(d.Daily==snapshot.Daily&&d.NextQuestion==snapshot.NextQuestion){d.NextQuestion=index+1;d.Daily=d.Daily with{LastDate=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)};}return true;});
         return "Opublikowano pytanie.";
     }
+    public async Task HandleDmAsync(SocketMessageComponent component)
+    {
+        try{
+            var p=component.Data.CustomId.Split(':');
+            if(component.GuildId is not null||p.Length!=3)throw new ArgumentException("Nieprawidłowa wiadomość.");
+            var owner=component.User.Id;
+            if(p[0]=="remdm"){
+                if(!int.TryParse(p[1],out var id)||p[2] is not ("done" or "15" or "60" or "1440"))throw new ArgumentException("Nieprawidłowa operacja.");
+                var result=store.Change(d=>{
+                    var item=d.ReminderDeliveries.FirstOrDefault(x=>x.Id==id&&x.Owner==owner&&x.Expires>DateTimeOffset.UtcNow);
+                    if(item is null)throw new ArgumentException("Przypomnienie zostało już obsłużone lub wygasło.");
+                    if(p[2]!="done")CommunityRules.AddReminder(d,owner,0,DateTimeOffset.UtcNow.AddMinutes(int.Parse(p[2])),item.Text);
+                    d.ReminderDeliveries.Remove(item);
+                    return p[2]=="done"?"✓ Wykonane.":$"🔔 Odłożono o {p[2]} min.";
+                });
+                await component.UpdateAsync(m=>{m.Content=component.Message.Content+"\n\n"+result;m.Components=new ComponentBuilder().Build();m.AllowedMentions=AllowedMentions.None;});return;
+            }
+            if(p[0]!="clubdm")throw new ArgumentException("Nieznana operacja.");
+            if(p[2]=="unsubscribe"){
+                store.Change(d=>d.ClubSubscribers.Remove(owner));await component.UpdateAsync(m=>{m.Content="Wyłączono powiadomienia klubu.";m.Components=new ComponentBuilder().Build();});return;
+            }
+            var guild=client.GetGuild(settings.GuildId);
+            await component.DeferAsync();
+            if(guild is null||await ((IGuild)guild).GetUserAsync(owner,CacheMode.AllowDownload) is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");
+            var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out var proposal)&&store.Change(d=>d.ClubSubscribers.Contains(owner)&&d.RoundId==p[1]&&CommunityRules.Vote(d,owner,proposal));
+            await component.FollowupAsync(ok?"✓ Zapisano Twój głos.":"Głosowanie nie jest już dostępne.",ephemeral:true);
+        }catch(Exception ex){
+            logger.LogWarning(ex,"DM interaction failed");
+            var msg=ex is ArgumentException or InvalidOperationException?ex.Message:"Nie udało się wykonać operacji.";
+            try{if(component.HasResponded)await component.FollowupAsync(msg,ephemeral:true);else await component.RespondAsync(msg,ephemeral:true);}catch(Exception reply){logger.LogWarning(reply,"DM reply failed");}
+        }
+    }
+    private async Task NotifyClubAsync(DateTimeOffset now)
+    {
+        var snapshot=store.Read(d=>d);
+        if(!snapshot.VotingOpen||snapshot.Proposals.Count==0||(snapshot.VotingDeadline is {} end&&end<=now))return;
+        var guild=client.GetGuild(settings.GuildId);if(guild is null)return;
+        foreach(var owner in snapshot.ClubSubscribers.Where(id=>snapshot.ClubNotified.GetValueOrDefault(id)!=snapshot.RoundId).Take(5)){
+            // Mark before sending to avoid unsolicited duplicates on restarts; a failed DM does not block public voting.
+            if(!store.Change(d=>{if(!d.VotingOpen||d.RoundId!=snapshot.RoundId||!d.ClubSubscribers.Contains(owner)||d.ClubNotified.GetValueOrDefault(owner)==snapshot.RoundId)return false;d.ClubNotified[owner]=snapshot.RoundId;return true;}))continue;
+            try{
+                if(await ((IGuild)guild).GetUserAsync(owner,CacheMode.AllowDownload) is not {} member)continue;
+                var buttons=new ComponentBuilder();int row=0;
+                foreach(var group in snapshot.Proposals.Chunk(25)){
+                    var menu=new SelectMenuBuilder().WithCustomId($"clubdm:{snapshot.RoundId}:{row}").WithPlaceholder("Wybierz lekturę");
+                    foreach(var proposal in group)menu.AddOption(Clip(proposal.Title,100),proposal.Id.ToString(),Clip(proposal.Author,100));
+                    buttons.WithSelectMenu(menu,row:row++);
+                }
+                buttons.WithButton("Wyłącz powiadomienia",$"clubdm:{snapshot.RoundId}:unsubscribe",ButtonStyle.Secondary,row:row);
+                await member.SendMessageAsync($"📖 **{snapshot.RoundName}**\nGłosowanie klubu książki jest otwarte. Możesz zmienić głos aż do zamknięcia.",components:buttons.Build(),allowedMentions:AllowedMentions.None);
+            }catch(Exception ex){logger.LogWarning(ex,"Club DM delivery failed");}
+        }
+    }
     public async Task RunSchedulerAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -376,6 +429,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 if (client.ConnectionState == ConnectionState.Connected && client.GetGuild(settings.GuildId) is not null)
                 {
                     var now = DateTimeOffset.UtcNow;
+                    if(store.Read(d=>d.ReminderDeliveries.Any(x=>x.Expires<=now)))store.Change(d=>d.ReminderDeliveries.RemoveAll(x=>x.Expires<=now));
                     if(store.Read(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now))
                         store.Change(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now&&CommunityRules.CloseVoting(d,now));
                     foreach (var reminder in store.Read(d=>d.Reminders.Where(r=>r.Due<=now).OrderBy(r=>r.Due).Take(20).ToArray()))
@@ -386,7 +440,15 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                             if (reminder.Channel == 0)
                             {
                                 var user = await ((IDiscordClient)client).GetUserAsync(reminder.Owner) ?? throw new InvalidOperationException("User unavailable.");
-                                await user.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}",allowedMentions:AllowedMentions.None);
+                                var deliveryId=store.Change(d=>{var id=d.NextId++;d.ReminderDeliveries.Add(new ReminderDelivery(id,reminder.Owner,reminder.Text,now.AddDays(7)));return id;});
+                                try{
+                                    var buttons=new ComponentBuilder()
+                                        .WithButton("Wykonane",$"remdm:{deliveryId}:done",ButtonStyle.Success)
+                                        .WithButton("Odłóż o 15 min",$"remdm:{deliveryId}:15",ButtonStyle.Secondary)
+                                        .WithButton("Odłóż o godzinę",$"remdm:{deliveryId}:60",ButtonStyle.Secondary)
+                                        .WithButton("Odłóż o dobę",$"remdm:{deliveryId}:1440",ButtonStyle.Secondary);
+                                    await user.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}",components:buttons.Build(),allowedMentions:AllowedMentions.None);
+                                }catch{store.Change(d=>d.ReminderDeliveries.RemoveAll(x=>x.Id==deliveryId));throw;}
                             }
                             else
                             {
@@ -405,6 +467,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                                 else d.Reminders[i]=reminder with { Due=now.AddMinutes(5), Attempts=reminder.Attempts+1 }; return true; });
                         }
                     }
+                    await NotifyClubAsync(now);
                     var local = TimeZoneInfo.ConvertTime(now,Warsaw);
                     var daily = store.Read(d=>d.Daily);
                     var questions = store.Read(d=>(d.Questions.ToArray(),d.NextQuestion));
