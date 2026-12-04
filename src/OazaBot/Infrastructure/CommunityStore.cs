@@ -5,6 +5,7 @@ namespace OazaBot.Infrastructure;
 public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int ArchiveMinutes = 1440, string Welcome = "");
 public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null, bool Paused = false, string? RepeatLocalTime = null, int RepeatDay = 0);
 public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires);
+public sealed record ClubNotification(string RoundId,ulong Owner,int Attempts,DateTimeOffset Due);
 public sealed record DailySettings(ulong Channel, string Time, string LastDate = "");
 public sealed record Book(int Id, ulong Owner, string Title, string Author, int Pages, DateTimeOffset Finished, string Status = "przeczytana", int Progress = 0, int? Rating = null, string Note = "", string? Isbn = null, string? CoverUrl = null, string? Source = null, string? ExternalId = null, string? SourceUrl = null, int? OriginalRating = null);
 public sealed record Proposal(int Id, ulong Owner, string Title, string Author, string? Isbn = null, string? CoverUrl = null, string? SourceUrl = null);
@@ -22,6 +23,7 @@ public sealed class CommunityData
     public Dictionary<ulong, int> Votes { get; set; } = [];
     public HashSet<ulong> ClubSubscribers { get; set; } = [];
     public Dictionary<ulong,string> ClubNotified { get; set; } = [];
+    public Dictionary<ulong,ClubNotification> ClubPending { get; set; } = [];
     public bool HideLiveResults { get; set; }
     public Proposal? CurrentClubBook { get; set; }
     public bool VotingOpen { get; set; }
@@ -32,7 +34,7 @@ public sealed class CommunityData
     public Dictionary<string,int> ReadingGoals { get; set; } = [];
     public int NextId { get; set; } = 1;
     // Records are immutable; copy collections and nested mutable history, not every record via JSON.
-    public CommunityData Snapshot()=>new(){Threads=new(Threads),Reminders=new(Reminders),ReminderDeliveries=new(ReminderDeliveries),Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=new(Books),Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),NextId=NextId};
+    public CommunityData Snapshot()=>new(){Threads=new(Threads),Reminders=new(Reminders),ReminderDeliveries=new(ReminderDeliveries),Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=new(Books),Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
