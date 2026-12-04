@@ -119,7 +119,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             if(p[2]=="close"){_sessions.TryRemove(p[1],out _);await component.DeferAsync();await component.DeleteOriginalResponseAsync();return;}
             if(p[2]=="results"){
                 var menu=new SelectMenuBuilder().WithCustomId(Id(p[1],"select")).WithPlaceholder("Wybierz książkę");
-                for(int i=0;i<session.Books.Length;i++){var book=session.Books[i];menu.AddOption(Clip(book.Title,100),i.ToString(),Clip(book.Author+" • "+book.Source,100));}
+                for(int i=0;i<session.Books.Length;i++){var candidate=session.Books[i];menu.AddOption(Clip(candidate.Title,100),i.ToString(),Clip(candidate.Author+" • "+candidate.Source,100));}
                 await component.UpdateAsync(m=>{m.Content="Wybierz wynik";m.Embeds=Array.Empty<Embed>();m.Components=new ComponentBuilder().WithSelectMenu(menu).WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary,row:1).Build();});return;
             }
             if(p[2]=="select"){
