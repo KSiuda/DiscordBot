@@ -12,7 +12,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private static Field F(string id,string label,bool required=true,int max=100)=>new(id,label,required,max);
     private static readonly Action[] Actions=[
         new("books","dodaj","Dodaj ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("strony","Liczba stron"),F("status","planowana / czytana / przeczytana",false),F("data","Data ukończenia RRRR-MM-DD",false)]),
-        new("books","lista","Przeglądaj książki",[F("status","Status (opcjonalnie)",false),F("szukaj","Tytuł lub autor",false),F("strona","Strona wyników",false)]),
+        new("books","lista","Przeglądaj książki",[]),
         new("books","postep","Zapisz postęp",[F("id","ID książki"),F("strony","Przeczytane strony")]),
         new("books","status","Zmień status",[F("id","ID książki"),F("status","Nowy status"),F("data","Data ukończenia",false)]),
         new("books","ocena","Oceń książkę",[F("id","ID książki"),F("ocena","Ocena 1–10"),F("notatka","Notatka",false,1000)]),
@@ -26,12 +26,12 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("books","export","Eksport CSV",[]),
         new("reminders","dodaj","Za określony czas",[F("minuty","Za jaki czas"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
         new("reminders","termin","Na konkretną datę",[F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
-        new("reminders","termin-dowolny","Inny termin (dokładna data)",[F("data","Data i godzina"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
+        
         new("reminders","dodaj-dowolny","Za dowolną liczbę minut",[F("minuty","Liczba minut"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
         new("reminders","lista","Moje przypomnienia",[]),
         new("reminders","anuluj","Anuluj",[F("id","ID przypomnienia")]),
         new("reminders","termin-grupowy","Przypomnienie grupowe",[F("kanal","Kanał"),F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)],true),
-        new("reminders","termin-grupowy-dowolny","Grupowe — inny termin",[F("kanal","Kanał"),F("data","Data i godzina"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)],true),
+        
         new("reminders","lista-grupowa","Przypomnienia grupowe",[],true),
         new("club","proponuj","Dodaj propozycję ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120)]),
         new("club","lista","Propozycje i wyniki",[]),
@@ -73,7 +73,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         var b=new ComponentBuilder();string title,description;
         if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
-            description=route=="admin"?AdminSummary():route=="help"?"Wybierz moduł, następnie operację. Formularze są prywatne. Zamknij panel, gdy skończysz.":HomeSummary(user);
+            description=route=="admin"?AdminSummary():route=="help"?"📚 Biblioteczka — wybierz półkę, wyszukaj książkę, zapisz postęp lub zaimportuj Goodreads.\n🔔 Przypomnienia — wybierz termin; bot przypomni przez DM.\n📖 Klub — proponuj książki i głosuj; możesz włączyć DM.\n🔒 Wszystkie panele są prywatne. Zamknij panel, gdy skończysz. Jeśli DM nie dochodzą, sprawdź ustawienia prywatności Discorda.":HomeSummary(user);
             if(route=="home"){
                 b.WithButton("Biblioteczka",Id(user.Id,"nav","books"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0).WithButton("Klub książki",Id(user.Id,"nav","club"),row:0);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
@@ -134,7 +134,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(await HandleUxAsync(component,user,p))return;
             if(p[2]=="close"){await component.DeferAsync();await component.DeleteOriginalResponseAsync();return;}
             if(p[2]=="nav"&&AllowedRoute(p[3],user)){
-                var (e,c)=Render(user,p[3]);await component.UpdateAsync(m=>{m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
+                var (e,c)=Render(user,p[3]);await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
             }
             if(p[2]=="vote"){
                 await component.DeferAsync();
@@ -155,7 +155,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             await component.DeferAsync();
             var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(action.Id,new Dictionary<string,object?>()),user);
             var (embed,components)=Render(user,action.Module,result);
-            await component.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
+            await component.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         }catch(Exception ex){await Error(component,ex);}
     }
     public async Task HandleModalAsync(SocketModal modal)
@@ -197,6 +197,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             var choices=new List<(string,string)>{("Chcę przeczytać","planowana"),("Czytam","czytana"),("Przeczytana","przeczytana"),("Porzucona","porzucona")};
             Choice(modal,"Status książki","status",choices,field.Required);return;
         }
+        if(field.Id=="ksiazki"){modal.AddTextInput("Roczny cel książek","ksiazki",placeholder:"np. 52",maxLength:4);return;}
         if(field.Id=="rok"){var year=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year;Choice(modal,"Rok","rok",Enumerable.Range(0,20).Select(n=>((year-n).ToString(),(year-n).ToString())),field.Required);return;}
         if(field.Id=="ocena"){Choice(modal,"Ocena","ocena",Enumerable.Range(1,10).Reverse().Select(n=>($"{n}/10",n.ToString())));return;}
         if(field.Id=="minuty"&&action.Module=="reminders"&&action.Id=="dodaj"){
