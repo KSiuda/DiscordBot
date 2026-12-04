@@ -1,4 +1,5 @@
 using Discord;
+using System.Globalization;
 using Discord.WebSocket;
 namespace OazaBot.Infrastructure;
 
@@ -19,26 +20,29 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
         new("books","usun","Usuń książkę",[F("id","ID książki do usunięcia")]),
         new("books","cel","Ustaw cel",[F("ksiazki","Liczba książek"),F("rok","Rok",false)]),
         new("books","statystyki","Statystyki",[]),
-        new("reminders","dodaj","Za określony czas",[F("minuty","Za ile minut"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
-        new("reminders","termin","Na konkretną datę",[F("data","RRRR-MM-DD GG:mm"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
+        new("reminders","dodaj","Za określony czas",[F("minuty","Za jaki czas"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
+        new("reminders","termin","Na konkretną datę",[F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
+        new("reminders","termin-dowolny","Inny termin (dokładna data)",[F("data","Data i godzina"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
+        new("reminders","dodaj-dowolny","Za dowolną liczbę minut",[F("minuty","Liczba minut"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
         new("reminders","lista","Moje przypomnienia",[]),
         new("reminders","anuluj","Anuluj",[F("id","ID przypomnienia")]),
-        new("reminders","termin-grupowy","Przypomnienie grupowe",[F("kanal","ID kanału"),F("data","RRRR-MM-DD GG:mm"),F("tekst","Treść",true,500),F("cykl","Cykl",false)],true),
+        new("reminders","termin-grupowy","Przypomnienie grupowe",[F("kanal","Kanał"),F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)],true),
+        new("reminders","termin-grupowy-dowolny","Grupowe — inny termin",[F("kanal","Kanał"),F("data","Data i godzina"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)],true),
         new("reminders","lista-grupowa","Przypomnienia grupowe",[],true),
         new("club","proponuj","Zaproponuj książkę",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120)]),
         new("club","lista","Propozycje i wyniki",[]),
         new("club","wycofaj","Wycofaj propozycję",[F("id","ID propozycji")]),
         new("club","historia","Historia",[]),
         new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
-        new("club","karta","Opublikuj głosowanie",[F("kanal","ID kanału")],true),
-        new("club","wyniki","Opublikuj wyniki",[F("kanal","ID kanału")],true),
+        new("club","karta","Opublikuj głosowanie",[F("kanal","Kanał")],true),
+        new("club","wyniki","Opublikuj wyniki",[F("kanal","Kanał")],true),
         new("club","zamknij","Zamknij głosowanie",[],true),
         new("club","reset","Reset rundy",[F("confirm","Wpisz RESET")],true),
         new("club","wydarzenie","Utwórz spotkanie",[F("nazwa","Nazwa"),F("start","RRRR-MM-DD GG:mm"),F("minuty","Czas trwania w minutach"),F("miejsce","Miejsce lub link")],true),
         new("daily","dodaj","Dodaj pytanie",[F("tekst","Pytanie",true,500)],true),
         new("daily","lista","Lista pytań",[],true),
         new("daily","usun","Usuń pytanie",[F("numer","Numer pytania")],true),
-        new("daily","ustaw","Ustaw publikację",[F("kanal","ID kanału"),F("godzina","HH:mm")],true),
+        new("daily","ustaw","Ustaw publikację",[F("kanal","Kanał"),F("godzina","Godzina publikacji")],true),
         new("daily","wylacz","Wyłącz publikację",[],true)
     ];
     private static readonly Dictionary<string,string> Routes=new(){{"oaza","home"},{"biblioteczka","books"},{"przypomnienia","reminders"},{"klub","club"},{"administracja","admin"},{"pomoc","help"}};
@@ -126,7 +130,7 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
             if(action is null||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
             if(action.Fields.Length>0){
                 var modal=new ModalBuilder().WithTitle(action.Label).WithCustomId(Id(user.Id,"modal",action.Module+"."+action.Id));
-                foreach(var field in action.Fields)modal.AddTextInput(field.Label,field.Id,field.Max>200?TextInputStyle.Paragraph:TextInputStyle.Short,maxLength:field.Max,required:field.Required);
+                foreach(var field in action.Fields)BuildField(modal,action,field);
                 await component.RespondWithModalAsync(modal.Build());return;
             }
             await component.DeferAsync();
@@ -142,13 +146,62 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
             if(!Authorized(modal,out var user)||!Owner(p,user)||p[2]!="modal")throw new ArgumentException("Brak dostępu.");
             var action=Actions.SingleOrDefault(a=>a.Module+"."+a.Id==p[3]);
             if(action is null||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
-            var values=modal.Data.Components.Where(c=>!string.IsNullOrWhiteSpace(c.Value)).ToDictionary(c=>c.CustomId,c=>(object?)c.Value.Trim());
+            var values=modal.Data.Components.Select(c=>(c.CustomId,Value:c.Values?.SingleOrDefault()??c.Value)).Where(c=>!string.IsNullOrWhiteSpace(c.Value)).ToDictionary(c=>c.CustomId,c=>(object?)c.Value!.Trim());
+            var actionId=NormalizeAction(action,values);
             if(action.Id=="reset"&&(!values.TryGetValue("confirm",out var confirm)||!Equals(confirm,"RESET")))throw new ArgumentException("Nie potwierdzono resetu.");
-            await modal.DeferAsync(ephemeral:true);
-            var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(action.Id,values),user);
+            await modal.DeferAsync();
+            var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(actionId,values),user);
             var (embed,components)=Render(user,action.Module,result);
             await modal.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         }catch(Exception ex){await Error(modal,ex);}
+    }
+    private static readonly TimeZoneInfo Warsaw=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
+    private static readonly CultureInfo Polish=CultureInfo.GetCultureInfo("pl-PL");
+    private static List<SelectMenuOptionBuilder> Options(IEnumerable<(string Label,string Value)> items)=>items.Select(x=>new SelectMenuOptionBuilder().WithLabel(x.Label).WithValue(x.Value)).ToList();
+    private static void Choice(ModalBuilder modal,string label,string id,IEnumerable<(string Label,string Value)> items,bool required=true)
+        =>modal.AddSelectMenu(label,id,Options(items),placeholder:"Wybierz z listy",minValues:required?1:0,maxValues:1,required:required);
+    private static void Clock(ModalBuilder modal,string hourId,string minuteId)
+    {
+        Choice(modal,"Godzina",hourId,Enumerable.Range(0,24).Select(h=>($"{h:00}:00",h.ToString("00",CultureInfo.InvariantCulture))));
+        Choice(modal,"Minuty",minuteId,Enumerable.Range(0,12).Select(m=>($"{m*5:00}",(m*5).ToString("00",CultureInfo.InvariantCulture))));
+    }
+    private static void BuildField(ModalBuilder modal,Action action,Field field)
+    {
+        if(field.Id=="kanal"){
+            modal.AddSelectMenu("Kanał tekstowy","kanal",placeholder:"Wybierz kanał",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]);return;
+        }
+        if(field.Id=="cykl"){
+            Choice(modal,"Powtarzanie","cykl",[("Tylko raz","raz"),("Codziennie","codziennie"),("Co tydzień","cotygodniowo")],false);return;
+        }
+        if(field.Id=="status"){
+            var choices=new List<(string,string)>{("Chcę przeczytać","planowana"),("Czytam","czytana"),("Przeczytana","przeczytana"),("Porzucona","porzucona")};
+            Choice(modal,"Status książki","status",choices,field.Required);return;
+        }
+        if(field.Id=="ocena"){Choice(modal,"Ocena","ocena",Enumerable.Range(1,10).Reverse().Select(n=>($"{n}/10",n.ToString())));return;}
+        if(field.Id=="minuty"&&action.Module=="reminders"&&action.Id=="dodaj"){
+            Choice(modal,"Za jaki czas","minuty",[("5 minut","5"),("15 minut","15"),("30 minut","30"),("Godzinę","60"),("2 godziny","120"),("3 godziny","180"),("6 godzin","360"),("12 godzin","720"),("Dobę","1440"),("Tydzień","10080")]);return;
+        }
+        if(field.Id=="data"&&action.Module=="reminders"&&action.Id is "termin" or "termin-grupowy"){
+            var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).DateTime);
+            Choice(modal,"Dzień","day",Enumerable.Range(0,25).Select(n=>{var day=today.AddDays(n);return ((n==0?"Dzisiaj — ":n==1?"Jutro — ":"")+day.ToString("dddd, d MMMM",Polish),day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));}));
+            if(action.Id=="termin")Clock(modal,"hour","minute");
+            else modal.AddTextInput("Godzina","clock",placeholder:"np. 18:30",maxLength:5,required:true);
+            return;
+        }
+        if(field.Id=="godzina"&&action.Module=="daily"){Clock(modal,"hour","minute");return;}
+        var placeholder=field.Id switch{"data" or "start" or "koniec"=>"np. 2026-12-15 18:30","godzina"=>"np. 18:30","minuty"=>"np. 45","strony"=>"np. 320","rok"=>"np. 2026","tekst"=>"Wpisz treść wiadomości","tytul"=>"np. Navola",_=>null};
+        if(field.Id=="data"&&action.Module=="books")placeholder="np. 2026-12-15";
+        modal.AddTextInput(field.Label,field.Id,field.Max>200?TextInputStyle.Paragraph:TextInputStyle.Short,placeholder:placeholder,maxLength:field.Max,required:field.Required);
+    }
+    private static string NormalizeAction(Action action,Dictionary<string,object?> values)
+    {
+        string Get(string key)=>values.GetValueOrDefault(key)?.ToString()??"";
+        if(values.ContainsKey("day")){
+            var clock=values.ContainsKey("clock")?Get("clock"):Get("hour")+":"+Get("minute");
+            values["data"]=Get("day")+" "+clock;
+        }
+        if(action.Module=="daily"&&action.Id=="ustaw")values["godzina"]=Get("hour")+":"+Get("minute");
+        return action.Id switch{"termin-dowolny"=>"termin","termin-grupowy-dowolny"=>"termin-grupowy","dodaj-dowolny"=>"dodaj",_=>action.Id};
     }
     private async Task Error(SocketInteraction interaction,Exception ex)
     {
