@@ -69,6 +69,8 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
             title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=store.Read(d=>{var own=d.Books.Where(x=>x.Owner==user.Id).ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
+            if(route=="books")description+="\nWyszukaj: /szukaj-ksiazki • Import: /import-goodreads • Eksport: /eksport-biblioteczki";
+            if(route=="club")description+="\nPropozycje z katalogu: /szukaj-ksiazki (cel: klub)";
             var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz operację");
             foreach(var a in Actions.Where(a=>a.Module==route&&(!a.Admin||Admin(user))))menu.AddOption(a.Label,a.Id);
             b.WithSelectMenu(menu,row:0);
