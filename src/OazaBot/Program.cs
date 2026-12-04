@@ -15,38 +15,20 @@ builder.Services.AddSingleton(new DiscordSocketClient(new DiscordSocketConfig
     GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMessages,
     MessageCacheSize = 0
 }));
-var path = builder.Configuration["Storage:Path"] ?? "App_Data/autothreads.json";
-var channelPath=Path.GetFullPath(path,builder.Environment.ContentRootPath);
-var provider=builder.Configuration["Storage:Provider"]??"Json";
-if(provider is not ("Json" or "Postgres"))throw new InvalidOperationException("Unknown Storage:Provider.");
-var connection=builder.Configuration.GetConnectionString("OazaBot");
-if(provider=="Postgres"&&string.IsNullOrWhiteSpace(connection))throw new InvalidOperationException("Set ConnectionStrings__OazaBot.");
-var importLegacy=builder.Configuration.GetValue<bool>("Storage:ImportLegacyJson");
-if(provider=="Postgres"&&importLegacy&&(!ulong.TryParse(builder.Configuration["Storage:LegacyGuildId"],out var legacyGuild)||legacyGuild!=guildId))throw new InvalidOperationException("Set Storage__LegacyGuildId to the verified source server ID before importing.");
-var storage=new CommunityStore(channelPath+".community.json",
-    provider=="Postgres"?new PostgresCommunityPersistence(connection!,guildId,separateLibrary:true):null,
-    importLegacy,channelPath);
-builder.Services.AddSingleton(storage);
-builder.Services.AddSingleton(new LibraryRepository(storage,provider=="Postgres"?new PostgresLibraryRepository(connection!,guildId):null));
-builder.Services.AddSingleton(new ChannelStore(channelPath,provider=="Postgres"?storage:null));
-builder.Services.AddSingleton<CommunityFeature>();
-builder.Services.AddSingleton<PanelFeature>();
 builder.Services.AddHttpClient("book-catalog", c=>{c.Timeout=TimeSpan.FromSeconds(15);c.MaxResponseContentBufferSize=4*1024*1024;c.DefaultRequestHeaders.UserAgent.ParseAdd("OazaBot/0.3");})
     .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false});
 builder.Services.AddSingleton<IBookMetadataProvider,GoogleBooksProvider>();
 builder.Services.AddSingleton<IBookMetadataProvider,OpenLibraryProvider>();
 builder.Services.AddSingleton<BookCatalog>();
-builder.Services.AddSingleton<CatalogFeature>();
-builder.Services.AddSingleton<AutoThreadFeature>();
-builder.Services.AddSingleton<BotState>();
+builder.Services.AddSingleton<GuildRuntimeRegistry>();
 builder.Services.AddSingleton<InteractionDispatcher>();
 builder.Services.AddHostedService<DiscordBotService>();
 builder.Services.AddHostedService<StorageBackupService>();
 var app = builder.Build();
 app.MapGet("/", () => Results.Text("OazaBot"));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
-app.MapGet("/health/ready", (DiscordSocketClient client, BotState state, CommunityStore communityStorage) =>
-    client.ConnectionState == ConnectionState.Connected && state.CommandsRegistered && communityStorage.Probe()
+app.MapGet("/health/ready", (DiscordSocketClient client, GuildRuntimeRegistry registry) =>
+    registry.Ready(client)
         ? Results.Ok(new { status = "ready" })
         : Results.Json(new { status = "not-ready" }, statusCode: 503));
 // Detailed counters are disabled unless an operator configures a secret.
