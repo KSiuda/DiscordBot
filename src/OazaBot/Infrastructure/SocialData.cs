@@ -8,7 +8,7 @@ public sealed record BingoBoard(int Id,string Name,string[] Categories,DateOnly 
 public sealed record BingoEntry(int Board,ulong Owner,int Cell,int BookId,string Title,string Author,string? Cover);
 public sealed record ReadingChallenge(int Id,ulong Owner,string Name,bool Group,bool Pages,int Target,DateOnly Start,DateOnly End,bool Closed=false);
 public sealed record ChallengeMember(int Challenge,ulong User);
-public sealed record ContestWatch(ulong Channel,string Filter,string[] Seen);
+public sealed record ContestWatch(ulong Channel,string Filter,string[] Seen,string Revision);
 public sealed record ReadingTotals(int Readers,long Books,long Pages);
 public sealed class SocialData
 {
