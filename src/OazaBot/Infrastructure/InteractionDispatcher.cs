@@ -16,7 +16,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
     private static readonly Counter<long> Rejected=Meter.CreateCounter<long>("oaza.interaction.rejected");
     private static readonly Counter<long> Failed=Meter.CreateCounter<long>("oaza.interaction.failed");
     private static readonly Histogram<double> Duration=Meter.CreateHistogram<double>("oaza.interaction.duration","ms");
-    private static readonly Histogram<double> Ack=Meter.CreateHistogram<double>("oaza.interaction.ack_observed","ms");
+    
     private long _accepted,_rejected,_failed,_completed;
     private int _active;
     private long _lastCompleted;
@@ -36,7 +36,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
             else{
                 _seen[interaction.Id]=now;
                 var state=_users.GetValueOrDefault(owner);
-                if(now-state.Window>=10_000)state=(state.Active,0,now);
+                if(state.Window==0||now-state.Window>=10_000)state=(state.Active,0,now);
                 if(state.Active>=2||state.Count>=15)rejection="Za dużo operacji naraz. Spróbuj za kilka sekund.";
                 else if(!slots.Wait(0))rejection="Bot jest chwilowo zajęty. Spróbuj ponownie za kilka sekund.";
                 else _users[owner]=(state.Active+1,state.Count+1,state.Window);
@@ -55,8 +55,6 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
                 if(!interaction.HasResponded)await RejectAsync(interaction,"Nie udało się wykonać operacji.");
             }finally{
                 Duration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-                // Observed at completion; not an actual ACK latency measurement.
-                if(interaction.HasResponded)Ack.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
                 Interlocked.Increment(ref _completed);Interlocked.Exchange(ref _lastCompleted,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 Interlocked.Decrement(ref _active);lock(_gate){var state=_users[owner];_users[owner]=(state.Active-1,state.Count,state.Window);slots.Release();}
             }
