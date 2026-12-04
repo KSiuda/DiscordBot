@@ -1,0 +1,119 @@
+using System.Collections.Concurrent;
+using Discord;
+using Discord.WebSocket;
+namespace OazaBot.Infrastructure;
+
+public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,CommunityStore store,IHttpClientFactory factory,ILogger<CatalogFeature> logger)
+{
+    private sealed record Session(ulong Owner,string Mode,CatalogBook[] Books,DateTimeOffset Expires);
+    private readonly ConcurrentDictionary<string,Session> _sessions=new();
+    public static bool IsCommand(string name)=>name is "szukaj-ksiazki" or "import-goodreads" or "eksport-biblioteczki";
+    public static IEnumerable<SlashCommandBuilder> Commands()
+    {
+        yield return new SlashCommandBuilder().WithName("szukaj-ksiazki").WithDescription("Znajdź książkę w Google Books i Open Library")
+            .AddOption("tytul",ApplicationCommandOptionType.String,"Tytuł, autor lub ISBN",isRequired:true)
+            .AddOption("cel",ApplicationCommandOptionType.String,"biblioteczka lub klub");
+        yield return new SlashCommandBuilder().WithName("import-goodreads").WithDescription("Importuj prywatny eksport Goodreads CSV")
+            .AddOption("plik",ApplicationCommandOptionType.Attachment,"Plik goodreads_library_export.csv",isRequired:true);
+        yield return new SlashCommandBuilder().WithName("eksport-biblioteczki").WithDescription("Pobierz własną biblioteczkę jako CSV");
+    }
+    private bool Authorized(SocketInteraction i)=>i.GuildId==settings.GuildId&&i.User is SocketGuildUser;
+    private static string Id(string key,string action)=>"catalog:"+key+":"+action;
+    private static string Clip(string s,int n)=>BookIdentity.Clip(s,n);
+    private static Embed Card(CatalogBook b)
+    {
+        var e=new EmbedBuilder().WithTitle(Clip(b.Title,256)).WithUrl(b.SourceUrl).WithDescription(b.Author)
+            .WithColor(new Color(0xD6A34A)).WithFooter(b.Source=="google"?"Google Books • wydanie":"Open Library • dzieło")
+            .AddField("Strony",b.Pages>0?b.Pages.ToString():"Nieznane",true).AddField("ISBN",b.Isbn??"Brak",true);
+        if(b.Language is not null)e.AddField("Język",Clip(b.Language,100),true);
+        if(b.Publisher is not null)e.AddField("Wydawca",Clip(b.Publisher,200),true);
+        if(b.Year is not null)e.AddField("Rok",Clip(b.Year,100),true);
+        if(b.CoverUrl is not null)e.WithThumbnailUrl(b.CoverUrl);
+        return e.Build();
+    }
+    public async Task HandleCommandAsync(SocketSlashCommand cmd)
+    {
+        try{
+            if(!Authorized(cmd)){await cmd.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            await cmd.DeferAsync(ephemeral:true);
+            if(cmd.Data.Name=="eksport-biblioteczki"){
+                var bytes=store.Read(d=>GoodreadsCsv.Export(d.Books.Where(b=>b.Owner==cmd.User.Id)));
+                using var stream=new MemoryStream(bytes);
+                await cmd.FollowupWithFileAsync(stream,"oazabot-biblioteczka.csv",text:"Twój prywatny eksport.",ephemeral:true,allowedMentions:AllowedMentions.None);
+                await cmd.ModifyOriginalResponseAsync(m=>m.Content="Eksport gotowy.");return;
+            }
+            if(cmd.Data.Name=="import-goodreads"){
+                if(cmd.Data.Options.Single().Value is not IAttachment file||file.Size>GoodreadsCsv.MaxBytes||!file.Filename.EndsWith(".csv",StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Wybierz plik CSV do 4 MB.");
+                if(!Uri.TryCreate(file.Url,UriKind.Absolute,out var uri)||uri.Scheme!="https"||!uri.IsDefaultPort||uri.UserInfo.Length!=0||uri.Host is not ("cdn.discordapp.com" or "media.discordapp.net")||!uri.AbsolutePath.StartsWith("/attachments/",StringComparison.Ordinal))
+                    throw new ArgumentException("Nieprawidłowy adres załącznika.");
+                using var response=await factory.CreateClient("book-catalog").GetAsync(uri,HttpCompletionOption.ResponseHeadersRead);
+                response.EnsureSuccessStatusCode();
+                using var input=await response.Content.ReadAsStreamAsync();
+                using var data=new MemoryStream();
+                var buffer=new byte[8192];int count;
+                using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                while((count=await input.ReadAsync(buffer.AsMemory(),timeout.Token))>0){
+                    if(data.Length+count>GoodreadsCsv.MaxBytes)throw new ArgumentException("Plik przekracza 4 MB.");
+                    data.Write(buffer,0,count);
+                }
+                data.Position=0;var batch=GoodreadsCsv.Parse(data,cmd.User.Id);
+                var result=store.Change(d=>GoodreadsCsv.Merge(d,cmd.User.Id,batch));
+                await cmd.ModifyOriginalResponseAsync(m=>m.Content=$"Import zakończony. Dodano: {result.Added}; duplikaty: {result.Duplicates}; pominięte wiersze: {batch.Skipped}; limit: {result.Limit}. Istniejących wpisów nie zmieniono.");return;
+            }
+            var query=cmd.Data.Options.First(x=>x.Name=="tytul").Value.ToString()??"";
+            var mode=cmd.Data.Options.FirstOrDefault(x=>x.Name=="cel")?.Value.ToString()?.Trim().ToLowerInvariant()??"biblioteczka";
+            if(mode is not ("biblioteczka" or "klub"))throw new ArgumentException("Cel: biblioteczka lub klub.");
+            var resultSearch=await catalog.SearchAsync(query);
+            foreach(var pair in _sessions)if(pair.Value.Expires<=DateTimeOffset.UtcNow)_sessions.TryRemove(pair.Key,out _);
+            if(resultSearch.Books.Count==0){await cmd.ModifyOriginalResponseAsync(m=>m.Content="Brak wyników. "+string.Join(", ",resultSearch.Unavailable));return;}
+            if(_sessions.Count>=500)throw new ArgumentException("Wyszukiwarka zajęta. Spróbuj później.");
+            var key=Guid.NewGuid().ToString("N");var books=resultSearch.Books.ToArray();
+            _sessions[key]=new(cmd.User.Id,mode,books,DateTimeOffset.UtcNow.AddMinutes(10));
+            var menu=new SelectMenuBuilder().WithCustomId(Id(key,"select")).WithPlaceholder("Wybierz książkę");
+            for(int i=0;i<books.Length;i++){var b=books[i];menu.AddOption(Clip(b.Title,100),i.ToString(),Clip($"{b.Author} • {b.Language??b.Source} • {b.Year??"?"}",100));}
+            await cmd.ModifyOriginalResponseAsync(m=>{m.Content="Wybierz wynik. "+(resultSearch.Unavailable.Count>0?"Niedostępne: "+string.Join(", ",resultSearch.Unavailable):"");m.Components=new ComponentBuilder().WithSelectMenu(menu).WithButton("Zamknij",Id(key,"close"),ButtonStyle.Secondary,row:1).Build();});
+        }catch(Exception ex){await Error(cmd,ex);}
+    }
+    public async Task HandleComponentAsync(SocketMessageComponent component)
+    {
+        try{
+            var p=component.Data.CustomId.Split(':');
+            if(!Authorized(component)||p.Length!=3||!_sessions.TryGetValue(p[1],out var session)||session.Owner!=component.User.Id||session.Expires<=DateTimeOffset.UtcNow)
+            {await component.RespondAsync("Sesja wygasła lub nie należy do Ciebie.",ephemeral:true);return;}
+            if(p[2]=="close"){_sessions.TryRemove(p[1],out _);await component.DeferAsync();await component.DeleteOriginalResponseAsync();return;}
+            if(p[2]=="select"){
+                if(!int.TryParse(component.Data.Values.SingleOrDefault(),out var i)||i<0||i>=session.Books.Length)throw new ArgumentException("Nieprawidłowy wynik.");
+                var buttons=new ComponentBuilder();
+                if(session.Mode=="klub")buttons.WithButton("Zaproponuj w klubie",Id(p[1],"club-"+i),ButtonStyle.Success);
+                else buttons.WithButton("Chcę przeczytać",Id(p[1],"planowana-"+i),ButtonStyle.Success).WithButton("Czytam",Id(p[1],"czytana-"+i)).WithButton("Przeczytana",Id(p[1],"przeczytana-"+i));
+                buttons.WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary,row:1);
+                await component.UpdateAsync(m=>{m.Content="Wybrana książka";m.Embed=Card(session.Books[i]);m.Components=buttons.Build();});return;
+            }
+            var action=p[2].Split('-');
+            if(action.Length!=2||!int.TryParse(action[1],out var index)||index<0||index>=session.Books.Length)throw new ArgumentException("Nieprawidłowa operacja.");
+            var book=session.Books[index];var owner=component.User.Id;
+            await component.DeferAsync();
+            var message=store.Change(d=>{
+                if(session.Mode=="klub"&&action[0]=="club"){
+                    if(d.VotingOpen||d.Proposals.Count>=30||d.Proposals.Count(x=>x.Owner==owner)>=5)throw new ArgumentException("Lista zamknięta lub limit propozycji.");
+                    if(d.Proposals.Any(x=>BookIdentity.Normalize(x.Title)==BookIdentity.Normalize(book.Title)&&BookIdentity.Normalize(x.Author)==BookIdentity.Normalize(book.Author)))return "Ta książka już jest na liście.";
+                    d.Proposals.Add(new(d.NextId++,owner,book.Title,book.Author,book.Isbn,book.CoverUrl,book.SourceUrl));return "Dodano propozycję.";
+                }
+                if(session.Mode!="biblioteczka")throw new ArgumentException("Nieprawidłowy cel.");
+                var status=CommunityRules.BookStatus(action[0]);
+                var entry=new Book(0,owner,book.Title,book.Author,book.Pages,DateTimeOffset.UtcNow,status,status=="przeczytana"?book.Pages:0,Isbn:book.Isbn,CoverUrl:book.CoverUrl,Source:book.Source,ExternalId:book.ExternalId,SourceUrl:book.SourceUrl);
+                if(d.Books.Any(x=>x.Owner==owner&&BookIdentity.Same(x,entry)))return "Książka już jest w biblioteczce.";
+                if(d.Books.Count(x=>x.Owner==owner)>=5000)throw new ArgumentException("Limit 5000 książek.");
+                d.Books.Add(entry with{Id=d.NextId++});return "Dodano do biblioteczki.";
+            });
+            await component.ModifyOriginalResponseAsync(m=>{m.Content=message;m.Components=new ComponentBuilder().WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary).Build();});
+        }catch(Exception ex){await Error(component,ex);}
+    }
+    private async Task Error(SocketInteraction i,Exception ex)
+    {
+        logger.LogWarning("Catalog interaction failed: {Type}",ex.GetType().Name);
+        var msg=ex is ArgumentException?Clip(ex.Message,1000):"Nie udało się wykonać operacji. Sprawdź plik lub spróbuj ponownie.";
+        try{if(i.HasResponded)await i.FollowupAsync(msg,ephemeral:true);else await i.RespondAsync(msg,ephemeral:true);}catch(Exception e){logger.LogWarning("Catalog response failed: {Type}",e.GetType().Name);}
+    }
+}
