@@ -369,6 +369,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     {
         try{
             var p=component.Data.CustomId.Split(':');
+            if(p.Length==4&&p[1]==settings.GuildId.ToString(CultureInfo.InvariantCulture))p=[p[0],p[2],p[3]];
             if(component.GuildId is not null||p.Length!=3)throw new ArgumentException("Nieprawidłowa wiadomość.");
             var owner=component.User.Id;
             if(p[0]=="remdm"){
@@ -419,12 +420,12 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 else{
                     var buttons=new ComponentBuilder();int row=0;
                     foreach(var group in snapshot.Proposals.Chunk(25)){
-                        var menu=new SelectMenuBuilder().WithCustomId($"clubdm:{job.RoundId}:{row}").WithPlaceholder("Wybierz lekturę");
+                        var menu=new SelectMenuBuilder().WithCustomId($"clubdm:{settings.GuildId}:{job.RoundId}:{row}").WithPlaceholder("Wybierz lekturę");
                         foreach(var proposal in group)menu.AddOption(Clip(proposal.Title,100),proposal.Id.ToString(),Clip(proposal.Author,100));
                         buttons.WithSelectMenu(menu,row:row++);
                     }
-                    buttons.WithButton("Wyłącz powiadomienia",$"clubdm:{job.RoundId}:unsubscribe",ButtonStyle.Secondary,row:row);
-                    await member.SendMessageAsync($"📖 **{snapshot.RoundName}**\nGłosowanie klubu książki jest otwarte. Możesz zmienić głos aż do zamknięcia.",components:buttons.Build(),allowedMentions:AllowedMentions.None);
+                    buttons.WithButton("Wyłącz powiadomienia",$"clubdm:{settings.GuildId}:{job.RoundId}:unsubscribe",ButtonStyle.Secondary,row:row);
+                    await member.SendMessageAsync($"📖 **{guild.Name} • {snapshot.RoundName}**\nGłosowanie klubu książki jest otwarte. Możesz zmienić głos aż do zamknięcia.",components:buttons.Build(),allowedMentions:AllowedMentions.None);
                     sent=true;
                 }
             }catch(Exception ex){logger.LogWarning(ex,"Club DM delivery failed, attempt {Attempt}",job.Attempts+1);}
@@ -467,15 +468,16 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                         {
                             if (reminder.Channel == 0)
                             {
-                                var user = await ((IDiscordClient)client).GetUserAsync(reminder.Owner) ?? throw new InvalidOperationException("User unavailable.");
+                                var guild=client.GetGuild(settings.GuildId)??throw new InvalidOperationException("Guild unavailable.");
+                                var user=await ((IGuild)guild).GetUserAsync(reminder.Owner,CacheMode.AllowDownload)??throw new InvalidOperationException("Member unavailable.");
                                 var deliveryId=store.Change(d=>{var id=d.NextId++;d.ReminderDeliveries.Add(new ReminderDelivery(id,reminder.Owner,reminder.Text,now.AddDays(7)));return id;});
                                 try{
                                     var buttons=new ComponentBuilder()
-                                        .WithButton("Wykonane",$"remdm:{deliveryId}:done",ButtonStyle.Success)
-                                        .WithButton("Odłóż o 15 min",$"remdm:{deliveryId}:15",ButtonStyle.Secondary)
-                                        .WithButton("Odłóż o godzinę",$"remdm:{deliveryId}:60",ButtonStyle.Secondary)
-                                        .WithButton("Odłóż o dobę",$"remdm:{deliveryId}:1440",ButtonStyle.Secondary);
-                                    await user.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}",components:buttons.Build(),allowedMentions:AllowedMentions.None);
+                                        .WithButton("Wykonane",$"remdm:{settings.GuildId}:{deliveryId}:done",ButtonStyle.Success)
+                                        .WithButton("Odłóż o 15 min",$"remdm:{settings.GuildId}:{deliveryId}:15",ButtonStyle.Secondary)
+                                        .WithButton("Odłóż o godzinę",$"remdm:{settings.GuildId}:{deliveryId}:60",ButtonStyle.Secondary)
+                                        .WithButton("Odłóż o dobę",$"remdm:{settings.GuildId}:{deliveryId}:1440",ButtonStyle.Secondary);
+                                    await user.SendMessageAsync($"🔔 Przypomnienie ({guild.Name}): {reminder.Text}",components:buttons.Build(),allowedMentions:AllowedMentions.None);
                                 }catch{store.Change(d=>d.ReminderDeliveries.RemoveAll(x=>x.Id==deliveryId));throw;}
                             }
                             else
