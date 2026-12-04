@@ -18,9 +18,8 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     private static string Encode<T>(T value)=>JsonSerializer.Serialize(value);
     private static T Decode<T>(string value) where T:class=>JsonSerializer.Deserialize<T>(value)??throw new InvalidDataException("Invalid PostgreSQL payload.");
 
-    public CommunityData Load(string legacyPath,bool importLegacy,string? legacyChannelsPath=null)
+    private void EnsureSchema(StorageContext db)
     {
-        using var db=Context();
         db.Database.ExecuteSqlRaw("""
             CREATE TABLE IF NOT EXISTS oazabot_state_v1 (
                 scope text PRIMARY KEY, revision bigint NOT NULL, payload text NOT NULL
@@ -42,6 +41,10 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
                 PRIMARY KEY(scope,owner,id), FOREIGN KEY(scope,owner) REFERENCES oazabot_library_owners_v2(scope,owner)
             );
             """);
+    }
+    public CommunityData Load(string legacyPath,bool importLegacy,string? legacyChannelsPath=null)
+    {
+        using var db=Context();EnsureSchema(db);
         using var tx=db.Database.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
         var state=db.States.AsNoTracking().SingleOrDefault(x=>x.Scope==_scope);
         if(state is null){
@@ -51,15 +54,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
                 : new CommunityData();
             if(importLegacy&&!File.Exists(legacyPath)&&!File.Exists(legacyChannelsPath))throw new FileNotFoundException("Legacy storage not found; import stopped.");
             if(importLegacy&&File.Exists(legacyChannelsPath))initial.EnabledChannels=Decode<HashSet<ulong>>(File.ReadAllText(legacyChannelsPath!));
-            Validate(initial,separateLibrary);
-            db.States.Add(new StateRow{Scope=_scope,Revision=1,Payload=Core(initial)});
-            db.SaveChanges();
-            if(separateLibrary){
-                db.LibraryOwners.AddRange(initial.Books.GroupBy(x=>x.Owner).Select(g=>new LibraryOwnerRow{Scope=_scope,Owner=g.Key.ToString(CultureInfo.InvariantCulture),NextId=Math.Max(initial.NextId,g.Max(x=>x.Id)+1)}));db.SaveChanges();
-                db.Library.AddRange(initial.Books.Select(x=>new LibraryRow{Scope=_scope,Owner=x.Owner.ToString(CultureInfo.InvariantCulture),Id=x.Id,Payload=Encode(x)}));db.SaveChanges();initial.Books.Clear();
-                db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});
-            }
-            db.Items.AddRange(Rows(initial));db.SaveChanges();tx.Commit();
+            InsertInitial(db,initial,null);tx.Commit();
             _revision=1;_initialized=true;return initial;
         }
         if(separateLibrary){
@@ -84,6 +79,59 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
             }
         }
         Validate(result,separateLibrary);tx.Commit();_revision=state.Revision;_initialized=true;return result;
+    }
+    private void InsertInitial(StorageContext db,CommunityData initial,Dictionary<ulong,int>? counters)
+    {
+        Validate(initial,separateLibrary);
+        db.States.Add(new StateRow{Scope=_scope,Revision=1,Payload=Core(initial)});
+        db.SaveChanges();
+        if(separateLibrary){
+            var owners=initial.Books.GroupBy(x=>x.Owner).ToDictionary(g=>g.Key,g=>Math.Max(initial.NextId,g.Max(x=>x.Id)+1));
+            if(counters is not null)foreach(var entry in counters){
+                if(entry.Value<=0)throw new InvalidDataException("Invalid library counter.");
+                owners[entry.Key]=Math.Max(owners.GetValueOrDefault(entry.Key),entry.Value);
+            }
+            db.LibraryOwners.AddRange(owners.Select(x=>new LibraryOwnerRow{Scope=_scope,Owner=x.Key.ToString(CultureInfo.InvariantCulture),NextId=x.Value}));db.SaveChanges();
+            // Chunk inserts to cap EF change tracking during a large restore.
+            foreach(var group in initial.Books.Chunk(5000)){
+                db.Library.AddRange(group.Select(x=>new LibraryRow{Scope=_scope,Owner=x.Owner.ToString(CultureInfo.InvariantCulture),Id=x.Id,Payload=Encode(x)}));db.SaveChanges();db.ChangeTracker.Clear();
+            }
+            initial.Books.Clear();
+            db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});
+        }
+        db.Items.AddRange(Rows(initial));db.SaveChanges();
+    }
+    public void Restore(CommunityBackup backup)
+    {
+        if(!separateLibrary||backup.GuildId!=guildId||backup.Version is not (1 or 2))throw new InvalidDataException("Backup does not match the destination guild or schema.");
+        using var db=Context();EnsureSchema(db);using var tx=db.Database.BeginTransaction();
+        if(db.States.Any(x=>x.Scope==_scope))throw new InvalidOperationException("Restore requires an empty destination guild scope; existing data is not overwritten.");
+        var initial=backup.Community.Snapshot();initial.EnabledChannels=new(backup.Channels);
+        InsertInitial(db,initial,backup.LibraryNextIds);tx.Commit();
+    }
+    public async Task<CommunityBackup> ExportAsync(CancellationToken ct=default)
+    {
+        await using var db=Context();await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead,ct);
+        var state=await db.States.AsNoTracking().SingleAsync(x=>x.Scope==_scope,ct);
+        var result=Decode<CommunityData>(state.Payload);
+        result.Books.Clear();result.Reminders.Clear();result.ReminderDeliveries.Clear();
+        await foreach(var row in db.Items.AsNoTracking().Where(x=>x.Scope==_scope).OrderBy(x=>x.Id).AsAsyncEnumerable().WithCancellation(ct)){
+            switch(row.Kind){
+                case "book" when !separateLibrary:result.Books.Add(Decode<Book>(row.Payload));break;
+                case "reminder":result.Reminders.Add(Decode<Reminder>(row.Payload));break;
+                case "delivery":result.ReminderDeliveries.Add(Decode<ReminderDelivery>(row.Payload));break;
+                case "library-v2" when separateLibrary:break;
+                default:throw new InvalidDataException("Unknown item kind.");
+            }
+        }
+        Dictionary<ulong,int>? counters=null;
+        if(separateLibrary){
+            counters=new();
+            await foreach(var row in db.LibraryOwners.AsNoTracking().Where(x=>x.Scope==_scope).AsAsyncEnumerable().WithCancellation(ct))counters.Add(ulong.Parse(row.Owner,CultureInfo.InvariantCulture),row.NextId);
+            await foreach(var row in db.Library.AsNoTracking().Where(x=>x.Scope==_scope).AsAsyncEnumerable().WithCancellation(ct))result.Books.Add(Decode<Book>(row.Payload));
+        }
+        await tx.CommitAsync(ct);
+        return new CommunityBackup(2,guildId,DateTimeOffset.UtcNow,result,result.EnabledChannels.Order().ToArray(),counters);
     }
     private static void Validate(CommunityData d,bool separateLibrary=false)
     {
