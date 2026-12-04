@@ -11,7 +11,7 @@ public sealed partial class SocialFeature
             if(a[0]=="close"){await Ack(c);await c.DeleteOriginalResponseAsync();return;}
             Require(u,a);
             switch(a[0]){
-                case "bio":{var bio=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id).Bio);await c.RespondWithModalAsync(Modal(u,"bio","Opis profilu").AddTextInput("O mnie","bio",TextInputStyle.Paragraph,value:bio.Length==0?null:bio,maxLength:300,required:false).Build());return;}
+                case "bio":{var bio=store.ReadProfile(u.Id).Bio;await c.RespondWithModalAsync(Modal(u,"bio","Opis profilu").AddTextInput("O mnie","bio",TextInputStyle.Paragraph,value:bio.Length==0?null:bio,maxLength:300,required:false).Build());return;}
                 case "reader":await c.RespondWithModalAsync(Modal(u,"reader","Wybierz czytelnika").AddSelectMenu("Czytelnik","user",type:ComponentType.UserSelect).Build());return;
                 case "pickbook" when a[1]=="buddy":await c.RespondWithModalAsync(Modal(u,"buddycreate."+Num(v),"Publiczna wspólna lektura").AddSelectMenu("Kanał dyskusji","channel",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]).Build());return;
                 case "watch":{RequireAdmin(u);var m=Modal(u,"watch","Powiadomienia o konkursach").AddSelectMenu("Kanał ogłoszeń","channel",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]);Choice(m,"Rodzaj konkursu","filter",new[]{("Wszystkie","all"),("Proza","Proza"),("Poezja","Poezja"),("Inne","Inne")});await c.RespondWithModalAsync(m.Build());return;}

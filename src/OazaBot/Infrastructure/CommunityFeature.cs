@@ -418,19 +418,18 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     }
     private async Task NotifyClubAsync(DateTimeOffset now,CancellationToken ct)
     {
-        var snapshot=store.Read(d=>d);
-        if(store.ReadAccess().Threshold(Feature.BookClub)==-1||!snapshot.VotingOpen||snapshot.Proposals.Count==0||(snapshot.VotingDeadline is {} end&&end<=now))return;
+        var snapshot=store.ClubDelivery(now);if(snapshot is null)return;
         var guild=client.GetGuild(settings.GuildId);if(guild is null)return;
-        if(snapshot.ClubSubscribers.Any(id=>snapshot.ClubNotified.GetValueOrDefault(id)!=snapshot.RoundId&&(!snapshot.ClubPending.TryGetValue(id,out var job)||job.RoundId!=snapshot.RoundId)))
+        if(snapshot.NeedsEnqueue)
             await store.ChangeAsync(d=>{
                 if(!d.VotingOpen||d.RoundId!=snapshot.RoundId)return false;
                 foreach(var owner in d.ClubSubscribers.Where(id=>d.ClubNotified.GetValueOrDefault(id)!=d.RoundId))
                     if(!d.ClubPending.TryGetValue(owner,out var job)||job.RoundId!=d.RoundId)d.ClubPending[owner]=new(d.RoundId,owner,0,now);
                 return true;
             });
-        var pending=store.Read(d=>d.ClubPending.Values.Where(j=>j.RoundId==d.RoundId&&j.Due<=now&&d.ClubSubscribers.Contains(j.Owner)).OrderBy(j=>j.Due).Take(50).ToArray());
+        var pending=store.PendingClub(now,50);
         await Parallel.ForEachAsync(pending,new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=ct},async(job,token)=>{
-            if(!store.Read(d=>d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>DateTimeOffset.UtcNow)&&d.RoundId==job.RoundId&&d.ClubSubscribers.Contains(job.Owner)&&d.ClubPending.GetValueOrDefault(job.Owner)==job))return;
+            if(!store.ClubJobCurrent(job,DateTimeOffset.UtcNow))return;
             bool sent=false;bool memberMissing=false;
             try{
                 if(await client.Rest.GetGuildUserAsync(settings.GuildId,job.Owner) is not {} member||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.BookClub,(IGuildUser)member).Allowed){memberMissing=true;}
@@ -474,14 +473,13 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 if (client.ConnectionState == ConnectionState.Connected && client.GetGuild(settings.GuildId) is not null)
                 {
                     var now = DateTimeOffset.UtcNow;
-                    if(store.Read(d=>d.ReminderDeliveries.Any(x=>x.Expires<=now)))await store.ChangeAsync(d=>d.ReminderDeliveries.RemoveAll(x=>x.Expires<=now));
-                    if(store.Read(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now))
+                    if(store.ExpiredDeliveries(now))await store.ChangeAsync(d=>d.ReminderDeliveries.RemoveAll(x=>x.Expires<=now));
+                    if(store.VotingExpired(now))
                         await store.ChangeAsync(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now&&CommunityRules.CloseVoting(d,now));
-                    var reminderPolicy=store.ReadAccess();
-                    var due=reminderPolicy.Threshold(Feature.Reminders)==-1?Array.Empty<Reminder>():store.Read(d=>d.Reminders.Where(r=>!r.Paused&&r.Due<=now).OrderBy(r=>r.Due).Take(50).ToArray());
+                    var due=store.DueReminders(now,50);
                     await Parallel.ForEachAsync(due,new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=ct},async(reminder,token)=>
                     {
-                        if (!store.Read(d=>d.Reminders.Any(r=>r==reminder&&!r.Paused))) return;
+                        if (!store.ReminderCurrent(reminder)) return;
                         try
                         {
                             var currentPolicy=store.ReadAccess();
@@ -519,8 +517,8 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                         }
                     });
                     var local = TimeZoneInfo.ConvertTime(now,Warsaw);
-                    var daily = store.Read(d=>d.Daily);
-                    var questions = store.Read(d=>(d.Questions.ToArray(),d.NextQuestion));
+                    var schedule=store.DailySchedule();var daily=schedule.Settings;
+                    var questions=(schedule.Questions,schedule.Next);
                     if(daily is not null && questions.Item1.Length>0 && CommunityRules.DailyDue(daily,local) &&
                         client.GetChannel(daily.Channel) is SocketTextChannel channel && channel.Guild.Id==settings.GuildId)
                     {

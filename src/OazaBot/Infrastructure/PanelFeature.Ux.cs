@@ -157,7 +157,7 @@ public sealed partial class PanelFeature
         Pager(b,user,"reminders."+(group?"group":"own"),page,list.Length);
         await Update(component,"🔔 Przypomnienia",list.Length==0?"Nie masz aktywnych przypomnień.":string.Join("\n",slice.Select(x=>$"• <t:{x.Due.ToUnixTimeSeconds()}:R> — {Short(x.Text,100)}{(x.Paused?" (wstrzymane)":"")}")),b);
     }
-    private Reminder GetReminder(SocketGuildUser user,int id)=>store.Read(d=>d.Reminders.FirstOrDefault(r=>r.Id==id&&(r.Channel==0?r.Owner==user.Id:Admin(user))))??throw new ArgumentException("Przypomnienie nie istnieje.");
+    private Reminder GetReminder(SocketGuildUser user,int id)=>store.FindReminder(user.Id,id,Admin(user))??throw new ArgumentException("Przypomnienie nie istnieje.");
     private async Task ReminderDetail(SocketMessageComponent c,SocketGuildUser u,int id)
     {
         var r=GetReminder(u,id);var b=Back(u,"reminders").WithButton("Edytuj treść",Uid(u,"remedit."+id),row:0)

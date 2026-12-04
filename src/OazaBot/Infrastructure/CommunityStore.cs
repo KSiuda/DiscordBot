@@ -6,6 +6,7 @@ public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int
 public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null, bool Paused = false, string? RepeatLocalTime = null, int RepeatDay = 0);
 public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires);
 public sealed record ClubNotification(string RoundId,ulong Owner,int Attempts,DateTimeOffset Due);
+public sealed record ClubDeliveryView(string RoundId,string RoundName,Proposal[] Proposals,bool NeedsEnqueue);
 public sealed record DailySettings(ulong Channel, string Time, string LastDate = "");
 public sealed record Book(int Id, ulong Owner, string Title, string Author, int Pages, DateTimeOffset Finished, string Status = "przeczytana", int Progress = 0, int? Rating = null, string Note = "", string? Isbn = null, string? CoverUrl = null, string? Source = null, string? ExternalId = null, string? SourceUrl = null, int? OriginalRating = null);
 public sealed record Proposal(int Id, ulong Owner, string Title, string Author, string? Isbn = null, string? CoverUrl = null, string? SourceUrl = null);
@@ -74,6 +75,28 @@ public sealed class CommunityStore
         return social?ChangeSocialAsync(Wrapped,ct):ChangeAsync(Wrapped,ct);
     }
     public object ExportOwnData(ulong owner)=>PrivacyFeature.SelectOwn(Volatile.Read(ref _data),owner);
+    // Published state is never mutated. Projections return immutable records or detached collections,
+    // rather than copying all unrelated guild data on scheduler and profile hot paths.
+    public ReaderProfile ReadProfile(ulong owner)=>SocialRules.Profile(Volatile.Read(ref _data).Social,owner);
+    public ReaderProfile ReadPublicProfile(ulong owner)=>SocialRules.PublicProfile(Volatile.Read(ref _data).Social,owner);
+    public HashSet<ulong> StatsOwners()=>Volatile.Read(ref _data).Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet();
+    public bool HasContestWatch()=>Volatile.Read(ref _data).Social.ContestWatch is not null;
+    public ContestWatch? ReadContestWatch()=>Volatile.Read(ref _data).Social.ContestWatch is {} watch?watch with{Seen=[..watch.Seen]}:null;
+    public bool ContestWatchCurrent(string revision){var d=Volatile.Read(ref _data);return d.Access.Threshold(Feature.LiteraryContests)!=-1&&d.Social.ContestWatch?.Revision==revision;}
+    public Reminder? FindReminder(ulong owner,int id,bool admin)=>Volatile.Read(ref _data).Reminders.FirstOrDefault(r=>r.Id==id&&(r.Channel==0?r.Owner==owner:admin));
+    public bool ExpiredDeliveries(DateTimeOffset now)=>Volatile.Read(ref _data).ReminderDeliveries.Any(x=>x.Expires<=now);
+    public bool VotingExpired(DateTimeOffset now){var d=Volatile.Read(ref _data);return d.VotingOpen&&d.VotingDeadline is {} end&&end<=now;}
+    public Reminder[] DueReminders(DateTimeOffset now,int limit){var d=Volatile.Read(ref _data);return d.Access.Threshold(Feature.Reminders)==-1?[]:d.Reminders.Where(r=>!r.Paused&&r.Due<=now).OrderBy(r=>r.Due).Take(limit).ToArray();}
+    public bool ReminderCurrent(Reminder reminder){var d=Volatile.Read(ref _data);return d.Access.Threshold(Feature.Reminders)!=-1&&d.Reminders.Any(r=>r==reminder&&!r.Paused);}
+    public (DailySettings? Settings,string[] Questions,int Next) DailySchedule(){var d=Volatile.Read(ref _data);return(d.Daily,d.Questions.ToArray(),d.NextQuestion);}
+    public ClubDeliveryView? ClubDelivery(DateTimeOffset now)
+    {
+        var d=Volatile.Read(ref _data);
+        if(d.Access.Threshold(Feature.BookClub)==-1||!d.VotingOpen||d.Proposals.Count==0||(d.VotingDeadline is {} end&&end<=now))return null;
+        return new(d.RoundId,d.RoundName,d.Proposals.ToArray(),d.ClubSubscribers.Any(id=>d.ClubNotified.GetValueOrDefault(id)!=d.RoundId&&(!d.ClubPending.TryGetValue(id,out var job)||job.RoundId!=d.RoundId)));
+    }
+    public ClubNotification[] PendingClub(DateTimeOffset now,int limit){var d=Volatile.Read(ref _data);return d.ClubPending.Values.Where(j=>j.RoundId==d.RoundId&&j.Due<=now&&d.ClubSubscribers.Contains(j.Owner)).OrderBy(j=>j.Due).Take(limit).ToArray();}
+    public bool ClubJobCurrent(ClubNotification job,DateTimeOffset now){var d=Volatile.Read(ref _data);return d.Access.Threshold(Feature.BookClub)!=-1&&d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>now)&&d.RoundId==job.RoundId&&d.ClubSubscribers.Contains(job.Owner)&&d.ClubPending.GetValueOrDefault(job.Owner)==job;}
     public FeaturePolicy ReadAccess()=>Volatile.Read(ref _data).Access.Snapshot();
     public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
     public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();
