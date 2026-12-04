@@ -129,7 +129,7 @@ public sealed partial class PanelFeature
     }
     private async Task<(Embed,MessageComponent)> RenderBookDetail(SocketGuildUser user,int id,string? result=null)
     {
-        var x=await library.ReadAsync(user.Id,d=>d.Books.FirstOrDefault(b=>b.Id==id))??throw new ArgumentException("Książki nie ma już w biblioteczce.");
+        var x=await library.GetAsync(user.Id,id)??throw new ArgumentException("Książki nie ma już w biblioteczce.");
         var b=Back(user,"books").WithButton("Moje książki",Uid(user,"books.all.0"),ButtonStyle.Secondary,row:3);
         b.WithButton("Postęp",Uid(user,"bookedit."+id+".postep"),disabled:x.Pages==0,row:0)
          .WithButton("Ukończyłem",Uid(user,"bookdone."+id),ButtonStyle.Success,disabled:x.Status=="przeczytana",row:0)
@@ -213,7 +213,7 @@ public sealed partial class PanelFeature
     private async Task PastCalendar(SocketMessageComponent c,SocketGuildUser u,int book,DateOnly month)
     {
         if(!c.HasResponded)await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());
-        if(!await library.ReadAsync(u.Id,d=>d.Books.Any(x=>x.Id==book&&x.Status=="przeczytana")))throw new ArgumentException("Książka niedostępna.");
+        if((await library.GetAsync(u.Id,book))?.Status!="przeczytana")throw new ArgumentException("Książka niedostępna.");
         month=new DateOnly(month.Year,month.Month,1);var now=Today;if(month>now||month.Year<1900)throw new ArgumentException("Data poza zakresem.");
         var b=Back(u,"books");var days=Enumerable.Range(1,DateTime.DaysInMonth(month.Year,month.Month)).Select(i=>month.AddDays(i-1)).Where(d=>d<=now).ToArray();int row=0;
         foreach(var group in days.Chunk(25)){var select=new SelectMenuBuilder().WithCustomId(Uid(u,"pastday."+book+"."+row)).WithPlaceholder("Wybierz dzień ukończenia");
@@ -256,7 +256,7 @@ public sealed partial class PanelFeature
             case "pastcalendar":await PastCalendar(c,u,int.Parse(a[1]),ParseDay(a[2]));break;
             case "pastday":{int bookId=int.Parse(a[1]);var day=ParseDay(value);if(day>Today)throw new ArgumentException("Data nie może być w przyszłości.");await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var result=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",bookId},{"status","przeczytana"},{"data",day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)}}),u);var (embed,components)=await RenderBookDetail(u,bookId,result);await Finish(c,embed,components);break;}
             case "bookedit":{
-                var id=int.Parse(a[1]);using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(2));var x=await library.ReadAsync(u.Id,d=>d.Books.FirstOrDefault(b=>b.Id==id),timeout.Token)??throw new ArgumentException("Nie znaleziono książki.");
+                var id=int.Parse(a[1]);using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(2));var x=await library.GetAsync(u.Id,id,timeout.Token)??throw new ArgumentException("Nie znaleziono książki.");
                 var action=Actions.Single(t=>t.Module=="books"&&t.Id==a[2]);var m=new ModalBuilder().WithTitle(action.Label).WithCustomId(Mid(u,"book."+id+"."+a[2]));
                 foreach(var field in action.Fields.Where(f=>f.Id!="id")){
                     if(field.Id=="strony")m.AddTextInput(field.Label,"strony",value:(a[2]=="postep"?x.Progress:x.Pages).ToString(),maxLength:5);
