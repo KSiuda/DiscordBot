@@ -73,6 +73,7 @@ public sealed class CommunityStore
         T Wrapped(CommunityData d){var result=change(d);if(result is not false)RecordAdmin(d,actor,operation,target);return result;}
         return social?ChangeSocialAsync(Wrapped,ct):ChangeAsync(Wrapped,ct);
     }
+    public object ExportOwnData(ulong owner)=>PrivacyFeature.SelectOwn(Volatile.Read(ref _data),owner);
     public FeaturePolicy ReadAccess()=>Volatile.Read(ref _data).Access.Snapshot();
     public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
     public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();

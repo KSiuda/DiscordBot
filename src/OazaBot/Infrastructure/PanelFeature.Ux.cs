@@ -76,7 +76,7 @@ public sealed partial class PanelFeature
             if(action.Id is "termin" or "termin-grupowy"){await Calendar(component,user,action.Id=="termin"?"reminder":"group",Today);return true;}
         }
         if(action.Module=="club"){
-            if(action.Id=="visibility"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hidden=await store.ChangeAuditedAsync(user.Id,"Widoczność wyników","klub",d=>{d.HideLiveResults=!d.HideLiveResults;CommunityStore.RecordAdmin(d,user.Id,"Ustawiono widoczność wyników",d.HideLiveResults?"ukryte":"widoczne");return true;});var hiddenValue=store.Read(d=>d.HideLiveResults);await Result(component,user,"clubadmin",hiddenValue?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
+            if(action.Id=="visibility"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hiddenValue=await store.ChangeAsync(d=>{d.HideLiveResults=!d.HideLiveResults;CommunityStore.RecordAdmin(d,user.Id,"Ustawiono widoczność wyników",d.HideLiveResults?"ukryte":"widoczne");return d.HideLiveResults;});await Result(component,user,"clubadmin",hiddenValue?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
             if(action.Id=="current"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await CurrentBookList(component,user);return true;}
             if(action.Id=="wycofaj"){await ProposalList(component,user,0);return true;}
             if(action.Id=="moderuj"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await ProposalList(component,user,0,true);return true;}
@@ -157,7 +157,7 @@ public sealed partial class PanelFeature
         Pager(b,user,"reminders."+(group?"group":"own"),page,list.Length);
         await Update(component,"🔔 Przypomnienia",list.Length==0?"Nie masz aktywnych przypomnień.":string.Join("\n",slice.Select(x=>$"• <t:{x.Due.ToUnixTimeSeconds()}:R> — {Short(x.Text,100)}{(x.Paused?" (wstrzymane)":"")}")),b);
     }
-    private Reminder GetReminder(SocketGuildUser user,int id)=>store.Read(d=>d.Reminders.FirstOrDefault(r=>r.Id==id&&(r.Owner==user.Id||r.Channel!=0&&Admin(user))))??throw new ArgumentException("Przypomnienie nie istnieje.");
+    private Reminder GetReminder(SocketGuildUser user,int id)=>store.Read(d=>d.Reminders.FirstOrDefault(r=>r.Id==id&&(r.Channel==0?r.Owner==user.Id:Admin(user))))??throw new ArgumentException("Przypomnienie nie istnieje.");
     private async Task ReminderDetail(SocketMessageComponent c,SocketGuildUser u,int id)
     {
         var r=GetReminder(u,id);var b=Back(u,"reminders").WithButton("Edytuj treść",Uid(u,"remedit."+id),row:0)
@@ -361,7 +361,7 @@ public sealed partial class PanelFeature
                 }
                 bool enabled=a[1]=="enable";if(enabled){var perms=ch.Guild.CurrentUser.GetPermissions(ch);
                     if(!perms.ViewChannel||!perms.CreatePublicThreads||!perms.SendMessages||!perms.ReadMessageHistory)throw new ArgumentException("Bot potrzebuje View Channel, Create Public Threads, Send Messages i Read Message History.");}
-                await channels.SetAsync(ch.Id,enabled);result=enabled?"Włączono wątki.":"Wyłączono wątki.";break;}
+                var changed=await channels.SetAsync(ch.Id,enabled,actor:u.Id);if(changed&&!channels.HasSharedStorage)await store.ChangeAsync(d=>{CommunityStore.RecordAdmin(d,u.Id,enabled?"Włączono automatyczne wątki":"Wyłączono automatyczne wątki",ch.Id.ToString());return true;});result=enabled?"Włączono wątki.":"Wyłączono wątki.";break;}
             case "threadsave":{
                 route="threads";var ch=ThreadChannel(u,ulong.Parse(a[1]));var minutes=int.Parse(Get("minuty"));if(!CommunityRules.ValidArchive(minutes)||Get("nazwa").Length==0)throw new ArgumentException("Nieprawidłowe ustawienia.");
                 if(Get("powitanie").Length>0&&!ch.Guild.CurrentUser.GetPermissions(ch).SendMessagesInThreads)throw new ArgumentException("Bot potrzebuje Send Messages in Threads.");

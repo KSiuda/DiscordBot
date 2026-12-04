@@ -109,7 +109,8 @@ public sealed class SocialTests
             Assert.Throws<ArgumentException>(()=>reopened.ReadSocial(d=>SocialRules.PublicProfile(d.Social,3)));
             var backup=await reopened.ExportAsync(guild,new ChannelStore(path,reopened));Assert.Equal(2,backup.Community.Social.Profiles.Count);Assert.Single(backup.Community.Social.BingoEntries);Assert.Single(reopened.ReadBingo(board,1).Entries);Assert.Empty(reopened.ReadBingo(board,2).Entries);Assert.Equal("k01",backup.Community.Social.ContestWatch!.Seen.Single());
             await reopened.ChangeSocialAsync(d=>{SocialRules.Assign(d.Social,board,1,0,Book(2,1,"Changed"),Start.AddDays(5));return true;});
-            var final=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));Assert.Equal("Changed",final.ReadBingo(board,1).Entries.Single().Title);
+            await reopened.ChangeAccessAsync(123,p=>p.Minimum[Feature.Bingo]=11);
+            var final=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));Assert.Equal(123UL,final.RecentAccessAudit().Single().Actor);Assert.Equal(11,final.ReadAccess().Threshold(Feature.Bingo));Assert.Equal("Changed",final.ReadBingo(board,1).Entries.Single().Title);
             Assert.Equal(90UL,final.ReadAccess().ClubRoleId);Assert.True(FeatureAccessService.Evaluate(final.ReadAccess(),Feature.Library,new ulong[]{10}).Allowed);Assert.False(FeatureAccessService.Evaluate(final.ReadAccess(),Feature.Library,Array.Empty<ulong>()).Allowed);Assert.Equal(90UL,(await final.ExportAsync(guild,new ChannelStore(path,final))).Community.Access.ClubRoleId);
         }finally{
             await using var db=new NpgsqlConnection(connection);await db.OpenAsync();

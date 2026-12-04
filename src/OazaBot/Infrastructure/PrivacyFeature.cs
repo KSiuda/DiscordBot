@@ -24,7 +24,7 @@ public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,Lib
         try{
             if(c.GuildId!=settings.GuildId||c.User is not SocketGuildUser u)throw new ArgumentException("Brak dostępu.");
             await InteractionTelemetry.ObserveAsync(c,c.DeferAsync(ephemeral:true));
-            var own=store.Read(d=>SelectOwn(d,u.Id),includeSocial:true);
+            var own=store.ExportOwnData(u.Id);
             var books=await library.ReadAsync(u.Id,d=>d.Books.ToArray());
             using var stream=new MemoryStream();
             await JsonSerializer.SerializeAsync(stream,new {Version=1,Guild=settings.GuildId,Owner=u.Id,ExportedAt=DateTimeOffset.UtcNow,Books=books,Data=own});

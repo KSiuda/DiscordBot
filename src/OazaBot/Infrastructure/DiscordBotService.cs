@@ -184,8 +184,8 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                     return;
                 }
             }
-            var changed = await g.Channels.SetAsync(channel.Id, enabled);
-            if(changed)await g.Store.ChangeAsync(d=>{CommunityStore.RecordAdmin(d,user.Id,enabled?"Włączono automatyczne wątki":"Wyłączono automatyczne wątki",channel.Id.ToString());return true;});
+            var changed = await g.Channels.SetAsync(channel.Id, enabled,actor:user.Id);
+            if(changed&&!g.Channels.HasSharedStorage)await g.Store.ChangeAsync(d=>{CommunityStore.RecordAdmin(d,user.Id,enabled?"Włączono automatyczne wątki":"Wyłączono automatyczne wątki",channel.Id.ToString());return true;});
             await command.FollowupAsync(changed
                 ? $"Automatyczne wątki {(enabled ? "włączone" : "wyłączone")} na <#{channel.Id}>."
                 : "Konfiguracja już jest ustawiona w ten sposób.", ephemeral: true, allowedMentions: AllowedMentions.None);
