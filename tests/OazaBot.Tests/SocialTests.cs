@@ -1,0 +1,96 @@
+using OazaBot.Infrastructure;
+using Xunit;
+using System.Text;
+using System.Xml.Linq;
+using Npgsql;
+using System.Globalization;
+
+[Collection("PostgreSQL schema")]
+public sealed class SocialTests
+{
+    private static readonly DateOnly Start=new(2026,12,1),End=new(2026,12,31);
+    private static Book Book(int id,ulong owner,string title="Title",string status="przeczytana")=>new(id,owner,title,"Author",200,new DateTimeOffset(2026,12,4,12,0,0,TimeSpan.Zero),status);
+    [Fact]
+    public void PrivacyIsOptInAndLibraryRevokedWithProfile(){
+        var d=new SocialData();
+        Assert.Throws<ArgumentException>(()=>SocialRules.PublicProfile(d,1));
+        SocialRules.SetProfile(d,1,new(true,true,true,"bio"));
+        Assert.True(SocialRules.PublicProfile(d,1).ShareLibrary);
+        SocialRules.SetProfile(d,1,SocialRules.Profile(d,1) with{ShareProfile=false});
+        Assert.False(SocialRules.Profile(d,1).ShareLibrary);Assert.True(SocialRules.Profile(d,1).ShareStats);
+        Assert.Throws<ArgumentException>(()=>SocialRules.PublicProfile(d,1));
+        SocialRules.Erase(d,1);Assert.Empty(d.Profiles);
+    }
+    [Fact]
+    public void BuddyMembershipAndProgressRequireParticipation(){
+        var d=new CommunityData();var id=SocialRules.CreateBuddy(d,1,Book(3,1),42);
+        Assert.Throws<ArgumentException>(()=>SocialRules.SetProgress(d.Social,id,2,20));
+        SocialRules.JoinBuddy(d.Social,id,2);SocialRules.JoinBuddy(d.Social,id,2);
+        Assert.Equal(2,d.Social.BuddyMembers.Count);
+        SocialRules.SetProgress(d.Social,id,2,50);Assert.Equal(50,d.Social.BuddyMembers.Single(x=>x.User==2).Progress);
+        Assert.Throws<ArgumentException>(()=>SocialRules.SetProgress(d.Social,id,2,101));
+        SocialRules.Erase(d.Social,1);Assert.Empty(d.Social.Buddies);Assert.Empty(d.Social.BuddyMembers);
+    }
+    [Fact]
+    public void BingoValidatesPeriodOwnerDuplicatesAndLines(){
+        var d=new CommunityData();var id=SocialRules.CreateBoard(d,"December",string.Join("\n",Enumerable.Range(1,9).Select(i=>"Category "+i)),Start,End);
+        var board=SocialRules.Board(d.Social,id);
+        Assert.Throws<ArgumentException>(()=>SocialRules.Assign(d.Social,id,1,0,Book(1,2),Start));
+        Assert.Throws<ArgumentException>(()=>SocialRules.Assign(d.Social,id,1,0,Book(1,1,status:"planowana"),Start));
+        Assert.Throws<ArgumentException>(()=>SocialRules.Assign(d.Social,id,1,0,Book(1,1),End.AddDays(1)));
+        for(int i=0;i<3;i++)SocialRules.Assign(d.Social,id,1,i,Book(i+1,1,"Title "+i),Start.AddDays(5));
+        Assert.Equal(1,SocialRules.Lines(board,d.Social.BingoEntries));
+        Assert.Throws<ArgumentException>(()=>SocialRules.Assign(d.Social,id,1,3,Book(1,1,"Title 0"),Start));
+        SocialRules.Assign(d.Social,id,2,0,Book(1,2),Start.AddDays(5));
+        var snapshot=d.Snapshot();snapshot.Social.Boards[0].Categories[0]="Changed";
+        Assert.Equal("Category 1",board.Categories[0]);
+        Assert.Equal(3,d.Social.BingoEntries.Count(x=>x.Owner==1));
+    }
+    [Fact]
+    public void SvgEscapesUntrustedTextAndIsSelfContained(){
+        var board=new BingoBoard(1,"<script>alert(1)</script>",Enumerable.Repeat("A & B",9).ToArray(),Start,End);
+        var entries=new[]{new BingoEntry(1,1,0,1,"<image onload='x'>","A & B",null)};
+        var xml=XDocument.Parse(Encoding.UTF8.GetString(BingoGraphic.Render(board,entries)));
+        Assert.Equal("svg",xml.Root!.Name.LocalName);Assert.Empty(xml.Descendants().Where(x=>x.Name.LocalName is "script" or "image"));
+        Assert.Contains("A & B",xml.Root.Value);
+    }
+    [Fact]
+    public void ChallengeAndTotalsExcludeNonparticipantsAndUnknownDates(){
+        var d=new CommunityData();var id=SocialRules.CreateChallenge(d,1,"Goal",false,false,10,Start,End);
+        Assert.Throws<ArgumentException>(()=>SocialRules.Challenge(d.Social,id,2));
+        var group=SocialRules.CreateChallenge(d,1,"Group",true,true,2000,Start,End);
+        SocialRules.JoinChallenge(d.Social,group,2,Start);
+        Assert.Equal(2,d.Social.ChallengeMembers.Count(x=>x.Challenge==group));
+        var books=new[]{Book(1,1),Book(2,2),Book(3,3),Book(4,1,status:"czytana"),Book(5,1) with{Finished=DateTimeOffset.MinValue}};
+        Assert.Equal(new ReadingTotals(2,2,400),SocialRules.Totals(books,new(){1,2},Start,End));
+    }
+    [Fact]
+    public void CatalogueParsesOnlyKnownDatesAndSafeLinks(){
+        var result=ContestCatalog.Parse("""
+            {"updated":"2026-12-02","entries":[{"id":"k1","title":"Test","deadline":"2027-01-01","categories":["Proza"],"link":"https://example.com/rules"},{"id":"k2","title":"No date","deadline":null},{"id":"k3","title":"Unsafe","deadline":"2027-02-01","link":"javascript:alert(1)"}]}
+            """);
+        Assert.Equal(2,result.Entries.Count);Assert.Equal("Proza",result.Entries[0].Category);Assert.Equal(ContestCatalog.Site,result.Entries[1].Link);
+    }
+    [Fact]
+    public async Task PostgresAggregatesOnlyConsentedOwnersAndPersistsSocialData(){
+        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");if(string.IsNullOrWhiteSpace(connection))return;
+        var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-1);var scope=guild.ToString(CultureInfo.InvariantCulture);
+        var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"),"absent.json");
+        try{
+            var store=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));
+            var repo=new LibraryRepository(store,new PostgresLibraryRepository(connection,guild));
+            foreach(ulong owner in new ulong[]{1,2,3})await repo.ChangeAsync(owner,d=>{d.Books.Add(Book(d.NextId++,owner));return true;});
+            await store.ChangeAsync(d=>{SocialRules.SetProfile(d.Social,1,new(true,true,true));SocialRules.SetProfile(d.Social,2,new(false,false,true));return true;});
+            var reopened=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));
+            var owners=reopened.Read(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
+            Assert.Equal(new ReadingTotals(2,2,400),await repo.TotalsAsync(owners,Start,End));
+            Assert.True(reopened.Read(d=>SocialRules.PublicProfile(d.Social,1).ShareLibrary));
+            Assert.Throws<ArgumentException>(()=>reopened.Read(d=>SocialRules.PublicProfile(d.Social,3)));
+            var backup=await reopened.ExportAsync(guild,new ChannelStore(path,reopened));Assert.Equal(2,backup.Community.Social.Profiles.Count);
+        }finally{
+            await using var db=new NpgsqlConnection(connection);await db.OpenAsync();
+            await using var cmd=new NpgsqlCommand("DELETE FROM oazabot_library_v2 WHERE scope=@scope; DELETE FROM oazabot_library_owners_v2 WHERE scope=@scope; DELETE FROM oazabot_items_v1 WHERE scope=@scope; DELETE FROM oazabot_state_v1 WHERE scope=@scope;",db);
+            cmd.Parameters.AddWithValue("scope",scope);await cmd.ExecuteNonQueryAsync();
+        }
+    }
+}
