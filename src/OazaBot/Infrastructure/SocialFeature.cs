@@ -57,7 +57,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         }
     }
     private async Task Profile(SocketInteraction i,SocketGuildUser u){
-        var p=store.Read(d=>SocialRules.Profile(d.Social,u.Id));
+        var p=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id));
         await Show(i,"👤 Mój profil",$"Profil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",Back(u)
             .WithButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil",Id(u,"privacy.profile"),row:0)
             .WithButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki",Id(u,"privacy.library"),disabled:!p.ShareProfile,row:0)
@@ -66,25 +66,25 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
             .WithButton("Usuń moje dane społecznościowe",Id(u,"erase"),ButtonStyle.Danger,row:2));
     }
     private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page){
-        var p=store.Read(d=>SocialRules.PublicProfile(d.Social,owner));
+        var p=store.ReadSocial(d=>SocialRules.PublicProfile(d.Social,owner));
         var target=await ((IGuild)u.Guild).GetUserAsync(owner,CacheMode.AllowDownload);if(target is null||target.IsBot)throw new ArgumentException("Czytelnik nie jest dostępny.");
         var books=p.ShareLibrary?await library.ReadAsync(owner,d=>d.Books.OrderByDescending(x=>x.Id).ToArray()):[];
-        var current=store.Read(d=>SocialRules.PublicProfile(d.Social,owner));
+        var current=store.ReadSocial(d=>SocialRules.PublicProfile(d.Social,owner));
         if(!current.ShareLibrary)books=[];
         var b=Back(u,"profile");page=Page(b,u,"readerpage."+owner,page,books.Length,12);
         var body=Safe(current.Bio)+(current.ShareLibrary?$"\n\nUdostępnione książki: {books.Length}\n"+string.Join("\n",books.Skip(page*12).Take(12).Select(x=>$"• {Safe(Clip(x.Title,100))} — {Safe(Clip(x.Author,70))} ({x.Status})")):"\n\nBiblioteczka prywatna.");
         await Show(i,"👤 "+target.Username,body,b);
     }
     private async Task StatsMenu(SocketInteraction i,SocketGuildUser u){
-        var p=store.Read(d=>SocialRules.Profile(d.Social,u.Id));
+        var p=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id));
         await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"profile"),row:2));
     }
     private async Task Stats(SocketInteraction i,SocketGuildUser u,string period){
         var today=Today;var month=new DateOnly(today.Year,today.Month,1);
         var (start,end)=period switch{"month"=>(month,today),"previous"=>(month.AddMonths(-1),month.AddDays(-1)),"year"=>(new DateOnly(today.Year,1,1),today),"lastyear"=>(new DateOnly(today.Year-1,1,1),new DateOnly(today.Year-1,12,31)),_=>throw new ArgumentException("Nieznany okres.")};
-        var owners=store.Read(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
+        var owners=store.ReadSocial(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
         var totals=owners.Count>=5?await library.TotalsAsync(owners,start,end):new ReadingTotals(0,0,0);
-        if(!store.Read(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet().SetEquals(owners)))throw new ArgumentException("Zgody się zmieniły. Odśwież panel.");
+        if(!store.ReadSocial(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet().SetEquals(owners)))throw new ArgumentException("Zgody się zmieniły. Odśwież panel.");
         await Show(i,"📊 Oaza • "+Day(start)+" – "+Day(end),totals.Readers<5?"Za mało aktywnych uczestników, aby pokazać wyniki.":$"Uczestnicy z ukończonymi książkami: **{totals.Readers}**\nKsiążki: **{totals.Books}**\nStrony: **{totals.Pages}**",Back(u,"stats"));
     }
     private async Task Tbr(SocketInteraction i,SocketGuildUser u,int exclude){
