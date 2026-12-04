@@ -160,7 +160,8 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             var book=session.Books[index];var owner=component.User.Id;
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
             var message=session.Mode=="klub"&&action[0]=="club"?await store.ChangeAsync(d=>{
-                    if(d.VotingOpen||d.Proposals.Count>=30||d.Proposals.Count(x=>x.Owner==owner)>=5)throw new ArgumentException("Lista zamknięta lub limit propozycji.");
+                    ClubLifecycle.RequireCollecting(d);
+                    if(d.Proposals.Count>=30||d.Proposals.Count(x=>x.Owner==owner)>=5)throw new ArgumentException("Limit propozycji.");
                     if(d.Proposals.Any(x=>BookIdentity.Normalize(x.Title)==BookIdentity.Normalize(book.Title)&&BookIdentity.Normalize(x.Author)==BookIdentity.Normalize(book.Author)))return "Ta książka już jest na liście.";
                     d.Proposals.Add(new(d.NextId++,owner,book.Title,book.Author,book.Isbn,book.CoverUrl,book.SourceUrl));return "Dodano propozycję.";
             }):await library.ChangeAsync(owner,d=>{
