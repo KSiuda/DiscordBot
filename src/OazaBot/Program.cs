@@ -36,6 +36,7 @@ builder.Services.AddSingleton<AutoThreadFeature>();
 builder.Services.AddSingleton<BotState>();
 builder.Services.AddSingleton<InteractionDispatcher>();
 builder.Services.AddHostedService<DiscordBotService>();
+builder.Services.AddHostedService<StorageBackupService>();
 var app = builder.Build();
 app.MapGet("/", () => Results.Text("OazaBot"));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
