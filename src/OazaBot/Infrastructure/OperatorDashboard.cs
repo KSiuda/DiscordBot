@@ -1,0 +1,121 @@
+using System.Diagnostics;
+using System.Net;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.RateLimiting;
+using Discord.WebSocket;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace OazaBot.Infrastructure;
+
+public sealed record OperatorGuildCounts(int Reminders,int Paused,int Due,int ClubPending,int Profiles,int BuddyGroups,int BingoBoards,int Challenges,bool DailyConfigured,int DisabledModules,int AuditRecords);
+
+public static class OperatorDashboard
+{
+    private const string Scheme="OazaOperator";
+    private const string Root="/admin";
+    private static readonly DateTimeOffset Started=DateTimeOffset.UtcNow;
+    private static string? Hash(IConfiguration c)
+    {
+        var raw=c["Dashboard:PasswordHash"];
+        return raw is {Length:64}&&raw.All(Uri.IsHexDigit)?raw.ToUpperInvariant():null;
+    }
+    public static bool Verify(string? configured,string password)
+    {
+        if(configured is not {Length:64}||!configured.All(Uri.IsHexDigit)||password.Length is <24 or >256)return false;
+        return CryptographicOperations.FixedTimeEquals(Convert.FromHexString(configured),SHA256.HashData(Encoding.UTF8.GetBytes(password)));
+    }
+    private static string Stamp(string hash)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hash)));
+    public static void Configure(IServiceCollection services)
+    {
+        services.AddAuthentication().AddCookie(Scheme,o=>{
+            o.Cookie.Name="__Host-OazaOperator";o.Cookie.Path="/";o.Cookie.HttpOnly=true;o.Cookie.SecurePolicy=CookieSecurePolicy.Always;o.Cookie.SameSite=SameSiteMode.Strict;
+            o.LoginPath=Root+"/login";o.ExpireTimeSpan=TimeSpan.FromHours(2);o.SlidingExpiration=false;
+            o.Events.OnValidatePrincipal=async ctx=>{
+                var hash=Hash(ctx.HttpContext.RequestServices.GetRequiredService<IConfiguration>());
+                if(hash is null||ctx.Principal?.FindFirst("stamp")?.Value!=Stamp(hash)){ctx.RejectPrincipal();await ctx.HttpContext.SignOutAsync(Scheme);}
+            };
+        });
+        services.AddAuthorization();
+        services.AddAntiforgery(o=>{o.Cookie.Name="__Host-OazaOperatorCsrf";o.Cookie.Path="/";o.Cookie.SecurePolicy=CookieSecurePolicy.Always;o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;});
+        services.AddRateLimiter(o=>{o.RejectionStatusCode=429;o.AddFixedWindowLimiter("operator-login",x=>{x.PermitLimit=8;x.Window=TimeSpan.FromMinutes(1);x.QueueLimit=0;});o.AddFixedWindowLimiter("operator-read",x=>{x.PermitLimit=30;x.Window=TimeSpan.FromMinutes(1);x.QueueLimit=0;});});
+    }
+    private static string E(object? value)=>WebUtility.HtmlEncode(value?.ToString()??"—");
+    private static IResult Html(string title,string body)=>Results.Content("""
+        <!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>OazaBot — TITLE</title><style>
+        :root{color-scheme:dark;--bg:#10191a;--panel:#192827;--ink:#eef3ec;--muted:#a9bdb3;--accent:#e5c27b}
+        *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+        main{max-width:1080px;margin:0 auto;padding:32px 20px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+        h1{font-size:clamp(1.7rem,4vw,2.4rem);margin:.3em 0}h2{font-size:1.15rem;color:var(--accent);margin-top:0}p,.muted{color:var(--muted)}
+        .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:20px 0}
+        section{background:var(--panel);border:1px solid #344640;border-radius:14px;padding:20px;margin:14px 0}
+        .grid section{margin:0}strong.big{font-size:1.8rem;display:block;color:var(--accent)}
+        dl{display:grid;grid-template-columns:1fr auto;gap:8px;margin:0}dt{color:var(--muted)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+        button,a.button{background:var(--accent);color:#15201d;border:0;border-radius:8px;padding:10px 16px;font-weight:650;cursor:pointer;text-decoration:none}
+        input{width:100%;padding:12px;background:#10191a;color:var(--ink);border:1px solid #647970;border-radius:8px;margin:8px 0 16px;font:inherit}
+        .login{max-width:440px;margin:10vh auto}.error{color:#ffb0a5}footer{font-size:.85rem;color:var(--muted);margin-top:28px}
+        </style></head><body><main>BODY<footer>OazaBot · prywatny panel operatora · tylko odczyt</footer></main></body></html>
+        """.Replace("TITLE",E(title)).Replace("BODY",body),"text/html; charset=utf-8");
+    private static string Token(HttpContext c,IAntiforgery csrf)
+    {
+        var t=csrf.GetAndStoreTokens(c);
+        return "<input type=\"hidden\" name=\""+E(t.FormFieldName)+"\" value=\""+E(t.RequestToken)+"\">";
+    }
+    private static IResult LoginPage(HttpContext c,IAntiforgery csrf,bool failed=false)=>Html("Logowanie",
+        "<section class=\"login\"><h1>🌴 OazaBot</h1><p>Panel operatora</p>"+(failed?"<p class=\"error\">Nieprawidłowe dane logowania.</p>":"")+
+        "<form method=\"post\" action=\"/admin/login\">"+Token(c,csrf)+"<label for=\"password\">Hasło operatora</label><input id=\"password\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required maxlength=\"256\"><button type=\"submit\">Zaloguj</button></form></section>");
+    public static void Map(WebApplication app)
+    {
+        app.Use(async (c,next)=>{
+            if(c.Request.Path.StartsWithSegments(Root)){
+                c.Response.Headers.CacheControl="no-store";c.Response.Headers["X-Content-Type-Options"]="nosniff";c.Response.Headers["Referrer-Policy"]="no-referrer";
+                c.Response.Headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+                if(Hash(c.RequestServices.GetRequiredService<IConfiguration>()) is null||!c.Request.IsHttps){c.Response.StatusCode=404;return;}
+            }
+            await next(c);
+        });
+        app.UseAuthentication();app.UseAuthorization();app.UseRateLimiter();
+        app.MapGet(Root+"/login",(HttpContext c,IAntiforgery csrf)=>LoginPage(c,csrf));
+        app.MapPost(Root+"/login",async (HttpContext c,IAntiforgery csrf,IConfiguration config)=>{
+            if(!c.Request.HasFormContentType||c.Request.ContentLength is >4096)return Results.BadRequest();
+            if(c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is {IsReadOnly:false} limit)limit.MaxRequestBodySize=4096;
+            c.Features.Set<Microsoft.AspNetCore.Http.Features.IFormFeature>(new Microsoft.AspNetCore.Http.Features.FormFeature(c.Request,new Microsoft.AspNetCore.Http.Features.FormOptions{ValueCountLimit=4,ValueLengthLimit=1024,KeyLengthLimit=128,MultipartBodyLengthLimit=4096,BufferBodyLengthLimit=4096}));
+            try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
+            var form=await c.Request.ReadFormAsync(c.RequestAborted);
+            var hash=Hash(config);
+            if(hash is null||!Verify(hash,form["password"].ToString()))return LoginPage(c,csrf,true);
+            var identity=new ClaimsIdentity([new Claim(ClaimTypes.Name,"operator"),new Claim("stamp",Stamp(hash))],Scheme);
+            await c.SignInAsync(Scheme,new ClaimsPrincipal(identity),new AuthenticationProperties{IsPersistent=false});
+            return Results.Redirect(Root);
+        }).RequireRateLimiting("operator-login");
+        app.MapPost(Root+"/logout",async (HttpContext c,IAntiforgery csrf)=>{
+            try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
+            await c.SignOutAsync(Scheme);return Results.Redirect(Root+"/login");
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme});
+        app.MapGet(Root,async (HttpContext c,IAntiforgery csrf,DiscordSocketClient client,GuildRuntimeRegistry registry,InteractionDispatcher dispatcher,IConfiguration config)=>{
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted);timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            bool ready=false;try{ready=await registry.ReadyAsync(client,timeout.Token);}catch(OperationCanceledException){}
+            using var process=Process.GetCurrentProcess();
+            var metrics=JsonSerializer.SerializeToElement(dispatcher.Snapshot());var ack=JsonSerializer.SerializeToElement(InteractionTelemetry.Snapshot());
+            string M(JsonElement j,string key)=>j.TryGetProperty(key,out var v)?E(v):"—";
+            string D(string name,object? v)=>"<dt>"+E(name)+"</dt><dd>"+E(v)+"</dd>";
+            string Card(string name,string value)=>"<section><h2>"+E(name)+"</h2><strong class=\"big\">"+E(value)+"</strong></section>";
+            var body=new StringBuilder("<header><div><h1>🌴 OazaBot</h1><p>Stan aplikacji · "+E(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"))+"</p></div><form method=\"post\" action=\"/admin/logout\">"+Token(c,csrf)+"<button>Wyloguj</button></form></header>");
+            body.Append("<a class=\"button\" href=\"/admin\">Odśwież</a><div class=\"grid\">");
+            body.Append(Card("Gotowość",ready?"Gotowy":"Niegotowy")).Append(Card("Discord",client.ConnectionState.ToString())).Append(Card("Serwery",registry.All.Count.ToString())).Append(Card("RAM",(process.WorkingSet64/1048576)+" MiB")).Append("</div>");
+            body.Append("<section><h2>Proces i interakcje</h2><dl>").Append(D("Czas od uruchomienia",(DateTimeOffset.UtcNow-Started).ToString(@"d\.hh\:mm\:ss"))).Append(D("Magazyn",config["Storage:Provider"]??"Json")).Append(D("CPU łącznie (s)",Math.Round(process.TotalProcessorTime.TotalSeconds,1))).Append(D("Aktywne",M(metrics,"active"))).Append(D("Przyjęte",M(metrics,"accepted"))).Append(D("Odrzucone",M(metrics,"rejected"))).Append(D("Błędy dispatchera",M(metrics,"failed"))).Append(D("ACK p95 (ms)",M(ack,"p95Ms"))).Append(D("ACK p99 (ms)",M(ack,"p99Ms"))).Append(D("Próbki ACK",M(ack,"samples"))).Append("</dl><p>Liczniki od restartu; nie obejmują wszystkich błędów biznesowych.</p></section>");
+            foreach(var g in registry.All){
+                var x=g.Store.OperatorCounts();var guild=client.GetGuild(g.Settings.GuildId);
+                body.Append("<section><h2>").Append(E(guild?.Name??"Serwer niedostępny")).Append("</h2><dl>").Append(D("ID serwera",g.Settings.GuildId)).Append(D("Komendy zarejestrowane",g.State.CommandsRegistered?"tak":"nie")).Append(D("Kanały z autowątkami",g.Channels.List().Length)).Append(D("Przypomnienia",x.Reminders)).Append(D("Wstrzymane",x.Paused)).Append(D("Zaległe",x.Due)).Append(D("Oczekujące DM klubu",x.ClubPending)).Append(D("Profile",x.Profiles)).Append(D("Buddy Read",x.BuddyGroups)).Append(D("Plansze bingo",x.BingoBoards)).Append(D("Wyzwania",x.Challenges)).Append(D("Pytanie dnia",x.DailyConfigured?"ustawione":"nieustawione")).Append(D("Wyłączone moduły",x.DisabledModules)).Append(D("Wpisy audytu",x.AuditRecords)).Append("</dl></section>");
+            }
+            body.Append("<p>Panel nie pokazuje prywatnych danych czytelników ani sekretów i nie pozwala modyfikować konfiguracji.</p>");
+            return Html("Podgląd",body.ToString());
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme}).RequireRateLimiting("operator-read");
+    }
+}

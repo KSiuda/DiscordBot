@@ -98,6 +98,11 @@ public sealed class CommunityStore
     }
     public ClubNotification[] PendingClub(DateTimeOffset now,int limit){var d=Volatile.Read(ref _data);return d.ClubPending.Values.Where(j=>j.RoundId==d.RoundId&&j.Due<=now&&d.ClubSubscribers.Contains(j.Owner)).OrderBy(j=>j.Due).Take(limit).ToArray();}
     public bool ClubJobCurrent(ClubNotification job,DateTimeOffset now){var d=Volatile.Read(ref _data);return d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>now)&&d.RoundId==job.RoundId&&d.ClubSubscribers.Contains(job.Owner)&&d.ClubPending.GetValueOrDefault(job.Owner)==job;}
+    public OperatorGuildCounts OperatorCounts()
+    {
+        var d=Volatile.Read(ref _data);var now=DateTimeOffset.UtcNow;
+        return new(d.Reminders.Count,d.Reminders.Count(r=>r.Paused),d.Reminders.Count(r=>!r.Paused&&r.Due<=now),d.ClubPending.Count,d.Social.Profiles.Count,d.Social.Buddies.Count,d.Social.Boards.Count,d.Social.Challenges.Count,d.Daily is not null,Enum.GetValues<Feature>().Count(f=>d.Access.Mode(f)==AccessMode.Disabled),d.AccessAudit.Count);
+    }
     public FeaturePolicy ReadAccess()=>Volatile.Read(ref _data).Access.Snapshot();
     public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
     public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();
