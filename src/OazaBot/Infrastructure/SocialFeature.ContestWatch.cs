@@ -19,14 +19,14 @@ public sealed partial class SocialFeature
     public async Task RunContestSchedulerAsync(DiscordSocketClient client,CancellationToken ct){
         while(!ct.IsCancellationRequested){
             try{
-                var watch=store.ReadSocial(d=>d.Social.ContestWatch);
+                var watch=store.ReadContestWatch();
                 if(store.ReadAccess().Threshold(Feature.LiteraryContests)!=-1&&watch is not null&&client.ConnectionState==ConnectionState.Connected&&client.GetGuild(settings.GuildId) is {} guild&&guild.GetTextChannel(watch.Channel) is {} ch){
                     var permissions=guild.CurrentUser.GetPermissions(ch);
                     if(permissions.ViewChannel&&permissions.SendMessages){
                         var feed=await contests.GetAsync(ct);
                         var seen=watch.Seen.ToHashSet(StringComparer.Ordinal);
                         var fresh=feed.Entries.Where(e=>ContestMatches(e,watch.Filter)&&ContestOpen(e)&&!seen.Contains(e.Id)).Take(8).ToArray();
-                        if(fresh.Length>0&&store.ReadSocial(d=>d.Social.ContestWatch?.Revision==watch.Revision)){
+                        if(fresh.Length>0&&store.ContestWatchCurrent(watch.Revision)){
                             var body="✍ **Nowe nabory literackie w katalogu Oazy**\n"+string.Join("\n",fresh.Select(e=>$"• {Safe(Clip(e.Title,130))} — {Day(e.Deadline)}"))+"\n"+ContestCatalog.Site;
                             await ch.SendMessageAsync(body,allowedMentions:AllowedMentions.None);
                             await store.ChangeSocialAsync(d=>{
