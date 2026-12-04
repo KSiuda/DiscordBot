@@ -483,9 +483,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                         try
                         {
                             var currentPolicy=store.ReadAccess();
-                            if(currentPolicy.Threshold(Feature.Reminders)==-1)return;
+                            if(currentPolicy.Mode(Feature.Reminders)==AccessMode.Disabled)return;
                             var guild=client.GetGuild(settings.GuildId)??throw new InvalidOperationException("Guild unavailable.");
-                            IGuildUser? user=reminder.Channel!=0||currentPolicy.Threshold(Feature.Reminders)!=0?await client.Rest.GetGuildUserAsync(settings.GuildId,reminder.Owner):await ((IGuild)guild).GetUserAsync(reminder.Owner,CacheMode.AllowDownload);
+                            IGuildUser? user=reminder.Channel!=0||currentPolicy.Mode(Feature.Reminders)!=AccessMode.Everyone?await client.Rest.GetGuildUserAsync(settings.GuildId,reminder.Owner):await ((IGuild)guild).GetUserAsync(reminder.Owner,CacheMode.AllowDownload);
                             if(user is null||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,user).Allowed||reminder.Channel!=0&&!FeatureAccessService.IsAdmin(user)){await store.ChangeAsync(d=>{var i=d.Reminders.FindIndex(r=>r==reminder);if(i>=0)d.Reminders[i]=reminder with{Paused=true};return true;});return;}
                             if (reminder.Channel == 0)
                             {

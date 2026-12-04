@@ -20,7 +20,7 @@ public sealed partial class SocialFeature
         while(!ct.IsCancellationRequested){
             try{
                 var watch=store.ReadContestWatch();
-                if(store.ReadAccess().Threshold(Feature.LiteraryContests)!=-1&&watch is not null&&client.ConnectionState==ConnectionState.Connected&&client.GetGuild(settings.GuildId) is {} guild&&guild.GetTextChannel(watch.Channel) is {} ch){
+                if(store.ReadAccess().Mode(Feature.LiteraryContests)!=AccessMode.Disabled&&watch is not null&&client.ConnectionState==ConnectionState.Connected&&client.GetGuild(settings.GuildId) is {} guild&&guild.GetTextChannel(watch.Channel) is {} ch){
                     var permissions=guild.CurrentUser.GetPermissions(ch);
                     if(permissions.ViewChannel&&permissions.SendMessages){
                         var feed=await contests.GetAsync(ct);

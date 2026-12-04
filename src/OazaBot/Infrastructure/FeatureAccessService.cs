@@ -2,29 +2,60 @@ using Discord;
 namespace OazaBot.Infrastructure;
 
 public enum Feature { Library, ReaderProfile, Reminders, BookClub, BuddyRead, Bingo, Challenges, LiteraryContests, CommunityStatistics, RandomTbr }
+public enum AccessMode { Administration, Everyone, Roles, Disabled }
+public sealed record RoleAccessRule(AccessMode Mode,ulong[] RoleIds);
 public sealed class FeaturePolicy
 {
+    public Dictionary<Feature,RoleAccessRule> Rules { get; set; } = new();
+    // Legacy persisted fields, read only for migration from the numeric configuration.
     public Dictionary<ulong,int> LevelRoles { get; set; } = new();
     public Dictionary<Feature,int> Minimum { get; set; } = new();
     public ulong ClubRoleId { get; set; }
-    public int Threshold(Feature feature)=>Minimum.GetValueOrDefault(feature,-2);
-    public FeaturePolicy Snapshot()=>new(){LevelRoles=new(LevelRoles),Minimum=new(Minimum),ClubRoleId=ClubRoleId};
+    public RoleAccessRule Rule(Feature feature)
+    {
+        if(Rules.TryGetValue(feature,out var rule))return rule;
+        var threshold=Minimum.GetValueOrDefault(feature,-2);
+        if(threshold==-1)return new(AccessMode.Disabled,[]);
+        if(feature==Feature.BookClub)return ClubRoleId==0?new(AccessMode.Administration,[]):new(AccessMode.Roles,[ClubRoleId]);
+        if(threshold==0)return new(AccessMode.Everyone,[]);
+        if(threshold<0)return new(AccessMode.Administration,[]);
+        var ids=LevelRoles.Where(x=>x.Key!=0&&x.Value>=threshold).Select(x=>x.Key).Distinct().Order().ToArray();
+        return ids.Length==0?new(AccessMode.Administration,[]):new(AccessMode.Roles,ids);
+    }
+    public AccessMode Mode(Feature feature)=>Rule(feature).Mode;
+    public void MigrateLegacy()
+    {
+        if(LevelRoles.Count==0&&Minimum.Count==0&&ClubRoleId==0)return;
+        foreach(var f in Enum.GetValues<Feature>())if(!Rules.ContainsKey(f))Rules[f]=Rule(f);
+        LevelRoles.Clear();Minimum.Clear();ClubRoleId=0;
+    }
+    public void Set(Feature feature,AccessMode mode,IEnumerable<ulong>? roleIds=null)
+    {
+        if(!Enum.IsDefined(feature)||!Enum.IsDefined(mode)||feature==Feature.BookClub&&mode==AccessMode.Everyone)throw new ArgumentException("Nieprawidłowa reguła dostępu.");
+        var ids=roleIds?.Distinct().Order().ToArray()??[];
+        if(mode==AccessMode.Roles&&(ids.Length is <1 or >25||ids.Contains(0UL)))throw new ArgumentException("Wybierz od 1 do 25 ról.");
+        if(mode!=AccessMode.Roles&&ids.Length!=0)throw new ArgumentException("Role można przypisać tylko w trybie wybranych ról.");
+        MigrateLegacy();Rules[feature]=new(mode,ids);
+    }
+    public FeaturePolicy Snapshot()=>new(){Rules=Rules.ToDictionary(x=>x.Key,x=>x.Value with{RoleIds=[..x.Value.RoleIds]}),LevelRoles=new(LevelRoles),Minimum=new(Minimum),ClubRoleId=ClubRoleId};
 }
 public readonly record struct AccessDecision(bool Allowed,string Message);
 public readonly record struct OperationAccess(bool Known,Feature? Feature,bool AdminOnly=false);
 public static class FeatureAccessService
 {
-    public static int Level(FeaturePolicy policy,IReadOnlyCollection<ulong> roles)=>roles.Select(role=>policy.LevelRoles.GetValueOrDefault(role)).DefaultIfEmpty(0).Max();
     public static bool IsAdmin(IGuildUser? member)=>member?.GuildPermissions.ManageGuild==true;
     public static bool ShowButton(AccessDecision decision,bool admin)=>decision.Allowed||admin;
     public static AccessDecision Evaluate(FeaturePolicy policy,Feature feature,IGuildUser member)=>Evaluate(policy,feature,member.RoleIds,IsAdmin(member));
     public static AccessDecision Evaluate(FeaturePolicy policy,Feature feature,IReadOnlyCollection<ulong> roles,bool admin=false)
     {
-        var threshold=policy.Threshold(feature);
-        if(threshold==-1)return new(false,"Funkcja wyłączona dla wszystkich.");
+        var rule=policy.Rule(feature);
+        if(rule.Mode==AccessMode.Disabled)return new(false,"Funkcja wyłączona dla wszystkich.");
         if(admin)return new(true,"");
-        if(feature==Feature.BookClub)return policy.ClubRoleId==0?new(false,"Administrator musi skonfigurować rolę klubu."):roles.Contains(policy.ClubRoleId)?new(true,""):new(false,"Wymagana rola klubu książki.");
-        return threshold<0?new(false,"Funkcja dostępna tylko dla administracji."):Level(policy,roles)>=threshold?new(true,""):new(false,$"Wymagany poziom dostępu: {threshold}.");
+        return rule.Mode switch{
+            AccessMode.Everyone when feature!=Feature.BookClub=>new(true,""),
+            AccessMode.Roles when rule.RoleIds.Any(roles.Contains)=>new(true,""),
+            AccessMode.Roles=>new(false,"Wymagana jedna z przypisanych ról Discord."),
+            _=>new(false,"Funkcja dostępna tylko dla administracji.")};
     }
     public static void Require(FeaturePolicy policy,Feature feature,IGuildUser member)=>Require(policy,feature,member.RoleIds,IsAdmin(member));
     public static void Require(FeaturePolicy policy,Feature feature,IReadOnlyCollection<ulong> roles,bool admin=false)

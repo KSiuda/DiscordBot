@@ -53,7 +53,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
                 var lines=new List<string>();
                 int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
                 buttons.WithButton("Prywatność i usuwanie danych",Id(u,"privacysettings"),ButtonStyle.Secondary,row:3);
-                await Show(i,"🌴 Społeczność Oazy","Poziom dostępu: "+FeatureAccessService.Level(policy,roles)+"\nWybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);break;}
+                await Show(i,"🌴 Społeczność Oazy","Wybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);break;}
             case "profile":await Profile(i,u);break;
             case "buddy":await Buddies(i,u,0);break;
             case "bingo":await Boards(i,u,0);break;
