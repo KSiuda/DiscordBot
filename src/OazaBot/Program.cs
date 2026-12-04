@@ -31,6 +31,8 @@ builder.Services.AddHttpClient("book-catalog", c=>{c.Timeout=TimeSpan.FromSecond
 builder.Services.AddSingleton<IBookMetadataProvider,GoogleBooksProvider>();
 builder.Services.AddSingleton<IBookMetadataProvider,OpenLibraryProvider>();
 builder.Services.AddSingleton<BookCatalog>();
+builder.Services.AddSingleton<ContestCatalog>();
+builder.Services.AddSingleton<BingoGraphic>();
 builder.Services.AddSingleton<GuildRuntimeRegistry>();
 builder.Services.AddSingleton<InteractionDispatcher>();
 builder.Services.AddHostedService<DiscordBotService>();
