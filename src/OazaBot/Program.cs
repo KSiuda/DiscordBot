@@ -34,6 +34,7 @@ builder.Services.AddSingleton<BookCatalog>();
 builder.Services.AddSingleton<CatalogFeature>();
 builder.Services.AddSingleton<AutoThreadFeature>();
 builder.Services.AddSingleton<BotState>();
+builder.Services.AddSingleton<InteractionDispatcher>();
 builder.Services.AddHostedService<DiscordBotService>();
 var app = builder.Build();
 app.MapGet("/", () => Results.Text("OazaBot"));
@@ -42,4 +43,12 @@ app.MapGet("/health/ready", (DiscordSocketClient client, BotState state, Communi
     client.ConnectionState == ConnectionState.Connected && state.CommandsRegistered && storage.Probe()
         ? Results.Ok(new { status = "ready" })
         : Results.Json(new { status = "not-ready" }, statusCode: 503));
+// Detailed counters are disabled unless an operator configures a secret.
+app.MapGet("/health/metrics",(HttpContext context,InteractionDispatcher dispatcher,IConfiguration config)=>{
+    var secret=config["Monitoring:Key"];
+    var supplied=context.Request.Headers["X-Monitoring-Key"].ToString();
+    if(string.IsNullOrEmpty(secret)||!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(secret),System.Text.Encoding.UTF8.GetBytes(supplied)))return Results.NotFound();
+    using var process=System.Diagnostics.Process.GetCurrentProcess();
+    return Results.Ok(new{interactions=dispatcher.Snapshot(),memoryBytes=process.WorkingSet64,managedBytes=GC.GetTotalMemory(false),cpuSeconds=process.TotalProcessorTime.TotalSeconds,threads=process.Threads.Count});
+});
 app.Run();
