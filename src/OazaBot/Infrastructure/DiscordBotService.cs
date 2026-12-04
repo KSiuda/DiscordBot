@@ -3,14 +3,8 @@ using Discord;
 using Discord.WebSocket;
 using OazaBot.Features.AutoThreads;
 namespace OazaBot.Infrastructure;
-public sealed class DiscordBotService(
-    DiscordSocketClient client, BotSettings settings, BotState state, ChannelStore store,
-    AutoThreadFeature autoThreads, CommunityFeature community, PanelFeature panels, CatalogFeature catalog, InteractionDispatcher dispatcher, ILogger<DiscordBotService> logger) : BackgroundService
+public sealed class DiscordBotService(DiscordSocketClient client,BotSettings settings,GuildRuntimeRegistry registry,InteractionDispatcher dispatcher,ILogger<DiscordBotService> logger):BackgroundService
 {
-    private readonly Channel<Func<Task>> _queue = Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(512)
-    {
-        SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait
-    });
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         client.Log += LogAsync;
@@ -23,18 +17,18 @@ public sealed class DiscordBotService(
         {
             await client.LoginAsync(TokenType.Bot, settings.Token);
             await client.StartAsync();
-            await Task.WhenAll(RegisterAsync(stoppingToken), ConsumeAsync(stoppingToken), community.RunSchedulerAsync(stoppingToken), community.RunClubSchedulerAsync(stoppingToken));
+            await Task.WhenAll(registry.All.SelectMany(g=>new[]{RegisterAsync(g,stoppingToken),ConsumeAsync(g,stoppingToken),g.Community.RunSchedulerAsync(stoppingToken),g.Community.RunClubSchedulerAsync(stoppingToken)}));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
         {
-            state.CommandsRegistered = false;
+            foreach(var g in registry.All)g.State.CommandsRegistered=false;
             client.MessageReceived -= OnMessageAsync;
             client.SlashCommandExecuted -= OnCommandAsync;
             client.SelectMenuExecuted -= OnSelectAsync;
             client.ButtonExecuted -= OnSelectAsync;
             client.ModalSubmitted -= OnModalAsync;
-            _queue.Writer.TryComplete();
+            foreach(var g in registry.All)g.ThreadQueue.Writer.TryComplete();
             try { await client.StopAsync(); }
             finally { await client.LogoutAsync(); client.Log -= LogAsync; }
         }
@@ -54,38 +48,45 @@ public sealed class DiscordBotService(
     }
     private Task OnMessageAsync(SocketMessage message)
     {
-        if (autoThreads.ShouldHandle(message) && !_queue.Writer.TryWrite(() => autoThreads.HandleAsync(message)))
-            logger.LogWarning("Thread queue full; skipped message {MessageId}", message.Id);
+        if(message.Channel is SocketTextChannel channel&&registry.Find(channel.Guild.Id) is {} g&&g.AutoThreads.ShouldHandle(message)&&!g.ThreadQueue.Writer.TryWrite(()=>g.AutoThreads.HandleAsync(message)))
+            logger.LogWarning("Thread queue full for guild {GuildId}; skipped message {MessageId}",channel.Guild.Id,message.Id);
         return Task.CompletedTask;
     }
     private Task OnSelectAsync(SocketMessageComponent component)
     {
         var id=component.Data.CustomId;
-        if(id.StartsWith("remdm:",StringComparison.Ordinal)||id.StartsWith("clubdm:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>community.HandleDmAsync(component));
-        if(id.StartsWith("clubvote:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>community.HandleVoteMenuAsync(component));
-        if(id.StartsWith("catalog:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
-        if(id.StartsWith("panel:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>panels.HandleComponentAsync(component));
+        if(id.StartsWith("remdm:",StringComparison.Ordinal)||id.StartsWith("clubdm:",StringComparison.Ordinal)){
+            if(component.GuildId is null&&registry.FindDm(id) is {} dm)return dispatcher.DispatchAsync(component,()=>dm.Community.HandleDmAsync(component));
+            return RejectGuild(component);
+        }
+        var g=registry.Find(component.GuildId);if(g is null)return RejectGuild(component);
+        if(id.StartsWith("clubvote:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Community.HandleVoteMenuAsync(component));
+        if(id.StartsWith("catalog:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
+        if(id.StartsWith("panel:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Panels.HandleComponentAsync(component));
         return Task.CompletedTask;
     }
     private Task OnModalAsync(SocketModal modal)
     {
-        var id=modal.Data.CustomId;
-        return id.StartsWith("panel:",StringComparison.Ordinal)?dispatcher.DispatchAsync(modal,()=>panels.HandleModalAsync(modal),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
+        var id=modal.Data.CustomId;var g=registry.Find(modal.GuildId);
+        if(g is null)return RejectGuild(modal);
+        return id.StartsWith("panel:",StringComparison.Ordinal)?dispatcher.DispatchAsync(modal,()=>g.Panels.HandleModalAsync(modal),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
     }
-    private async Task ConsumeAsync(CancellationToken ct)
+    private async Task RejectGuild(SocketInteraction interaction)
     {
-        await foreach (var work in _queue.Reader.ReadAllAsync(ct))
-        {
-            try { await work(); }
-            catch (Exception ex) { logger.LogError(ex, "Queued Discord operation failed"); }
-        }
+        try{await interaction.RespondAsync("Bot nie jest skonfigurowany dla tego serwera.",ephemeral:interaction.GuildId is not null);}catch(Exception ex){logger.LogWarning(ex,"Could not reject unknown guild");}
     }
-    private async Task RegisterAsync(CancellationToken ct)
+    private async Task ConsumeAsync(GuildRuntime g,CancellationToken ct)
+    {
+        await foreach(var work in g.ThreadQueue.Reader.ReadAllAsync(ct))
+            try{await work();}catch(Exception ex){logger.LogError(ex,"Queued Discord operation failed for {GuildId}",g.Settings.GuildId);}
+    }
+    private async Task RegisterAsync(GuildRuntime g,CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
-            var guild = client.GetGuild(settings.GuildId);
-            if (client.ConnectionState == ConnectionState.Connected && guild is not null && !state.CommandsRegistered)
+            var guild = client.GetGuild(g.Settings.GuildId);
+            if(guild is null||client.ConnectionState!=ConnectionState.Connected)g.State.CommandsRegistered=false;
+            if (client.ConnectionState == ConnectionState.Connected && guild is not null && !g.State.CommandsRegistered)
             {
                 try
                 {
@@ -106,7 +107,7 @@ public sealed class DiscordBotService(
                         .Concat(CommunityFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build())).ToArray());
-                    state.CommandsRegistered = true;
+                    g.State.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
                 catch (Exception ex) { logger.LogError(ex, "Command registration failed; will retry"); }
@@ -116,17 +117,18 @@ public sealed class DiscordBotService(
     }
     private Task OnCommandAsync(SocketSlashCommand command)
     {
-        if(CatalogFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>catalog.HandleCommandAsync(command),true);
-        if(PanelFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>panels.OpenAsync(command));
-        if(command.Data.Name=="autothread")return dispatcher.DispatchAsync(command,()=>HandleCommandAsync(command));
-        if(CommunityFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>community.HandleCommandAsync(command));
+        var g=registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
+        if(CatalogFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Catalog.HandleCommandAsync(command),true);
+        if(PanelFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Panels.OpenAsync(command));
+        if(command.Data.Name=="autothread")return dispatcher.DispatchAsync(command,()=>HandleCommandAsync(g,command));
+        if(CommunityFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Community.HandleCommandAsync(command));
         return Task.CompletedTask;
     }
-    private async Task HandleCommandAsync(SocketSlashCommand command)
+    private async Task HandleCommandAsync(GuildRuntime g,SocketSlashCommand command)
     {
         try
         {
-            if (command.GuildId != settings.GuildId || command.User is not SocketGuildUser user ||
+            if (command.GuildId != g.Settings.GuildId || command.User is not SocketGuildUser user ||
                 !user.GuildPermissions.ManageGuild)
             {
                 await command.RespondAsync("Brak uprawnień do konfiguracji bota.", ephemeral: true);
@@ -136,12 +138,12 @@ public sealed class DiscordBotService(
             var action = command.Data.Options.Single();
             if (action.Name == "settings")
             {
-                await community.ConfigureThreadAsync(command, action);
+                await g.Community.ConfigureThreadAsync(command, action);
                 return;
             }
             if (action.Name == "list")
             {
-                var ids = store.List();
+                var ids = g.Channels.List();
                 var lines = ids.Select(id => $"<#{id}>").ToArray();
                 if (lines.Length == 0) await command.FollowupAsync("Nie skonfigurowano kanałów.", ephemeral: true);
                 else foreach (var chunk in lines.Chunk(60))
@@ -150,7 +152,7 @@ public sealed class DiscordBotService(
             }
             if (action.Name is not ("enable" or "disable") ||
                 action.Options.SingleOrDefault()?.Value is not SocketTextChannel channel ||
-                channel.GetType() != typeof(SocketTextChannel) || channel.Guild.Id != settings.GuildId)
+                channel.GetType() != typeof(SocketTextChannel) || channel.Guild.Id != g.Settings.GuildId)
             {
                 await command.FollowupAsync("Wybierz zwykły kanał tekstowy tego serwera.", ephemeral: true);
                 return;
@@ -165,7 +167,7 @@ public sealed class DiscordBotService(
                     return;
                 }
             }
-            var changed = await store.SetAsync(channel.Id, enabled);
+            var changed = await g.Channels.SetAsync(channel.Id, enabled);
             await command.FollowupAsync(changed
                 ? $"Automatyczne wątki {(enabled ? "włączone" : "wyłączone")} na <#{channel.Id}>."
                 : "Konfiguracja już jest ustawiona w ten sposób.", ephemeral: true, allowedMentions: AllowedMentions.None);
