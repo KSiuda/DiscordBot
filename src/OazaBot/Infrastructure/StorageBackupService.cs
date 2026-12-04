@@ -2,7 +2,7 @@ using System.Text.Json;
 namespace OazaBot.Infrastructure;
 
 // Logical export for single-instance deployment. PostgreSQL native backup/PITR is still recommended.
-public sealed class StorageBackupService(CommunityStore store,ChannelStore channels,BotSettings settings,IConfiguration config,IHostEnvironment environment,ILogger<StorageBackupService> logger):BackgroundService
+public sealed class StorageBackupService(CommunityStore store,LibraryRepository library,ChannelStore channels,BotSettings settings,IConfiguration config,IHostEnvironment environment,ILogger<StorageBackupService> logger):BackgroundService
 {
     private sealed record Backup(int Version,ulong GuildId,DateTimeOffset Created,CommunityData Community,ulong[] Channels);
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -19,7 +19,8 @@ public sealed class StorageBackupService(CommunityStore store,ChannelStore chann
             try{
                 if(!store.Probe())throw new InvalidOperationException("Storage is not healthy.");
                 Directory.CreateDirectory(directory);
-                var backup=new Backup(1,settings.GuildId,DateTimeOffset.UtcNow,store.Read(d=>d),channels.List());
+                var snapshot=store.Read(d=>d);snapshot.Books=await library.AllAsync(ct);
+                var backup=new Backup(1,settings.GuildId,DateTimeOffset.UtcNow,snapshot,channels.List());
                 var target=Path.Combine(directory,$"oazabot-{settings.GuildId}-{backup.Created:yyyyMMddTHHmmssfffZ}.json");
                 var temp=target+".tmp";
                 try{
