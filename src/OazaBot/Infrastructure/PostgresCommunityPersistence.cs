@@ -63,7 +63,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     }
     private static string Core(CommunityData data)
     {
-        var copy=data.Snapshot();copy.Books.Clear();copy.Reminders.Clear();copy.ReminderDeliveries.Clear();return Encode(copy);
+        return Encode(data.Snapshot(includeItems:false));
     }
     private ItemRow Row<T>(string kind,int id,ulong owner,T value)=>new(){Scope=_scope,Kind=kind,Id=id,Owner=owner.ToString(CultureInfo.InvariantCulture),Payload=Encode(value)};
     private IEnumerable<ItemRow> Rows(CommunityData data)=>data.Books.Select(x=>Row("book",x.Id,x.Owner,x))
@@ -71,6 +71,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
         .Concat(data.ReminderDeliveries.Select(x=>Row("delivery",x.Id,x.Owner,x)));
     private void Delta<T>(StorageContext db,string kind,IReadOnlyCollection<T> old,IReadOnlyCollection<T> next,Func<T,int> id,Func<T,ulong> owner)
     {
+        if(old.Count==next.Count&&old.SequenceEqual(next))return;
         var previous=old.ToDictionary(id);
         foreach(var x in next){
             if(previous.Remove(id(x),out var before)){
