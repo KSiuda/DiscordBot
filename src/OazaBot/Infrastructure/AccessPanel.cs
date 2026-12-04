@@ -37,7 +37,11 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
                 var options=new List<SelectMenuOptionBuilder>{new("Wszyscy","0"),new("Wyłączone","-1")};
                 options.AddRange(levels.Select(n=>new SelectMenuOptionBuilder("Od poziomu "+n,n.ToString())));
                 m.WithCustomId(Id(u,"threshold."+feature)).AddSelectMenu("Minimalny poziom","minimum",options,placeholder:"Wybierz próg");
-            }else if(a[0] is "level" or "remove" or "club"){
+            }else if(a[0]=="remove"){
+                var options=store.ReadAccess().LevelRoles.OrderBy(x=>x.Value).Select(x=>new SelectMenuOptionBuilder(BookIdentity.Clip(RoleName(u,x.Key)+" • "+x.Value,100),x.Key.ToString())).ToList();
+                if(options.Count==0)throw new ArgumentException("Nie ma mapowań do usunięcia.");
+                m.AddSelectMenu("Usuń mapowanie","role",options,placeholder:"Wybierz mapowanie");
+            }else if(a[0] is "level" or "club"){
                 m.AddSelectMenu("Rola Discord","role",type:ComponentType.RoleSelect);
                 if(a[0]=="level")m.AddTextInput("Minimalny poziom","level",maxLength:4,placeholder:"np. 21");
             }else throw new ArgumentException("Nieznana operacja.");
@@ -52,7 +56,7 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
             await store.ChangeAsync(d=>{
                 switch(a[0]){
                     case "level":{var role=Role(u,Get("role"));if(!int.TryParse(Get("level"),out var level)||level<1||level>9999)throw new ArgumentException("Poziom musi być z zakresu 1–9999.");if(d.Access.LevelRoles.Count>=20&&!d.Access.LevelRoles.ContainsKey(role))throw new ArgumentException("Limit 20 ról poziomowych.");d.Access.LevelRoles[role]=level;break;}
-                    case "remove":d.Access.LevelRoles.Remove(Role(u,Get("role")));break;
+                    case "remove":if(!ulong.TryParse(Get("role"),out var removeRole)||!d.Access.LevelRoles.Remove(removeRole))throw new ArgumentException("Nie znaleziono mapowania.");break;
                     case "club":d.Access.ClubRoleId=Role(u,Get("role"));break;
                     case "threshold":{var feature=ParseFeature(a[1]);if(!int.TryParse(Get("minimum"),out var level)||(level!=-1&&level!=0&&!d.Access.LevelRoles.ContainsValue(level)))throw new ArgumentException("Wybierz skonfigurowany poziom.");d.Access.Minimum[feature]=level;break;}
                     default:throw new ArgumentException("Nieznana operacja.");

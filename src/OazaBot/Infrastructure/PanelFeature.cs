@@ -78,7 +78,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         var b=PanelRows.Create();string title,description;
         if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
-            description=route=="admin"?AdminSummary():route=="help"?"📚 Biblioteczka — wybierz półkę, wyszukaj książkę, zapisz postęp lub zaimportuj Goodreads.\n🔔 Przypomnienia — wybierz termin; bot przypomni przez DM.\n📖 Klub — proponuj książki i głosuj; możesz włączyć DM.\n🔒 Wszystkie panele są prywatne. Zamknij panel, gdy skończysz. Jeśli DM nie dochodzą, sprawdź ustawienia prywatności Discorda.":await HomeSummary(user);
+            description=route=="admin"?AdminSummary(user):route=="help"?"📚 Biblioteczka — wybierz półkę, wyszukaj książkę, zapisz postęp lub zaimportuj Goodreads.\n🔔 Przypomnienia — wybierz termin; bot przypomni przez DM.\n📖 Klub — proponuj książki i głosuj; możesz włączyć DM.\n🔒 Wszystkie panele są prywatne. Zamknij panel, gdy skończysz. Jeśli DM nie dochodzą, sprawdź ustawienia prywatności Discorda.":await HomeSummary(user);
             if(route=="home"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
                 b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Success,row:1);

@@ -65,12 +65,13 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         }
     }
     private async Task Profile(SocketInteraction i,SocketGuildUser u){
+        var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var canProfile=FeatureAccessService.Evaluate(policy,Feature.ReaderProfile,roles).Allowed;var canStats=FeatureAccessService.Evaluate(policy,Feature.CommunityStatistics,roles).Allowed;
         var p=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id));
         await Show(i,"👤 Mój profil",$"Profil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",Back(u)
-            .WithButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil",Id(u,"privacy.profile."+(p.ShareProfile?"0":"1")),row:0)
-            .WithButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki",Id(u,"privacy.library."+(p.ShareLibrary?"0":"1")),disabled:!p.ShareProfile,row:0)
-            .WithButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk",Id(u,"privacy.stats."+(p.ShareStats?"0":"1")),row:1)
-            .WithButton("Edytuj opis",Id(u,"bio"),row:1).WithButton("Profil czytelnika",Id(u,"reader"),row:1)
+            .WithButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil",Id(u,"privacy.profile."+(p.ShareProfile?"0":"1")),disabled:!p.ShareProfile&&!canProfile,row:0)
+            .WithButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki",Id(u,"privacy.library."+(p.ShareLibrary?"0":"1")),disabled:!p.ShareLibrary&&(!p.ShareProfile||!canProfile),row:0)
+            .WithButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk",Id(u,"privacy.stats."+(p.ShareStats?"0":"1")),disabled:!p.ShareStats&&!canStats,row:1)
+            .WithButton("Edytuj opis",Id(u,"bio"),disabled:!canProfile,row:1).WithButton("Profil czytelnika",Id(u,"reader"),disabled:!canProfile,row:1)
             .WithButton("Usuń moje dane społecznościowe",Id(u,"erase"),ButtonStyle.Danger,row:2));
     }
     private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page){
@@ -85,7 +86,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private async Task StatsMenu(SocketInteraction i,SocketGuildUser u){
         var p=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id));
-        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"profile"),row:2));
+        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"privacysettings"),row:2));
     }
     private readonly SemaphoreSlim _aggregateGate=new(1,1);
     private readonly Dictionary<string,(ReadingTotals Value,DateTimeOffset Until)> _aggregateCache=new();
@@ -127,7 +128,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private async Task ContestDetail(SocketInteraction i,SocketGuildUser u,string id){
         var feed=await contests.GetAsync();var x=feed.Entries.FirstOrDefault(x=>x.Id==id)??throw new ArgumentException("Konkurs zniknął z katalogu.");
-        var b=Back(u,"contest");if(x.Deadline>=Today)Select(b,u,"contestrem."+id,"Przypomnij przed terminem",new[]{("Dzień wcześniej","1",(string?)null),("3 dni wcześniej","3",null),("Tydzień wcześniej","7",null)});
+        var b=Back(u,"contest");if(x.Deadline>=Today&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,((IGuildUser)u).RoleIds).Allowed)Select(b,u,"contestrem."+id,"Przypomnij przed terminem",new[]{("Dzień wcześniej","1",(string?)null),("3 dni wcześniej","3",null),("Tydzień wcześniej","7",null)});
         await Show(i,"✍ "+x.Title,$"Termin: **{Day(x.Deadline)}** • {Safe(x.DeadlineType)}\n{Safe(x.Category)}\n\n{Safe(x.Summary)}\n\n{Safe(x.Length)}\n\n[Regulamin / źródło]({x.Link.Replace(")","%29").Replace(" ","%20")})",b);
     }
     private async Task Error(SocketInteraction i,Exception e){

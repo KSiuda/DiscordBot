@@ -381,9 +381,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             if(component.GuildId is not null||p.Length!=3)throw new ArgumentException("Nieprawidłowa wiadomość.");
             var owner=component.User.Id;
             if(p[0]=="remdm"){
-                if(p[2]!="done"){var member=await client.Rest.GetGuildUserAsync(settings.GuildId,owner);if(member is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");FeatureAccessService.Require(store.ReadAccess(),Feature.Reminders,((IGuildUser)member).RoleIds);}
                 if(!int.TryParse(p[1],out var id)||p[2] is not ("done" or "15" or "60" or "1440"))throw new ArgumentException("Nieprawidłowa operacja.");
                 await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
+                if(p[2]!="done"){var member=await client.Rest.GetGuildUserAsync(settings.GuildId,owner);if(member is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");FeatureAccessService.Require(store.ReadAccess(),Feature.Reminders,((IGuildUser)member).RoleIds);}
                 var result=await store.ChangeAsync(d=>{
                     var item=d.ReminderDeliveries.FirstOrDefault(x=>x.Id==id&&x.Owner==owner&&x.Expires>DateTimeOffset.UtcNow);
                     if(item is null)throw new ArgumentException("Przypomnienie zostało już obsłużone lub wygasło.");

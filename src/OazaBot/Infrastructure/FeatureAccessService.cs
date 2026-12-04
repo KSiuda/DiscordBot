@@ -49,6 +49,7 @@ public static class FeatureAccessService
         return a[0] switch{
             "home" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
             "privacy" when a.Length==3&&a[2]=="0"=>null,
+            "privacy" when a.Length==3&&a[1]=="stats"=>Feature.CommunityStatistics,
             "profile" or "bio" or "reader" or "readerpage" or "privacy"=>Feature.ReaderProfile,
             "buddy" or "buddypage" or "buddycreate" or "buddyselect" or "buddyjoin" or "buddyleave" or "buddyprogress" or "progressvalue" or "buddythread"=>Feature.BuddyRead,
             "bingo" or "bingopage" or "boardselect" or "board" or "boardcreate" or "cell" or "clearcell" or "graphic"=>Feature.Bingo,
