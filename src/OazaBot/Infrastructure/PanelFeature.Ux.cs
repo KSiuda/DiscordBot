@@ -256,7 +256,7 @@ public sealed partial class PanelFeature
             case "pastcalendar":await PastCalendar(c,u,int.Parse(a[1]),ParseDay(a[2]));break;
             case "pastday":{int bookId=int.Parse(a[1]);var day=ParseDay(value);if(day>Today)throw new ArgumentException("Data nie może być w przyszłości.");await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var result=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",bookId},{"status","przeczytana"},{"data",day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)}}),u);var (embed,components)=await RenderBookDetail(u,bookId,result);await Finish(c,embed,components);break;}
             case "bookedit":{
-                var id=int.Parse(a[1]);var x=await library.ReadAsync(u.Id,d=>d.Books.FirstOrDefault(b=>b.Id==id),new CancellationTokenSource(TimeSpan.FromSeconds(2)).Token)??throw new ArgumentException("Nie znaleziono książki.");
+                var id=int.Parse(a[1]);using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(2));var x=await library.ReadAsync(u.Id,d=>d.Books.FirstOrDefault(b=>b.Id==id),timeout.Token)??throw new ArgumentException("Nie znaleziono książki.");
                 var action=Actions.Single(t=>t.Module=="books"&&t.Id==a[2]);var m=new ModalBuilder().WithTitle(action.Label).WithCustomId(Mid(u,"book."+id+"."+a[2]));
                 foreach(var field in action.Fields.Where(f=>f.Id!="id")){
                     if(field.Id=="strony")m.AddTextInput(field.Label,"strony",value:(a[2]=="postep"?x.Progress:x.Pages).ToString(),maxLength:5);
