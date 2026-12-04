@@ -7,6 +7,7 @@ namespace OazaBot.Infrastructure;
 
 public sealed record CatalogBook(string Source,string ExternalId,string Title,string Author,int Pages,string? Isbn,string? CoverUrl,string SourceUrl,string? Language=null,string? Publisher=null,string? Year=null);
 public sealed record CatalogSearch(IReadOnlyList<CatalogBook> Books,IReadOnlyList<string> Unavailable);
+public sealed class CatalogRateLimitException(TimeSpan delay):HttpRequestException("Catalog provider rate limited",null,System.Net.HttpStatusCode.TooManyRequests){public TimeSpan Delay{get;}=delay;}
 
 public interface IBookMetadataProvider
 {
@@ -51,7 +52,7 @@ public sealed class BookCatalog(IEnumerable<IBookMetadataProvider> providers,ILo
         var key="editions:"+work.ExternalId;
         if(_cache.TryGetValue<IReadOnlyList<CatalogBook>>(key,out var cached)&&cached is not null)return cached;
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        if(!await _slots.WaitAsync(TimeSpan.FromSeconds(4),deadline.Token))throw new ArgumentException("Katalog jest zajęty. Spróbuj ponownie za chwilę.");try{var editions=await provider.EditionsAsync(work,deadline.Token);_cache.Set(key,editions,new MemoryCacheEntryOptions{Size=1,AbsoluteExpirationRelativeToNow=TimeSpan.FromMinutes(10)});return editions;}finally{_slots.Release();}
+        if(!await _slots.WaitAsync(TimeSpan.FromSeconds(4),deadline.Token))throw new ArgumentException("Katalog jest zajęty. Spróbuj ponownie za chwilę.");try{var editions=await InvokeProviderAsync(provider.Name,t=>provider.EditionsAsync(work,t),deadline.Token);_cache.Set(key,editions,new MemoryCacheEntryOptions{Size=1,AbsoluteExpirationRelativeToNow=TimeSpan.FromMinutes(10)});return editions;}finally{_slots.Release();}
     }
     public async Task<CatalogSearch> SearchAsync(string query,CancellationToken ct=default)
     {
@@ -77,23 +78,41 @@ public sealed class BookCatalog(IEnumerable<IBookMetadataProvider> providers,ILo
     }
     private async Task<(string Name,IReadOnlyList<CatalogBook> Books,bool Failed)> SearchProviderAsync(IBookMetadataProvider provider,string query)
     {
-        var health=_health.GetOrAdd(provider.Name,_=>new());
-        if(Environment.TickCount64<Interlocked.Read(ref health.RetryAt))return (provider.Name,[],true);
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        try{return (provider.Name,await InvokeProviderAsync(provider.Name,t=>provider.SearchAsync(query,t),timeout.Token),false);}
+        catch(Exception ex){logger.LogWarning("Catalog provider {Provider} failed: {Type}",provider.Name,ex.GetType().Name);return (provider.Name,[],true);}
+    }
+    private async Task<T> InvokeProviderAsync<T>(string name,Func<CancellationToken,Task<T>> invoke,CancellationToken ct)
+    {
+        var health=_health.GetOrAdd(name,_=>new());
+        if(Environment.TickCount64<Interlocked.Read(ref health.RetryAt))throw new ArgumentException("Katalog chwilowo niedostępny.");
         try{
-            var books=await provider.SearchAsync(query,timeout.Token);Interlocked.Exchange(ref health.Failures,0);
-            return (provider.Name,books,false);
+            T result;
+            try{result=await invoke(ct);}
+            catch(HttpRequestException ex) when(ex.StatusCode is System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.ServiceUnavailable or System.Net.HttpStatusCode.GatewayTimeout){
+                await Task.Delay(TimeSpan.FromMilliseconds(250+Random.Shared.Next(250)),ct);result=await invoke(ct);
+            }
+            Interlocked.Exchange(ref health.Failures,0);return result;
         }catch(Exception ex){
             var failures=Interlocked.Increment(ref health.Failures);
-            if(failures>=3||ex is HttpRequestException{StatusCode:System.Net.HttpStatusCode.TooManyRequests})
-                Interlocked.Exchange(ref health.RetryAt,Environment.TickCount64+60_000);
-            logger.LogWarning("Catalog provider {Provider} failed: {Type}",provider.Name,ex.GetType().Name);return (provider.Name,[],true);
+            var delay=ex is CatalogRateLimitException limited?limited.Delay:TimeSpan.FromSeconds(60);
+            if(failures>=3||ex is HttpRequestException{StatusCode:System.Net.HttpStatusCode.TooManyRequests}){
+                long until=Environment.TickCount64+(long)Math.Max(1000,delay.TotalMilliseconds);
+                long existing;
+                do{existing=Interlocked.Read(ref health.RetryAt);if(existing>=until)break;}while(Interlocked.CompareExchange(ref health.RetryAt,until,existing)!=existing);
+            }
+            throw;
         }
     }
 
 }
 public static class CatalogJson
 {
+    public static void EnsureSuccess(HttpResponseMessage response)
+    {
+        if(response.StatusCode==System.Net.HttpStatusCode.TooManyRequests){var retry=response.Headers.RetryAfter;var delay=retry?.Delta??(retry?.Date is {} date?date-DateTimeOffset.UtcNow:TimeSpan.FromSeconds(60));throw new CatalogRateLimitException(delay);}
+        response.EnsureSuccessStatusCode();
+    }
     public static string? Text(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
     public static int Number(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetInt32(out int n)?n:0;
     public static JsonElement[] Array(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.Array?v.EnumerateArray().ToArray():[];
@@ -114,7 +133,7 @@ public sealed class GoogleBooksProvider(IHttpClientFactory factory,IConfiguratio
         var key=config["Books:GoogleApiKey"];
         if(!string.IsNullOrWhiteSpace(key))request.Headers.TryAddWithoutValidation("X-Goog-Api-Key",key);
         using var response=await factory.CreateClient("book-catalog").SendAsync(request,ct);
-        response.EnsureSuccessStatusCode();
+        CatalogJson.EnsureSuccess(response);
         using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         var result=new List<CatalogBook>();
         foreach(var item in CatalogJson.Array(json.RootElement,"items")){
@@ -137,7 +156,7 @@ public sealed class OpenLibraryProvider(IHttpClientFactory factory):IBookMetadat
     public async Task<IReadOnlyList<CatalogBook>> SearchAsync(string query,CancellationToken ct)
     {
         using var response=await GetAsync("https://openlibrary.org/search.json?limit=8&lang=pl&fields=key,title,author_name,cover_i,first_publish_year&q="+Uri.EscapeDataString(query),ct);
-        response.EnsureSuccessStatusCode();
+        CatalogJson.EnsureSuccess(response);
         using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         var result=new List<CatalogBook>();
         foreach(var item in CatalogJson.Array(json.RootElement,"docs")){
@@ -154,7 +173,7 @@ public sealed class OpenLibraryProvider(IHttpClientFactory factory):IBookMetadat
     {
         if(work.Source!="openlibrary"||!System.Text.RegularExpressions.Regex.IsMatch(work.ExternalId,@"^/works/OL[0-9]+W$"))throw new ArgumentException("Wybierz dzieło Open Library.");
         using var response=await GetAsync("https://openlibrary.org"+work.ExternalId+"/editions.json?limit=25",ct);
-        response.EnsureSuccessStatusCode();using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        CatalogJson.EnsureSuccess(response);using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         var editions=new List<CatalogBook>();
         foreach(var item in CatalogJson.Array(json.RootElement,"entries")){
             var id=CatalogJson.Text(item,"key");var title=CatalogJson.Text(item,"title");
