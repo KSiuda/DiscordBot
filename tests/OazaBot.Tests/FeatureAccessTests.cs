@@ -22,7 +22,7 @@ public sealed class FeatureAccessTests
         p.ClubRoleId=0;Assert.False(FeatureAccessService.Evaluate(p,Feature.BookClub,new ulong[]{90,13}).Allowed);
     }
     [Fact]
-    public void UnconfiguredModulesAreDeniedEvenWithHighLevel()
+    public void UnconfiguredModulesAreAdministrationOnly()
     {
         var p=new FeaturePolicy{LevelRoles=new(){{10,100}}};
         foreach(var f in Enum.GetValues<Feature>()){
@@ -34,6 +34,7 @@ public sealed class FeatureAccessTests
         p.Minimum[Feature.Library]=1;
         Assert.False(FeatureAccessService.Evaluate(p,Feature.Library,Array.Empty<ulong>()).Allowed);
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{10}).Allowed);
+        Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,Array.Empty<ulong>(),admin:true).Allowed);
         p.Minimum[Feature.Bingo]=0;
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Bingo,Array.Empty<ulong>()).Allowed);
         p.Minimum[Feature.Bingo]=-1;

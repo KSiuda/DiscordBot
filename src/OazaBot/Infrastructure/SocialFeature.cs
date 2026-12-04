@@ -130,7 +130,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private async Task ContestDetail(SocketInteraction i,SocketGuildUser u,string id){
         var feed=await contests.GetAsync();var x=feed.Entries.FirstOrDefault(x=>x.Id==id)??throw new ArgumentException("Konkurs zniknął z katalogu.");
-        var b=Back(u,"contest");if(x.Deadline>=Today&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,(IGuildUser)u).Allowed)Select(b,u,"contestrem."+id,"Przypomnij przed terminem",new[]{("Dzień wcześniej","1",(string?)null),("3 dni wcześniej","3",null),("Tydzień wcześniej","7",null)});
+        var b=Back(u,"contest");if(x.Deadline>=Today){var access=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,(IGuildUser)u);if(access.Allowed)Select(b,u,"contestrem."+id,"Przypomnij przed terminem",new[]{("Dzień wcześniej","1",(string?)null),("3 dni wcześniej","3",null),("Tydzień wcześniej","7",null)});else if(Admin(u))b.WithButton("🔒 Przypomnienia wyłączone",Id(u,"contestrem."+id),disabled:true,row:0);}
         await Show(i,"✍ "+x.Title,$"Termin: **{Day(x.Deadline)}** • {Safe(x.DeadlineType)}\n{Safe(x.Category)}\n\n{Safe(x.Summary)}\n\n{Safe(x.Length)}\n\n[Regulamin / źródło]({x.Link.Replace(")","%29").Replace(" ","%20")})",b);
     }
     private async Task Error(SocketInteraction i,Exception e){
