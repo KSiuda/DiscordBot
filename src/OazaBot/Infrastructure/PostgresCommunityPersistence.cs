@@ -159,23 +159,25 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
         }
         foreach(var key in previous.Keys)db.Items.Remove(new ItemRow{Scope=_scope,Kind=kind,Id=key});
     }
-    public void Save(CommunityData old,CommunityData next)
+    public async Task SaveAsync(CommunityData old,CommunityData next,CancellationToken ct=default)
     {
         if(!_initialized)throw new InvalidOperationException("Storage is not initialized.");
         if(separateLibrary&&(old.Books.Count!=0||next.Books.Count!=0))throw new InvalidOperationException("Use the owner-scoped library repository.");
-        using var db=Context();using var tx=db.Database.BeginTransaction();
+        await using var db=Context();await using var tx=await db.Database.BeginTransactionAsync(ct);
         // Compare and advance the revision before changing any rows. A stale writer must fail closed.
         var revision=_revision+1;var payload=Core(next);
-        var changed=db.Database.ExecuteSqlInterpolated($"UPDATE oazabot_state_v1 SET revision={revision},payload={payload} WHERE scope={_scope} AND revision={_revision}");
+        var changed=await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE oazabot_state_v1 SET revision={revision},payload={payload} WHERE scope={_scope} AND revision={_revision}",ct);
         if(changed!=1)throw new DbUpdateConcurrencyException("Storage revision changed; stop duplicate bot instances and restart.");
         Delta(db,"book",old.Books,next.Books,x=>x.Id,x=>x.Owner);
         Delta(db,"reminder",old.Reminders,next.Reminders,x=>x.Id,x=>x.Owner);
         Delta(db,"delivery",old.ReminderDeliveries,next.ReminderDeliveries,x=>x.Id,x=>x.Owner);
-        db.SaveChanges();tx.Commit();_revision=revision;
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(CancellationToken.None);Interlocked.Exchange(ref _revision,revision);
     }
-    public bool Probe()
+    public bool Probe()=>ProbeAsync().GetAwaiter().GetResult();
+    public async Task<bool> ProbeAsync(CancellationToken ct=default)
     {
-        try{using var db=Context();return _initialized&&db.States.AsNoTracking().Any(x=>x.Scope==_scope&&x.Revision==_revision);}
+        try{await using var db=Context();var revision=Interlocked.Read(ref _revision);return _initialized&&await db.States.AsNoTracking().AnyAsync(x=>x.Scope==_scope&&x.Revision==revision,ct);}
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch{return false;}
     }
     private sealed class StateRow{public string Scope{get;set;}="";public long Revision{get;set;}public string Payload{get;set;}="";}
