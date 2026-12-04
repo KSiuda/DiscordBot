@@ -55,7 +55,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
             db.States.Add(new StateRow{Scope=_scope,Revision=1,Payload=Core(initial)});
             db.SaveChanges();
             if(separateLibrary){
-                db.LibraryOwners.AddRange(initial.Books.GroupBy(x=>x.Owner).Select(g=>new LibraryOwnerRow{Scope=_scope,Owner=g.Key.ToString(CultureInfo.InvariantCulture),NextId=g.Max(x=>x.Id)+1}));db.SaveChanges();
+                db.LibraryOwners.AddRange(initial.Books.GroupBy(x=>x.Owner).Select(g=>new LibraryOwnerRow{Scope=_scope,Owner=g.Key.ToString(CultureInfo.InvariantCulture),NextId=Math.Max(initial.NextId,g.Max(x=>x.Id)+1)}));db.SaveChanges();
                 db.Library.AddRange(initial.Books.Select(x=>new LibraryRow{Scope=_scope,Owner=x.Owner.ToString(CultureInfo.InvariantCulture),Id=x.Id,Payload=Encode(x)}));db.SaveChanges();initial.Books.Clear();
                 db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});
             }
@@ -66,7 +66,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
             // A marker makes an older application fail closed instead of silently ignoring v2 libraries.
             var migrated=db.Items.AsNoTracking().Any(x=>x.Scope==_scope&&x.Kind=="library-v2");
             if(!migrated){
-                db.Database.ExecuteSqlInterpolated($"INSERT INTO oazabot_library_owners_v2(scope,owner,next_id) SELECT scope,owner,MAX(id)+1 FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book' GROUP BY scope,owner");
+                db.Database.ExecuteSqlInterpolated($"INSERT INTO oazabot_library_owners_v2(scope,owner,next_id) SELECT scope,owner,GREATEST(MAX(id)+1,{Decode<CommunityData>(state.Payload).NextId}) FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book' GROUP BY scope,owner");
                 db.Database.ExecuteSqlInterpolated($"INSERT INTO oazabot_library_v2(scope,owner,id,payload) SELECT scope,owner,id,payload FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book'");
                 db.Database.ExecuteSqlInterpolated($"DELETE FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book'");
                 db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});state.Revision++;db.States.Update(state);db.SaveChanges();
