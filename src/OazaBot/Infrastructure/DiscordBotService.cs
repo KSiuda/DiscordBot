@@ -16,8 +16,7 @@ public sealed class DiscordBotService(
         client.Log += LogAsync;
         client.MessageReceived += OnMessageAsync;
         client.SlashCommandExecuted += OnCommandAsync;
-        client.ReactionAdded += OnReactionAsync;
-        client.ReactionRemoved += OnReactionAsync;
+        client.SelectMenuExecuted += OnSelectAsync;
         try
         {
             await client.LoginAsync(TokenType.Bot, settings.Token);
@@ -30,8 +29,7 @@ public sealed class DiscordBotService(
             state.CommandsRegistered = false;
             client.MessageReceived -= OnMessageAsync;
             client.SlashCommandExecuted -= OnCommandAsync;
-            client.ReactionAdded -= OnReactionAsync;
-            client.ReactionRemoved -= OnReactionAsync;
+            client.SelectMenuExecuted -= OnSelectAsync;
             _queue.Writer.TryComplete();
             try { await client.StopAsync(); }
             finally { await client.LogoutAsync(); client.Log -= LogAsync; }
@@ -56,11 +54,10 @@ public sealed class DiscordBotService(
             logger.LogWarning("Thread queue full; skipped message {MessageId}", message.Id);
         return Task.CompletedTask;
     }
-    private Task OnReactionAsync(Cacheable<IUserMessage, ulong> message, Cacheable<IMessageChannel, ulong> channel, SocketReaction reaction)
+    private Task OnSelectAsync(SocketMessageComponent component)
     {
-        if (reaction.Emote.Name == "⭐" && community.Watches(channel.Id) &&
-            !_queue.Writer.TryWrite(() => community.RefreshStarboardAsync(channel.Id, message.Id)))
-            logger.LogWarning("Reaction queue full; skipped message {MessageId}", message.Id);
+        if(component.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))
+            _=Task.Run(()=>community.HandleVoteMenuAsync(component));
         return Task.CompletedTask;
     }
     private async Task ConsumeAsync(CancellationToken ct)
@@ -93,9 +90,8 @@ public sealed class DiscordBotService(
                     command.AddOption(new SlashCommandOptionBuilder().WithName("list")
                         .WithDescription("Pokaż aktywne kanały").WithType(ApplicationCommandOptionType.SubCommand));
                     command.AddOption(CommunityFeature.ThreadSettingsCommand());
-                    await guild.CreateApplicationCommandAsync(command.Build());
-                    foreach (var extra in CommunityFeature.Commands())
-                        await guild.CreateApplicationCommandAsync(extra.Build());
+                    await guild.BulkOverwriteApplicationCommandAsync(new ApplicationCommandProperties[]{command.Build()}
+                        .Concat(CommunityFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build())).ToArray());
                     state.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }

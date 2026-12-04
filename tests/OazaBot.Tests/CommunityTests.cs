@@ -29,8 +29,8 @@ public sealed class CommunityTests : IDisposable
     [Fact] public async Task ConcurrentWritesAreNotLost()
     {
         var s=new CommunityStore(PathToData);
-        await Task.WhenAll(Enumerable.Range(1,30).Select(i=>Task.Run(()=>s.Change(d=>d.Roles.Add((ulong)i)))));
-        Assert.Equal(30,new CommunityStore(PathToData).Read(d=>d.Roles.Count));
+        await Task.WhenAll(Enumerable.Range(1,30).Select(i=>Task.Run(()=>s.Change(d=>d.Threads.TryAdd((ulong)i,new ThreadSettings())))));
+        Assert.Equal(30,new CommunityStore(PathToData).Read(d=>d.Threads.Count));
     }
     [Fact] public void RemindersBelongToTheirOwner()
     {
@@ -59,6 +59,41 @@ public sealed class CommunityTests : IDisposable
         var d=new CommunityData();var now=new DateTimeOffset(2026,12,4,12,0,0,TimeSpan.Zero);
         d.Books.AddRange([new Book(1,1,"A","B",200,now),new Book(2,2,"C","D",100,now),new Book(3,1,"E","F",50,now.AddYears(-1))]);
         Assert.Equal((1,200L),CommunityRules.Stats(d,1,2026));
+    }
+    [Fact] public void RecurrenceSkipsMissedIntervalsAndKeepsAnchor()
+    {
+        var due=new DateTimeOffset(2027,1,1,10,0,0,TimeSpan.Zero);
+        var r=new Reminder(1,1,0,due.AddMinutes(5),"test",1,1440,due);
+        var next=CommunityRules.NextReminder(r,due.AddDays(3).AddMinutes(10))!;
+        Assert.Equal(due.AddDays(4),next.Due);Assert.Equal(0,next.Attempts);
+        Assert.Null(CommunityRules.NextReminder(r with {RepeatMinutes=0},due));
+    }
+    [Fact] public void LocalDatesRejectAmbiguousAndMissingTimes()
+    {
+        var zone=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
+        Assert.True(CommunityRules.TryLocalDate("2027-01-15 18:00",zone,out var winter));
+        Assert.Equal(TimeSpan.FromHours(1),winter.Offset);
+        Assert.False(CommunityRules.TryLocalDate("2027-03-28 02:30",zone,out _));
+        Assert.False(CommunityRules.TryLocalDate("2027-10-31 02:30",zone,out _));
+        Assert.True(CommunityRules.TryLocalDate("2027-10-31 02:30 +01:00",zone,out _));
+    }
+    [Fact] public void StatsExcludeUnfinishedAndLegacyBooksRemainCompleted()
+    {
+        var d=new CommunityData();var now=DateTimeOffset.UtcNow;
+        d.Books.Add(new Book(1,1,"A","B",200,now,"czytana",40));
+        d.Books.Add(new Book(2,1,"C","D",100,now));
+        Assert.Equal((1,100L),CommunityRules.Stats(d,1,now.Year));
+        Assert.Equal("planowana",CommunityRules.BookStatus("TBR"));
+        var old=System.Text.Json.JsonSerializer.Deserialize<Book>("""{"Id":3,"Owner":1,"Title":"A","Author":"B","Pages":42,"Finished":"2026-01-01T00:00:00+00:00"}""")!;
+        Assert.Equal("przeczytana",old.Status);
+    }
+    [Fact] public void ClosingVoteArchivesOnceAndRejectsLateVotes()
+    {
+        var d=new CommunityData{VotingOpen=true};d.Proposals.Add(new Proposal(1,1,"A","B"));d.Proposals.Add(new Proposal(2,2,"C","D"));
+        Assert.True(CommunityRules.Vote(d,1,2));Assert.True(CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow));
+        Assert.False(CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow));Assert.Single(d.ClubHistory);
+        Assert.Equal(1,d.ClubHistory[0].Counts[2]);Assert.False(CommunityRules.Vote(d,1,1));
+        d.VotingOpen=true;d.VotingDeadline=DateTimeOffset.UtcNow.AddMinutes(-1);Assert.False(CommunityRules.Vote(d,1,1));
     }
     public void Dispose(){if(Directory.Exists(_dir))Directory.Delete(_dir,true);}
 }

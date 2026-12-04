@@ -40,39 +40,39 @@ dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj
 
 Test ręczny: włącz kanał, wyślij wiadomość, sprawdź wątek, sprawdź inny kanał i wiadomości w wątku, wyłącz kanał i sprawdź restart. Zweryfikuj uprawnienia zwykłego użytkownika.
 
-## Roadmapa
+## Moduły v0.2 (zakres po przeglądzie)
 
-- v0.2: ustawienia archiwizacji, Starboard, przypomnienia.
-- v0.3: feed konkursów literackich.
-- v0.4: bingo, biblioteczki, recenzje, klub książki.
-- v0.5: sprinty pisarskie i beta-czytelnicy.
-
-
-## Moduły v0.2
-
-Wszystkie odpowiedzi na komendy są prywatne, a powiadomienia i posty publiczne nie pingują użytkowników ani ról. Stary plik kanałów pozostaje bez zmian; nowe dane są w pliku obok niego z sufiksem .community.json. Wykonaj kopię obu plików. Nie uruchamiaj dwóch instancji na tym samym serwerze. Nie trzeba włączać Message Content Intent. Nowe moduły są domyślnie nieaktywne do skonfigurowania.
+Starboard i samodzielny wybór ról zostały usunięte. Bot nie potrzebuje Manage Roles ani intentu reakcji. Rejestracja poleceń zastępuje listę komend aplikacji na skonfigurowanym serwerze. Nadal jedna instancja i jeden serwer; dane JSON w Storage__Path i pliku obok z sufiksem .community.json. Wykonaj kopię obu plików. Nie zmieniaj GuildId na istniejącym magazynie, jeśli dane pochodzą z innego serwera.
 
 | Moduł | Komendy |
 |---|---|
-| Auto Threads | /autothread settings kanal nazwa minuty powitanie; szablony {user}, {channel}; 60/1440/4320/10080 minut |
-| Starboard | /starboard ustaw zrodlo tablica prog, status, wylacz |
-| Przypomnienia | /przypomnienie dodaj minuty tekst, grupowe kanal minuty tekst, lista, anuluj id |
-| Pytanie dnia | /pytaniednia dodaj tekst, lista, usun numer, ustaw kanal godzina, wylacz |
-| Role | /role dopuszcz rola, zablokuj rola, wez rola, oddaj rola, lista |
-| Biblioteczka | /biblioteczka dodaj tytul autor strony, lista, usun id, statystyki rok |
-| Klub książki | /klub proponuj tytul autor, lista, otworz, glosuj id, zamknij, reset, wydarzenie nazwa start minuty miejsce |
+| Auto Threads | /autothread enable, disable, list, settings (kanal, nazwa, minuty, powitanie); {user}, {channel}; 60/1440/4320/10080 minut |
+| Przypomnienia | /przypomnienie dodaj (minuty, tekst, cykl), termin (data, tekst, cykl), grupowe, termin-grupowy, lista, lista-grupowa, anuluj |
+| Pytanie dnia | /pytaniednia dodaj, lista, usun, ustaw (kanal, godzina), wylacz |
+| Biblioteczka | /biblioteczka dodaj, lista (status, szukaj, strona), status, postep, ocena, szczegoly, usun, cel, statystyki |
+| Klub książki | /klub proponuj, lista, glosuj, wycofaj, otworz (nazwa, koniec), karta, wyniki, historia, zamknij, reset, wydarzenie |
 
-Dodatkowe uprawnienia bota: Send Messages in Threads (powitania), Manage Roles (tylko role zainteresowań, poniżej roli bota i bez uprawnień), Create Events (natywne wydarzenia Discorda). Nie nadawaj Administrator. Administratorzy konfigurują moduły; zwykli użytkownicy wybierają dopuszczone role, prowadzą prywatne biblioteczki, ustawiają przypomnienia i głosują. Starboard przelicza gwiazdki po dodaniu/usunięciu reakcji; publikuje link do oryginału, nie kopiuje treści, aktualizuje istniejący wpis i usuwa go poniżej progu. Wybierz źródło o widoczności odpowiedniej dla tablicy. Wstępnie jedna para kanałów; brak automatycznego backfillu i obsługi masowego usuwania reakcji. Liczone są wszystkie gwiazdki Discorda (również własne i botów). Po zmianie źródła/tablicy stare wpisy zostają. 
+Przykłady (wybierz parametry w interfejsie Discorda):
+- /przypomnienie termin data:2027-01-15 18:00 tekst:Spotkanie klubu cykl:raz
+- /przypomnienie dodaj minuty:60 tekst:Czas na lekturę cykl:codziennie
+- /biblioteczka dodaj tytul:Piranesi autor:Susanna Clarke strony:272 status:czytana
+- /biblioteczka postep id:42 strony:100
+- /biblioteczka ocena id:42 ocena:9 notatka:Świetny klimat
+- /biblioteczka status id:42 status:przeczytana data:2026-12-04
+- /biblioteczka cel ksiazki:50 rok:2027
+- /klub otworz nazwa:Lektura stycznia koniec:2027-01-10 20:00
+- /klub karta kanal:#klub-ksiazki (publiczna lista rozwijana, maks. 30 propozycji w dwóch menu)
+- /klub wyniki kanal:#klub-ksiazki
 
-Przypomnienia i pytania sprawdzane co 30 sekund; prywatne przypomnienia wymagają dostępnych DM. Po trzech nieudanych próbach przypomnienie usuwane jest z kolejki i błąd trafia do logów. Po przerwie pytanie może pojawić się później tego samego dnia, przypomnienia są nadrabiane. Dostarczanie jest best-effort: awaria między wysłaniem i zapisem może spowodować duplikat; po anulowaniu równocześnie z wysyłką wiadomość może jeszcze dotrzeć. Biblioteczka zapisuje przeczytane książki ręcznie, lista pokazuje ostatnie 20, statystyki obejmują cały rok. Klub: jedna runda, jeden zmienialny głos na osobę, wyniki z remisami; wydarzenia z datą z offsetem, np. 2027-01-15 18:00 +01:00.
+Przypomnienia cykliczne powtarzają się co 24h lub 168h (stały interwał, nie stała godzina lokalna podczas zmiany czasu). Daty bez offsetu to czas polski; niejednoznaczne godziny wymagają offsetu. Maks. 20 aktywnych przypomnień na osobę. Bot sprawdza kolejkę co 30 sekund, pomija zaległe powtórzenia i próbuje dostarczyć jedną zaległą wiadomość. Po trzech niepowodzeniach jednorazowe przypomnienie znika; cykliczne przechodzi do następnego terminu. DM wymagają zgody odbiorcy. Brak pingów w wiadomościach grupowych. Dostarczanie best-effort, możliwy duplikat po awarii.
 
-### Test akceptacyjny po wdrożeniu
+Biblioteczki prywatne; ręczne metadane, statusy planowana/czytana/przeczytana/porzucona, postęp, ocena 1–10, notatka, data ukończenia, filtr i paginacja po 10, roczny cel i statystyki. Dotychczasowe wpisy zachowują status przeczytana. Nie ma pobierania okładek ani zewnętrznego API. Klub: jedna runda, jeden zmienialny głos na osobę; stare karty nie przyjmują głosów w nowej rundzie. Termin automatycznie blokuje głosy i zamyka rundę przy kolejnym tyknięciu harmonogramu. Wyniki publikuje administracja. Historia zachowuje rundy (komenda pokazuje 10); reset nie usuwa archiwum. Wydarzenia zewnętrzne Discorda wymagają Create Events. Powitania wymagają Send Messages in Threads. Nie nadawaj Administrator.
 
-1. Sprawdź stare /autothread list i enable, skonfiguruj szablon i powitanie, wyślij wiadomość.
-2. Ustaw starboard na dwóch publicznych kanałach testowych z progiem 2; dodaj i usuń gwiazdki.
-3. Ustaw przypomnienie za minutę (DM i kanałowe), sprawdź dostarczenie i anulowanie.
-4. Dodaj pytanie, ustaw najbliższą godzinę, sprawdź pojedynczą publikację.
-5. Utwórz rolę bez uprawnień, poniżej bota, dopuść ją i sprawdź dodanie oraz usunięcie zwykłym kontem; sprawdź odmowę dla roli z uprawnieniami.
-6. Zapisz książkę, sprawdź statystyki i brak dostępu do wpisów innego konta.
-7. Dodaj dwie propozycje, otwórz głosowanie, zmień głos, zamknij rundę, utwórz wydarzenie.
-8. Zrestartuj aplikację, sprawdź konfigurację i dane. Sprawdź /health/ready. Testy jednostkowe nie zastępują tych testów Discord API.
+### Testy akceptacyjne
+
+- Auto Threads i Pytanie dnia: sprawdź konfigurację, wiadomości i restart.
+- Przypomnienia: test DM i kanału, data, cykl, anulowanie, brak uprawnień użytkownika do grupowych.
+- Biblioteczka: dodaj, zmień status i postęp, oceń, wyszukaj, ustaw cel, sprawdź prywatność i restart.
+- Klub: zgłoś dwie propozycje, otwórz rundę, opublikuj kartę, zmień głos, sprawdź termin i wyniki, historię, stary formularz po resecie, wydarzenie.
+- Zweryfikuj, że /starboard i /role nie są już rejestrowane.
+- CI: dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj. Deployment tylko z main zgodnie z ustawieniami CI.

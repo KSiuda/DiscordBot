@@ -7,7 +7,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     ChannelStore channels, ILogger<CommunityFeature> logger)
 {
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-    private static readonly string[] Names = ["starboard", "przypomnienie", "pytaniednia", "role", "biblioteczka", "klub"];
+    private static readonly string[] Names = ["przypomnienie", "pytaniednia", "biblioteczka", "klub"];
     public static bool IsCommand(string name) => Names.Contains(name);
     private static SlashCommandOptionBuilder Opt(string name, string desc, ApplicationCommandOptionType type = ApplicationCommandOptionType.String, bool required = true) =>
         new SlashCommandOptionBuilder().WithName(name).WithDescription(desc).WithType(type).WithRequired(required);
@@ -26,35 +26,41 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     }
     private static SlashCommandOptionBuilder Ch(string name = "kanal") => Opt(name, "Zwykły kanał tekstowy", ApplicationCommandOptionType.Channel);
     private static SlashCommandOptionBuilder Num(string name, string desc) => Opt(name, desc, ApplicationCommandOptionType.Integer);
-    private static SlashCommandOptionBuilder Role() => Opt("rola", "Rola zainteresowań", ApplicationCommandOptionType.Role);
     public static SlashCommandOptionBuilder ThreadSettingsCommand() => Sub("settings", "Ustaw nazwę, archiwizację i powitanie",
         Ch(), Opt("nazwa", "Szablon: {user}, {channel}"), Num("minuty", "60, 1440, 4320 lub 10080"),
         Opt("powitanie", "Tekst powitania; pomiń aby wyłączyć", required:false));
     public static IEnumerable<SlashCommandBuilder> Commands()
     {
-        yield return Cmd("starboard", "Tablica wyróżnionych wiadomości", true,
-            Sub("ustaw", "Wybierz źródło, tablicę i próg", Ch("zrodlo"), Ch("tablica"), Num("prog", "Liczba gwiazdek 1-50")),
-            Sub("wylacz", "Wyłącz tablicę"), Sub("status", "Pokaż konfigurację"));
         yield return Cmd("przypomnienie", "Przypomnienia prywatne i kanałowe", false,
-            Sub("dodaj", "Przypomnienie przez DM", Num("minuty", "Za ile minut"), Opt("tekst", "Treść")),
-            Sub("grupowe", "Przypomnienie na kanale (administracja)", Ch(), Num("minuty", "Za ile minut"), Opt("tekst", "Treść")),
-            Sub("lista", "Twoje aktywne przypomnienia"), Sub("anuluj", "Anuluj przypomnienie", Num("id", "Identyfikator")));
+            Sub("dodaj", "Przypomnienie przez DM", Num("minuty", "Za ile minut"), Opt("tekst", "Treść"), Opt("cykl","raz / codziennie / cotygodniowo",required:false)),
+            Sub("grupowe", "Przypomnienie na kanale (administracja)", Ch(), Num("minuty", "Za ile minut"), Opt("tekst", "Treść"), Opt("cykl","raz / codziennie / cotygodniowo",required:false)),
+            Sub("termin", "Przypomnienie na datę", Opt("data","RRRR-MM-DD GG:mm (czas polski)"), Opt("tekst","Treść"), Opt("cykl","raz / codziennie / cotygodniowo",required:false)),
+            Sub("termin-grupowy","Przypomnienie na kanale na datę",Ch(),Opt("data","RRRR-MM-DD GG:mm (czas polski)"),Opt("tekst","Treść"),Opt("cykl","raz / codziennie / cotygodniowo",required:false)),
+            Sub("lista", "Twoje aktywne przypomnienia"), Sub("lista-grupowa","Przypomnienia kanałowe (administracja)"),
+            Sub("anuluj", "Anuluj przypomnienie", Num("id", "Identyfikator")));
         yield return Cmd("pytaniednia", "Codzienne pytania", true,
             Sub("dodaj", "Dodaj pytanie", Opt("tekst", "Treść pytania")), Sub("lista", "Pokaż pulę"),
             Sub("usun", "Usuń pytanie z puli", Num("numer", "Numer z listy")),
             Sub("ustaw", "Publikuj codziennie (czas polski)", Ch(), Opt("godzina", "HH:mm")),
             Sub("wylacz", "Wyłącz automatyczną publikację"));
-        yield return Cmd("role", "Role do samodzielnego wyboru", false,
-            Sub("dopuszcz", "Dopuść rolę (administracja)", Role()), Sub("zablokuj", "Usuń rolę z listy (administracja)", Role()),
-            Sub("wez", "Przypisz sobie rolę", Role()), Sub("oddaj", "Zdejmij sobie rolę", Role()), Sub("lista", "Dostępne role"));
-        yield return Cmd("biblioteczka", "Prywatna lista przeczytanych książek", false,
-            Sub("dodaj", "Zapisz przeczytaną książkę", Opt("tytul", "Tytuł"), Opt("autor", "Autor"), Num("strony", "Liczba stron")),
-            Sub("lista", "Twoje ostatnie książki"), Sub("usun", "Usuń wpis", Num("id", "Identyfikator")),
+        yield return Cmd("biblioteczka", "Twoja prywatna biblioteczka", false,
+            Sub("dodaj", "Zapisz książkę", Opt("tytul", "Tytuł"), Opt("autor", "Autor"), Num("strony", "Liczba stron"), Opt("status","planowana / czytana / przeczytana / porzucona",required:false),Opt("data","Data ukończenia RRRR-MM-DD",required:false)),
+            Sub("lista", "Lista książek z filtrami",Opt("status","Filtr statusu",required:false),Opt("szukaj","Tytuł lub autor",required:false),Opt("strona","Strona wyników",ApplicationCommandOptionType.Integer,false)),
+            Sub("status","Zmień status",Num("id","ID książki"),Opt("status","Nowy status"),Opt("data","Data ukończenia RRRR-MM-DD",required:false)),
+            Sub("postep","Zapisz przeczytane strony",Num("id","ID książki"),Num("strony","Przeczytane strony")),
+            Sub("ocena","Oceń książkę",Num("id","ID książki"),Num("ocena","Ocena 1–10"),Opt("notatka","Prywatna notatka",required:false)),
+            Sub("szczegoly","Pokaż szczegóły wpisu",Num("id","ID książki")),
+            Sub("usun", "Usuń wpis", Num("id", "Identyfikator")),
+            Sub("cel","Ustaw roczny cel czytelniczy",Num("ksiazki","Liczba książek"),Opt("rok","Rok",ApplicationCommandOptionType.Integer,false)),
             Sub("statystyki", "Podsumowanie roczne", Opt("rok", "Rok", ApplicationCommandOptionType.Integer, false)));
         yield return Cmd("klub", "Propozycje i głosowania klubu książki", false,
             Sub("proponuj", "Zaproponuj książkę", Opt("tytul", "Tytuł"), Opt("autor", "Autor")),
             Sub("lista", "Propozycje i wyniki"), Sub("glosuj", "Oddaj lub zmień głos", Num("id", "Numer propozycji")),
-            Sub("otworz", "Otwórz głosowanie (administracja)"), Sub("zamknij", "Zamknij głosowanie (administracja)"),
+            Sub("otworz", "Otwórz głosowanie (administracja)",Opt("nazwa","Nazwa rundy",required:false),Opt("koniec","RRRR-MM-DD GG:mm (czas polski)",required:false)),
+            Sub("karta","Opublikuj interaktywną kartę głosowania",Ch()),
+            Sub("wyniki","Opublikuj aktualne wyniki",Ch()),Sub("historia","Ostatnie zakończone rundy"),
+            Sub("wycofaj","Wycofaj własną propozycję przed głosowaniem",Num("id","Numer propozycji")),
+            Sub("zamknij", "Zamknij głosowanie (administracja)"),
             Sub("reset", "Usuń propozycje i głosy (administracja)"),
             Sub("wydarzenie", "Utwórz wydarzenie Discorda (administracja)", Opt("nazwa", "Nazwa"),
                 Opt("start", "RRRR-MM-DD GG:mm +01:00 (podaj offset)"), Num("minuty", "Czas trwania"), Opt("miejsce", "Miejsce lub link")));
@@ -128,10 +134,8 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             var sub = cmd.Data.Options.Single();
             var result = cmd.Data.Name switch
             {
-                "starboard" => StarCommand(sub, user),
                 "przypomnienie" => ReminderCommand(sub, user),
                 "pytaniednia" => DailyCommand(sub, user),
-                "role" => await RoleCommand(sub, user),
                 "biblioteczka" => BookCommand(sub, user),
                 "klub" => await ClubCommand(sub, user),
                 _ => "Nieznana komenda."
@@ -154,60 +158,29 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             catch (Exception responseError) { logger.LogWarning(responseError, "Could not reply"); }
         }
     }
-    private string StarCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
+    private static DateTimeOffset FutureDate(string text)
     {
-        Admin(user);
-        if (sub.Name == "status") return store.Read(d => d.Starboard is { } s
-            ? $"Źródło <#{s.Source}> → <#{s.Target}>, próg {s.Threshold} ⭐" : "Starboard wyłączony.");
-        if (sub.Name == "wylacz") { store.Change(d => d.Starboard = null); return "Wyłączono; istniejące posty pozostają."; }
-        var source = Channel(sub, "zrodlo", user, false);
-        var target = Channel(sub, "tablica", user);
-        if (source.Id == target.Id) throw new ArgumentException("Źródło i tablica muszą być różne.");
-        if (!source.Guild.CurrentUser.GetPermissions(source).ReadMessageHistory ||
-            !target.Guild.CurrentUser.GetPermissions(target).ReadMessageHistory)
-            throw new ArgumentException("Bot potrzebuje Read Message History na obu kanałach.");
-        var threshold = Range(sub, "prog", 1, 50);
-        store.Change(d => { if (d.Starboard?.Target != target.Id || d.Starboard?.Source != source.Id) d.StarPosts.Clear();
-            return d.Starboard = new StarSettings(source.Id, target.Id, threshold); });
-        return "Starboard włączony. Wybierz źródło o odpowiedniej widoczności; publikujemy wyłącznie link i liczbę gwiazdek.";
-    }
-    public bool Watches(ulong channel) => store.Read(d => d.Starboard?.Source == channel);
-    public async Task RefreshStarboardAsync(ulong channelId, ulong messageId)
-    {
-        var cfg = store.Read(d => d.Starboard);
-        if (cfg is null || cfg.Source != channelId || client.GetChannel(channelId) is not SocketTextChannel source ||
-            client.GetChannel(cfg.Target) is not SocketTextChannel target || source.Guild.Id != settings.GuildId ||
-            target.Guild.Id != settings.GuildId) return;
-        if (await source.GetMessageAsync(messageId) is not IUserMessage msg || msg.Author.IsBot) return;
-        var count = msg.Reactions.Where(r => r.Key.Name == "⭐").Sum(r => r.Value.ReactionCount);
-        var postId = store.Read(d => d.StarPosts.GetValueOrDefault(messageId));
-        var existing = postId == 0 ? null : await target.GetMessageAsync(postId) as IUserMessage;
-        if (count < cfg.Threshold)
-        {
-            if (existing is not null && existing.Author.Id == client.CurrentUser.Id) await existing.DeleteAsync();
-            if (postId != 0) store.Change(d => d.StarPosts.Remove(messageId));
-            return;
-        }
-        string text = $"⭐ **{count}** | https://discord.com/channels/{settings.GuildId}/{channelId}/{messageId}";
-        if (existing is not null && existing.Author.Id == client.CurrentUser.Id)
-            await existing.ModifyAsync(p => { p.Content = text; p.AllowedMentions = AllowedMentions.None; });
-        else
-        {
-            var post = await target.SendMessageAsync(text, allowedMentions:AllowedMentions.None);
-            store.Change(d => { if (d.Starboard == cfg) d.StarPosts[messageId] = post.Id; return true; });
-        }
+        if (!CommunityRules.TryLocalDate(text,Warsaw,out var due) || due <= DateTimeOffset.UtcNow || due > DateTimeOffset.UtcNow.AddYears(1))
+            throw new ArgumentException("Podaj przyszłą datę w ciągu roku: RRRR-MM-DD GG:mm (czas polski). Przy zmianie czasu podaj offset +01:00/+02:00.");
+        return due;
     }
     private string ReminderCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
     {
-        if (sub.Name == "lista") return store.Read(d => string.Join("\n", d.Reminders.Where(x => x.Owner == user.Id)
-            .OrderBy(x => x.Due).Select(x => $"#{x.Id} <t:{x.Due.ToUnixTimeSeconds()}:F> — {x.Text}")));
+        if (sub.Name is "lista" or "lista-grupowa")
+        {
+            bool group = sub.Name == "lista-grupowa";
+            if(group) Admin(user);
+            return store.Read(d => string.Join("\n",d.Reminders.Where(x=>group ? x.Channel!=0 : x.Owner==user.Id)
+                .OrderBy(x=>x.Due).Take(100).Select(x=>$"#{x.Id} <t:{x.Due.ToUnixTimeSeconds()}:F> — {x.Text}{(x.Channel==0?"":$" (<#{x.Channel}>)")}{(x.RepeatMinutes>0?$" [co {x.RepeatMinutes/1440} dni]":"")}")));
+        }
         if (sub.Name == "anuluj") return store.Change(d => CommunityRules.CancelReminder(d, Int(sub,"id"), user.Id,user.GuildPermissions.ManageGuild))
             ? "Anulowano." : "Nie znaleziono przypomnienia.";
-        ulong channel = 0;
-        if (sub.Name == "grupowe") { Admin(user); channel = Channel(sub,"kanal",user).Id; }
-        var due = DateTimeOffset.UtcNow.AddMinutes(Range(sub,"minuty",1,525600));
-        var id = store.Change(d => CommunityRules.AddReminder(d,user.Id,channel,due,Text(sub,"tekst",500)));
-        return $"Zapisano #{id}, <t:{due.ToUnixTimeSeconds()}:R>. {(channel == 0 ? "Dostaniesz DM (jeśli masz włączone wiadomości prywatne)." : $"Kanał <#{channel}>.")}";
+        ulong channel=0;
+        if (sub.Name is "grupowe" or "termin-grupowy") { Admin(user); channel=Channel(sub,"kanal",user).Id; }
+        var due=sub.Name is "termin" or "termin-grupowy" ? FutureDate(Str(sub,"data")) : DateTimeOffset.UtcNow.AddMinutes(Range(sub,"minuty",1,525600));
+        var repeat=CommunityRules.RepeatInterval(Str(sub,"cykl"));
+        var id=store.Change(d=>CommunityRules.AddReminder(d,user.Id,channel,due,Text(sub,"tekst",500),repeat));
+        return $"Zapisano #{id}, <t:{due.ToUnixTimeSeconds()}:F> (<t:{due.ToUnixTimeSeconds()}:R>). {(repeat>0?$"Cykl co {repeat/60} godzin. ":"")}{(channel==0?"Dostaniesz DM (jeśli masz włączone wiadomości prywatne).":$"Kanał <#{channel}>.")}";
     }
     private string DailyCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
     {
@@ -231,44 +204,64 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 return $"Pytanie dnia: <#{ch.Id}>, {time} (Europe/Warsaw). Dodaj pytania do puli.";
         }
     }
-    private async Task<string> RoleCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
+    private static DateTimeOffset FinishedDate(string text)
     {
-        if (sub.Name == "lista") return store.Read(d => string.Join("\n",d.Roles.Select(id => user.Guild.GetRole(id)).Where(r => r is not null).Select(r => r!.Name)));
-        if (Arg(sub,"rola") is not SocketRole role || role.Id == user.Guild.Id) throw new ArgumentException("Wybierz rolę serwera.");
-        var bot = user.Guild.CurrentUser;
-        if (sub.Name is "dopuszcz" or "zablokuj")
-        {
-            Admin(user);
-            if (!user.GuildPermissions.ManageRoles) throw new ArgumentException("Wymagane Zarządzanie rolami.");
-            if (sub.Name == "zablokuj") { store.Change(d => d.Roles.Remove(role.Id)); return "Usunięto z listy (nie odebrano istniejących ról)."; }
-            if (role.Position >= user.Hierarchy) throw new ArgumentException("Rola musi być poniżej Twojej najwyższej roli.");
-        }
-        if (role.IsManaged || role.Permissions.RawValue != 0 || !bot.GuildPermissions.ManageRoles || role.Position >= bot.Hierarchy)
-            throw new ArgumentException("Dopuszczalne są tylko role bez uprawnień, poniżej roli bota. Sprawdź Manage Roles.");
-        // Channel permission overrides can grant access even if a role has no guild permissions.
-        if (user.Guild.Channels.Any(ch => ch.PermissionOverwrites.Any(o => o.TargetId == role.Id && o.Permissions.AllowValue != 0)))
-            throw new ArgumentException("Rola ma uprawnienia nadane w kanale; nie można jej udostępnić.");
-        if (sub.Name == "dopuszcz") { store.Change(d => d.Roles.Add(role.Id)); return "Dodano rolę do listy."; }
-        if (!store.Read(d => d.Roles.Contains(role.Id))) throw new ArgumentException("Rola nie jest dostępna do samodzielnego wyboru.");
-        if (sub.Name == "wez") await user.AddRoleAsync(role); else await user.RemoveRoleAsync(role);
-        return "Zaktualizowano Twoje role.";
+        var local=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw);
+        if(string.IsNullOrWhiteSpace(text))return local;
+        if(!DateOnly.TryParseExact(text,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date) || date>DateOnly.FromDateTime(local.DateTime))
+            throw new ArgumentException("Data ukończenia: RRRR-MM-DD, nie w przyszłości.");
+        var noon=date.ToDateTime(new TimeOnly(12,0));
+        return new DateTimeOffset(noon,Warsaw.GetUtcOffset(noon));
     }
+    private static int Year(SocketSlashCommandDataOption sub)=>Arg(sub,"rok") is null ? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year:Range(sub,"rok",1900,9999);
+    private static string BookLine(Book b)=>$"#{b.Id} {b.Title} — {b.Author} | {b.Status} | {(b.Status=="przeczytana"?b.Pages:b.Progress)}/{b.Pages} s.{(b.Rating is {} r?$" | {r}/10":"")}";
     private string BookCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
     {
-        switch (sub.Name)
+        switch(sub.Name)
         {
-            case "lista": return store.Read(d => string.Join("\n",d.Books.Where(b => b.Owner == user.Id).OrderByDescending(b=>b.Finished).Take(20)
-                .Select(b => $"#{b.Id} {b.Title} — {b.Author} ({b.Pages} s.)")));
-            case "usun": return store.Change(d => d.Books.RemoveAll(b => b.Id == Int(sub,"id") && b.Owner == user.Id)) > 0 ? "Usunięto." : "Nie znaleziono.";
+            case "lista":
+                var status=Str(sub,"status");if(status.Length>0)status=CommunityRules.BookStatus(status);
+                var query=Str(sub,"szukaj");int page=Arg(sub,"strona") is null?1:Range(sub,"strona",1,500);
+                return store.Read(d=>{var books=d.Books.Where(b=>b.Owner==user.Id && (status.Length==0||b.Status==status) &&
+                    (b.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||b.Author.Contains(query,StringComparison.OrdinalIgnoreCase))).OrderByDescending(b=>b.Id).ToArray();
+                    return $"📚 {books.Length} wpisów • strona {page}/{Math.Max(1,(books.Length+9)/10)}\n"+string.Join("\n",books.Skip((page-1)*10).Take(10).Select(BookLine));});
+            case "usun":return store.Change(d=>d.Books.RemoveAll(b=>b.Id==Int(sub,"id")&&b.Owner==user.Id))>0?"Usunięto.":"Nie znaleziono.";
+            case "szczegoly":return store.Read(d=>{var b=d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));return b is null?"Nie znaleziono.":BookLine(b)+(b.Status=="przeczytana"?$"\nUkończono: {b.Finished:yyyy-MM-dd}":"")+(b.Note.Length>0?$"\nNotatka: {b.Note}":"");});
+            case "cel":
+                var goalYear=Year(sub);var goal=Range(sub,"ksiazki",1,5000);
+                store.Change(d=>d.ReadingGoals[CommunityRules.GoalKey(user.Id,goalYear)]=goal);return $"Cel {goalYear}: {goal} książek.";
             case "statystyki":
-                int year = Arg(sub,"rok") is null ? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year : Range(sub,"rok",1900,9999);
-                var stat = store.Read(d => CommunityRules.Stats(d,user.Id,year));
-                return $"📚 {year}: {stat.Count} książek, {stat.Pages} stron.";
+                int year=Year(sub);
+                return store.Read(d=>{var stat=CommunityRules.Stats(d,user.Id,year);
+                    var own=d.Books.Where(b=>b.Owner==user.Id).ToArray();var rated=own.Where(b=>b.Status=="przeczytana"&&b.Finished.Year==year&&b.Rating.HasValue).Select(b=>b.Rating!.Value).ToArray();
+                    var g=d.ReadingGoals.GetValueOrDefault(CommunityRules.GoalKey(user.Id,year));
+                    return $"📚 {year}: {stat.Count} książek, {stat.Pages} stron.\nŚrednia ocena: {(rated.Length==0?"—":rated.Average().ToString("0.0"))}/10\nCzytam: {own.Count(b=>b.Status=="czytana")}, planuję: {own.Count(b=>b.Status=="planowana")}"+(g>0?$"\nCel: {stat.Count}/{g} ({Math.Round(100.0*stat.Count/g)}%)":"");});
+            case "status":
+            case "postep":
+            case "ocena":
+                return store.Change(d=>{int i=d.Books.FindIndex(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));if(i<0)return "Nie znaleziono.";
+                    var b=d.Books[i];
+                    if(sub.Name=="status"){
+                        var next=CommunityRules.BookStatus(Str(sub,"status"));
+                        if(next!="przeczytana"&&Str(sub,"data").Length>0)throw new ArgumentException("Datę podaj tylko dla ukończonej książki.");
+                        b=b with {Status=next,Progress=next=="przeczytana"?b.Pages:next=="planowana"?0:b.Progress,
+                            Finished=next=="przeczytana"?(b.Status=="przeczytana"&&Str(sub,"data").Length==0?b.Finished:FinishedDate(Str(sub,"data"))):b.Finished};
+                    }else if(sub.Name=="postep"){
+                        var pages=Range(sub,"strony",0,b.Pages);
+                        b=b with {Progress=pages,Status=pages==b.Pages?"przeczytana":"czytana",Finished=pages==b.Pages&&b.Status!="przeczytana"?FinishedDate(""):b.Finished};
+                    }else{
+                        var note=Arg(sub,"notatka") is null?b.Note:Str(sub,"notatka").Trim();
+                        if(note.Length>1000)throw new ArgumentException("Notatka: maks. 1000 znaków.");
+                        b=b with {Rating=Range(sub,"ocena",1,10),Note=note};
+                    }
+                    d.Books[i]=b;return "Zapisano. "+BookLine(b);});
             default:
-                var id = store.Change(d => { if (d.Books.Count(b=>b.Owner == user.Id) >= 5000) throw new ArgumentException("Limit 5000 wpisów.");
-                    int id = d.NextId++; d.Books.Add(new Book(id,user.Id,Text(sub,"tytul",180),Text(sub,"autor",120),Range(sub,"strony",1,30000),
-                        TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw))); return id; });
-                return $"Zapisano przeczytaną książkę #{id}.";
+                return store.Change(d=>{if(d.Books.Count(b=>b.Owner==user.Id)>=5000)throw new ArgumentException("Limit 5000 wpisów.");
+                    var title=Text(sub,"tytul",180);var author=Text(sub,"autor",120);int pages=Range(sub,"strony",1,30000);
+                    var state=Str(sub,"status").Length==0?"przeczytana":CommunityRules.BookStatus(Str(sub,"status"));
+                    if(state!="przeczytana"&&Str(sub,"data").Length>0)throw new ArgumentException("Datę podaj tylko dla ukończonej książki.");
+                    int id=d.NextId++;d.Books.Add(new Book(id,user.Id,title,author,pages,FinishedDate(Str(sub,"data")),state,state=="przeczytana"?pages:0));
+                    return $"Zapisano książkę #{id} ({state}).";});
         }
     }
     private async Task<string> ClubCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
@@ -288,20 +281,61 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "glosuj": return store.Change(d=>CommunityRules.Vote(d,user.Id,Int(sub,"id"))) ? "Zapisano Twój głos." : "Głosowanie zamknięte lub brak propozycji.";
             case "otworz":
                 Admin(user); return store.Change(d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
-                    if (d.VotingOpen) return "Głosowanie już otwarte."; d.Votes.Clear(); d.VotingOpen=true; return "Otwarto głosowanie."; });
+                    if (d.VotingOpen) return "Głosowanie już otwarte."; d.Votes.Clear(); d.RoundId=Guid.NewGuid().ToString("N"); d.RoundName=Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100); d.VotingDeadline=Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec")); d.VotingOpen=true; return "Otwarto głosowanie. Opublikuj /klub karta."; });
             case "zamknij":
-                Admin(user); store.Change(d=>d.VotingOpen=false); return "Zamknięto. Wyniki: /klub lista.";
+                Admin(user); return store.Change(d=>CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow))?"Zamknięto. Wyniki: /klub wyniki.":"Głosowanie już zamknięte.";
+            case "karta":
+                Admin(user);
+                var target=Channel(sub,"kanal",user);
+                var snapshot=store.Read(d=>d);
+                if(!snapshot.VotingOpen || (snapshot.VotingDeadline is {} end && end<=DateTimeOffset.UtcNow))throw new ArgumentException("Najpierw otwórz głosowanie.");
+                var component=new ComponentBuilder();
+                int row=0;
+                foreach(var group in snapshot.Proposals.Chunk(25)){
+                    var menu=new SelectMenuBuilder().WithCustomId("clubvote:"+snapshot.RoundId+":"+row).WithPlaceholder("Wybierz książkę");
+                    foreach(var p in group)menu.AddOption(Clip(p.Title,100),p.Id.ToString(CultureInfo.InvariantCulture),Clip(p.Author,100));
+                    component.WithSelectMenu(menu,row:row++);
+                }
+                var header=$"📖 **{snapshot.RoundName}**\nWybierz książkę. Możesz zmienić głos aż do zamknięcia."+(snapshot.VotingDeadline is {} limit?$"\nKoniec: <t:{limit.ToUnixTimeSeconds()}:F>":"");
+                await target.SendMessageAsync(header,components:component.Build(),allowedMentions:AllowedMentions.None);
+                return "Opublikowano kartę.";
+            case "wyniki":
+                Admin(user);
+                var resultChannel=Channel(sub,"kanal",user);
+                var lines=store.Read(d=>new[]{ $"📊 **{d.RoundName} — {(d.VotingOpen?"wyniki w trakcie":"wyniki końcowe")}**" }.Concat(d.Proposals.OrderByDescending(p=>d.Votes.Values.Count(v=>v==p.Id)).Select(p=>$"#{p.Id} {p.Title} — {p.Author}: {d.Votes.Values.Count(v=>v==p.Id)} gł.")).ToArray());
+                foreach(var chunk in lines.Chunk(5)) await resultChannel.SendMessageAsync(string.Join("\n",chunk),allowedMentions:AllowedMentions.None);
+                return "Opublikowano wyniki.";
+            case "historia":
+                return store.Read(d=>string.Join("\n",d.ClubHistory.TakeLast(10).Reverse().Select(r=>$"{r.Closed:yyyy-MM-dd} — {r.Name}: "+string.Join(", ",r.Proposals.Where(p=>r.Counts.GetValueOrDefault(p.Id)==r.Counts.Values.DefaultIfEmpty(0).Max()).Select(p=>p.Title)))));
+            case "wycofaj":
+                return store.Change(d=>{if(d.VotingOpen || d.Votes.Count>0)throw new ArgumentException("Nie można wycofać propozycji po rozpoczęciu głosowania.");
+                    return d.Proposals.RemoveAll(p=>p.Owner==user.Id&&p.Id==Int(sub,"id"))>0;})?"Wycofano.":"Nie znaleziono.";
             case "reset":
                 Admin(user); store.Change(d=>{ if (d.VotingOpen) throw new ArgumentException("Najpierw zamknij głosowanie.");
-                    d.Proposals.Clear(); d.Votes.Clear(); return true; }); return "Wyczyszczono rundę.";
+                    d.Proposals.Clear(); d.Votes.Clear(); d.RoundId=Guid.NewGuid().ToString("N"); d.RoundName="Klub książki"; d.VotingDeadline=null; return true; }); return "Wyczyszczono rundę.";
             default:
                 Admin(user);
-                if (!CommunityRules.TryDate(Str(sub,"start"),out var start) || start <= DateTimeOffset.UtcNow)
+                if (!CommunityRules.TryLocalDate(Str(sub,"start"),Warsaw,out var start) || start <= DateTimeOffset.UtcNow)
                     throw new ArgumentException("Podaj przyszłą datę: RRRR-MM-DD GG:mm +01:00 (lub właściwy offset).");
                 var evt = await user.Guild.CreateEventAsync(Text(sub,"nazwa",100),start,GuildScheduledEventType.External,
                     endTime:start.AddMinutes(Range(sub,"minuty",15,1440)),location:Text(sub,"miejsce",100));
                 return $"Utworzono wydarzenie: https://discord.com/events/{user.Guild.Id}/{evt.Id}";
         }
+    }
+    private static string Clip(string value,int max)=>value.Length<=max?value:value[..(char.IsHighSurrogate(value[max-1])?max-1:max)];
+    public async Task HandleVoteMenuAsync(SocketMessageComponent component)
+    {
+        try
+        {
+            if(component.GuildId!=settings.GuildId || component.User is not SocketGuildUser ||
+                component.Data.Values.Count()!=1 || !int.TryParse(component.Data.Values.Single(),out int id))
+            {await component.RespondAsync("Nieprawidłowy głos.",ephemeral:true);return;}
+            var round=component.Data.CustomId.Split(':');
+            await component.DeferAsync(ephemeral:true);
+            bool ok=store.Change(d=>round.Length==3&&round[1]==d.RoundId&&CommunityRules.Vote(d,component.User.Id,id));
+            await component.FollowupAsync(ok?"Zapisano Twój głos.":"To głosowanie już nie jest aktywne.",ephemeral:true);
+        }
+        catch(Exception ex){logger.LogWarning(ex,"Club vote interaction failed");try{if(component.HasResponded)await component.FollowupAsync("Nie udało się zapisać głosu.",ephemeral:true);else await component.RespondAsync("Nie udało się zapisać głosu.",ephemeral:true);}catch(Exception responseError){logger.LogWarning(responseError,"Vote reply failed");}}
     }
     public async Task RunSchedulerAsync(CancellationToken ct)
     {
@@ -312,6 +346,8 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 if (client.ConnectionState == ConnectionState.Connected && client.GetGuild(settings.GuildId) is not null)
                 {
                     var now = DateTimeOffset.UtcNow;
+                    if(store.Read(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now))
+                        store.Change(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now&&CommunityRules.CloseVoting(d,now));
                     foreach (var reminder in store.Read(d=>d.Reminders.Where(r=>r.Due<=now).OrderBy(r=>r.Due).Take(20).ToArray()))
                     {
                         if (!store.Read(d=>d.Reminders.Any(r=>r.Id==reminder.Id))) continue;
@@ -328,13 +364,14 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                                     throw new InvalidOperationException("Channel unavailable.");
                                 await ch.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}",allowedMentions:AllowedMentions.None);
                             }
-                            store.Change(d=>d.Reminders.RemoveAll(r=>r.Id==reminder.Id));
+                            store.Change(d=>{var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id);if(i<0)return false;var next=CommunityRules.NextReminder(reminder,now);
+                                if(next is null)d.Reminders.RemoveAt(i);else d.Reminders[i]=next;return true;});
                         }
                         catch (Exception ex)
                         {
                             logger.LogWarning(ex,"Reminder {Id} delivery failed",reminder.Id);
                             store.Change(d=>{ var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id); if(i<0)return false;
-                                if(reminder.Attempts>=2) d.Reminders.RemoveAt(i);
+                                if(reminder.Attempts>=2){var next=CommunityRules.NextReminder(reminder,now);if(next is null)d.Reminders.RemoveAt(i);else d.Reminders[i]=next;}
                                 else d.Reminders[i]=reminder with { Due=now.AddMinutes(5), Attempts=reminder.Attempts+1 }; return true; });
                         }
                     }
