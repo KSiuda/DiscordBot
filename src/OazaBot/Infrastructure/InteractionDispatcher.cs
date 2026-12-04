@@ -43,7 +43,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
             }
         }
         if(rejection is not null){Interlocked.Increment(ref _rejected);Rejected.Add(1);return RejectAsync(interaction,rejection);}
-        Interlocked.Increment(ref _accepted);Accepted.Add(1);Interlocked.Increment(ref _active);
+        InteractionTelemetry.Start(interaction);Interlocked.Increment(ref _accepted);Accepted.Add(1);Interlocked.Increment(ref _active);
         // Bounded by admission above. The gateway callback returns without waiting for application work.
         _=Task.Run(async()=>{
             var start=Stopwatch.GetTimestamp();
