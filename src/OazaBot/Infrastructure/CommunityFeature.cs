@@ -241,7 +241,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     (b.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||b.Author.Contains(query,StringComparison.OrdinalIgnoreCase))).OrderByDescending(b=>b.Id).ToArray();
                     return $"📚 {books.Length} wpisów • strona {page}/{Math.Max(1,(books.Length+9)/10)}\n"+string.Join("\n",books.Skip((page-1)*10).Take(10).Select(BookLine));});
             case "usun":return store.Change(d=>d.Books.RemoveAll(b=>b.Id==Int(sub,"id")&&b.Owner==user.Id))>0?"Usunięto.":"Nie znaleziono.";
-            case "szczegoly":return store.Read(d=>{var b=d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));return b is null?"Nie znaleziono.":BookLine(b)+(b.Status=="przeczytana"?$"\nUkończono: {b.Finished:yyyy-MM-dd}":"")+(b.Note.Length>0?$"\nNotatka: {b.Note}":"");});
+            case "szczegoly":return store.Read(d=>{var b=d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));return b is null?"Nie znaleziono.":BookLine(b)+(b.Status=="przeczytana"?$"\nUkończono: {(b.Finished==DateTimeOffset.MinValue?"brak daty":b.Finished.ToString("yyyy-MM-dd"))}":"")+(b.Note.Length>0?$"\nNotatka: {b.Note}":"");});
             case "cel":
                 var goalYear=Year(sub);var goal=Range(sub,"ksiazki",1,5000);
                 store.Change(d=>d.ReadingGoals[CommunityRules.GoalKey(user.Id,goalYear)]=goal);return $"Cel {goalYear}: {goal} książek.";
@@ -262,6 +262,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                         b=b with {Status=next,Progress=next=="przeczytana"?b.Pages:next=="planowana"?0:b.Progress,
                             Finished=next=="przeczytana"?(b.Status=="przeczytana"&&Str(sub,"data").Length==0?b.Finished:FinishedDate(Str(sub,"data"))):b.Finished};
                     }else if(sub.Name=="postep"){
+                        if(b.Pages==0)throw new ArgumentException("Brak liczby stron dla tego wydania. Zmień status zamiast postępu.");
                         var pages=Range(sub,"strony",0,b.Pages);
                         b=b with {Progress=pages,Status=pages==b.Pages?"przeczytana":"czytana",Finished=pages==b.Pages&&b.Status!="przeczytana"?FinishedDate(""):b.Finished};
                     }else{
@@ -296,9 +297,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "glosuj": return store.Change(d=>CommunityRules.Vote(d,user.Id,Int(sub,"id"))) ? "Zapisano Twój głos." : "Głosowanie zamknięte lub brak propozycji.";
             case "otworz":
                 Admin(user); return store.Change(d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
-                    if (d.VotingOpen) return "Głosowanie już otwarte."; d.Votes.Clear(); d.RoundId=Guid.NewGuid().ToString("N"); d.RoundName=Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100); d.VotingDeadline=Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec")); d.VotingOpen=true; return "Otwarto głosowanie. Opublikuj /klub karta."; });
+                    if (d.VotingOpen) return "Głosowanie już otwarte."; d.Votes.Clear(); d.RoundId=Guid.NewGuid().ToString("N"); d.RoundName=Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100); d.VotingDeadline=Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec")); d.VotingOpen=true; return "Otwarto głosowanie. Opublikuj /klub-komendy karta."; });
             case "zamknij":
-                Admin(user); return store.Change(d=>CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow))?"Zamknięto. Wyniki: /klub wyniki.":"Głosowanie już zamknięte.";
+                Admin(user); return store.Change(d=>CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow))?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
             case "karta":
                 Admin(user);
                 var target=Channel(sub,"kanal",user);
