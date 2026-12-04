@@ -10,13 +10,13 @@ public sealed partial class SocialFeature
             var a=parts[2].Split('.');var v=c.Data.Values?.SingleOrDefault()??"";
             if(a[0]=="close"){await Ack(c);await c.DeleteOriginalResponseAsync();return;}
             switch(a[0]){
-                case "bio":await c.RespondWithModalAsync(Modal(u,"bio","Opis profilu").AddTextInput("O mnie","bio",TextInputStyle.Paragraph,maxLength:300,required:false).Build());return;
+                case "bio":{var bio=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id).Bio);await c.RespondWithModalAsync(Modal(u,"bio","Opis profilu").AddTextInput("O mnie","bio",TextInputStyle.Paragraph,value:bio.Length==0?null:bio,maxLength:300,required:false).Build());return;}
                 case "reader":await c.RespondWithModalAsync(Modal(u,"reader","Wybierz czytelnika").AddSelectMenu("Czytelnik","user",type:ComponentType.UserSelect).Build());return;
                 case "pickbook" when a[1]=="buddy":await c.RespondWithModalAsync(Modal(u,"buddycreate."+Num(v),"Publiczna wspólna lektura").AddSelectMenu("Kanał dyskusji","channel",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]).Build());return;
                 case "watch":{RequireAdmin(u);var m=Modal(u,"watch","Powiadomienia o konkursach").AddSelectMenu("Kanał ogłoszeń","channel",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]);Choice(m,"Rodzaj konkursu","filter",new[]{("Wszystkie","all"),("Proza","Proza"),("Poezja","Poezja"),("Inne","Inne")});await c.RespondWithModalAsync(m.Build());return;}
                 case "boardcreate":{
                     RequireAdmin(u);var m=Modal(u,"boardcreate","Kreator bingo").AddTextInput("Nazwa planszy","name",maxLength:100).AddTextInput("9 lub 25 kategorii (po jednej wierszem)","cells",TextInputStyle.Paragraph,maxLength:2100);
-                    Choice(m,"Czas trwania od dzisiaj","days",new[]{("Miesiąc","30"),("Kwartał","90"),("Pół roku","180"),("Rok","365")});await c.RespondWithModalAsync(m.Build());return;}
+                    Choice(m,"Początek","start",new[]{("Dzisiaj","today"),("Jutro","tomorrow"),("Początek miesiąca","month"),("Początek roku","year")});Choice(m,"Czas trwania od startu","days",new[]{("Miesiąc","30"),("Kwartał","90"),("Pół roku","180"),("Rok","365")});await c.RespondWithModalAsync(m.Build());return;}
                 case "challengecreate":{
                     var m=Modal(u,"challengecreate","Nowe wyzwanie").AddTextInput("Nazwa","name",maxLength:100);
                     Choice(m,"Uczestnictwo","group",new[]{("Tylko dla mnie","0"),("Wspólny cel serwera","1")});Choice(m,"Jednostka","unit",new[]{("Książki","books"),("Strony","pages")});
@@ -25,7 +25,7 @@ public sealed partial class SocialFeature
             await Ack(c);
             switch(a[0]){
                 case "home":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
-                case "privacy":await store.ChangeSocialAsync(d=>{var p=SocialRules.Profile(d.Social,u.Id);SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=!p.ShareProfile},"library"=>p with{ShareLibrary=p.ShareProfile&&!p.ShareLibrary},"stats"=>p with{ShareStats=!p.ShareStats},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});await Profile(c,u);break;
+                case "privacy":await store.ChangeSocialAsync(d=>{var p=SocialRules.Profile(d.Social,u.Id);SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=a[2]=="1"},"library"=>p with{ShareLibrary=p.ShareProfile&&a[2]=="1"},"stats"=>p with{ShareStats=a[2]=="1"},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});await Profile(c,u);break;
                 case "readerpage":await Reader(c,u,UserId(a[1]),Num(a[2]));break;
                 case "erase":await Show(c,"Usuń dane społecznościowe","Usunie profil, zgody, wpisy bingo, członkostwa i utworzone przez Ciebie lektury/wyzwania. Nie usuwa prywatnej biblioteczki, przypomnień ani wiadomości Discorda.",Back(u,"profile").WithButton("Potwierdzam usunięcie",Id(u,"eraseyes"),ButtonStyle.Danger));break;
                 case "eraseyes":await store.ChangeSocialAsync(d=>{SocialRules.Erase(d.Social,u.Id);return true;});await Profile(c,u);break;
@@ -46,11 +46,11 @@ public sealed partial class SocialFeature
                 case "cell":await PickBook(c,u,"bingo",Num(a[1]),Num(v),0);break;
                 case "pick":await PickBook(c,u,a[1],Num(a[2]),Num(a[3]),Num(a[4]));break;
                 case "pickbook":{var book=await library.GetAsync(u.Id,Num(v))??throw new ArgumentException("Książka nie istnieje.");int board=Num(a[2]);await store.ChangeSocialAsync(d=>{SocialRules.Assign(d.Social,board,u.Id,Num(a[3]),book,Today);return true;});await BoardDetail(c,u,board);break;}
-                case "clearcell":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{var board=SocialRules.Board(d.Social,id);if(board.Closed||Today<board.Start||Today>board.End)throw new ArgumentException("Plansza zamknięta.");return d.Social.BingoEntries.RemoveAll(e=>e.Board==id&&e.Owner==u.Id&&e.Cell==Num(v));});await BoardDetail(c,u,id);break;}
-                case "graphic":{int id=Num(a[1]);var (board,entries)=store.ReadSocial(d=>(SocialRules.Board(d.Social,id),d.Social.BingoEntries.Where(e=>e.Board==id&&e.Owner==u.Id).ToArray()));var bytes=await graphics.BuildAsync(board,entries);using var stream=new MemoryStream(bytes);await c.FollowupWithFileAsync(stream,"bingo-oaza.svg",text:"Twoja prywatna plansza SVG (otwórz w przeglądarce).",ephemeral:true,allowedMentions:AllowedMentions.None);await BoardDetail(c,u,id);break;}
+                case "clearcell":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{SocialRules.Board(d.Social,id);return d.Social.BingoEntries.RemoveAll(e=>e.Board==id&&e.Owner==u.Id&&e.Cell==Num(v));});await BoardDetail(c,u,id);break;}
+                case "graphic":{int id=Num(a[1]);var (board,entries)=store.ReadBingo(id,u.Id);var bytes=await graphics.BuildAsync(board,entries);using var stream=new MemoryStream(bytes);await c.FollowupWithFileAsync(stream,"bingo-oaza.svg",text:"Twoja prywatna plansza SVG (otwórz w przeglądarce).",ephemeral:true,allowedMentions:AllowedMentions.None);await BoardDetail(c,u,id);break;}
                 case "challengepage":await Challenges(c,u,Num(a[1]));break;
                 case "challengeselect":await ChallengeDetail(c,u,Num(v));break;
-                case "challengejoin":case "challengeleave":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{if(a[0]=="challengejoin")SocialRules.JoinChallenge(d.Social,id,u.Id,Today);else{var ch=SocialRules.Challenge(d.Social,id,u.Id);if(!ch.Group||ch.Owner==u.Id)throw new ArgumentException("Nie można opuścić własnego wyzwania.");d.Social.ChallengeMembers.RemoveAll(x=>x.Challenge==id&&x.User==u.Id);}return true;});await ChallengeDetail(c,u,id);break;}
+                case "challengejoin":case "challengeleave":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{if(a[0]=="challengejoin")SocialRules.JoinChallenge(d.Social,id,u.Id,Today);else{var ch=SocialRules.Challenge(d.Social,id,u.Id);if(!ch.Group)throw new ArgumentException("To prywatne wyzwanie.");d.Social.ChallengeMembers.RemoveAll(x=>x.Challenge==id&&x.User==u.Id);}return true;});await ChallengeDetail(c,u,id);break;}
                 case "stat":await Stats(c,u,a[1]);break;
                 case "reroll":await Tbr(c,u,Num(a[1]));break;
                 case "startbook":await library.ChangeAsync(u.Id,d=>{int k=d.Books.FindIndex(x=>x.Id==Num(a[1])&&x.Status=="planowana");if(k<0)throw new ArgumentException("Książka nie jest już na TBR.");d.Books[k]=d.Books[k] with{Status="czytana",Progress=0};return true;});await Show(c,"📚 Miłego czytania!","Książka przeniesiona na półkę Czytam.",Back(u));break;
@@ -75,7 +75,7 @@ public sealed partial class SocialFeature
                 case "reader":await Reader(m,u,UserId(Get("user")),0);break;
                 case "watch":await ConfigureContestWatch(m,u,UserId(Get("channel")),Get("filter"));break;
                 case "buddycreate":{var book=await library.GetAsync(u.Id,Num(a[1]))??throw new ArgumentException("Książka nie istnieje.");var ch=Channel(u,UserId(Get("channel")),true);var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBuddy(d,u.Id,book,ch.Id));await BuddyDetail(m,u,id);break;}
-                case "boardcreate":{RequireAdmin(u);int days=Num(Get("days"));if(days is not(30 or 90 or 180 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowa plansza.");var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBoard(d,Get("name"),Get("cells"),Today,Today.AddDays(days-1)));await BoardDetail(m,u,id);break;}
+                case "boardcreate":{RequireAdmin(u);int days=Num(Get("days"));if(days is not(30 or 90 or 180 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowa plansza.");var start=Get("start") switch{"today"=>Today,"tomorrow"=>Today.AddDays(1),"month"=>new DateOnly(Today.Year,Today.Month,1),"year"=>new DateOnly(Today.Year,1,1),_=>throw new ArgumentException("Nieprawidłowy początek.")};var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBoard(d,Get("name"),Get("cells"),start,start.AddDays(days-1)));await BoardDetail(m,u,id);break;}
                 case "challengecreate":{int days=Num(Get("days"));if(days is not(7 or 30 or 90 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowe wyzwanie.");var id=await store.ChangeSocialAsync(d=>SocialRules.CreateChallenge(d,u.Id,Get("name"),Get("group")=="1",Get("unit")=="pages",Num(Get("target")),Today,Today.AddDays(days-1)));await ChallengeDetail(m,u,id);break;}
                 default:throw new ArgumentException("Nieznany formularz.");
             }
