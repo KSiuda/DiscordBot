@@ -16,6 +16,7 @@ public sealed class GuildRuntime
     public PanelFeature Panels {get;}
     public SocialFeature Social {get;}
     public AccessPanel Access {get;}
+    public PrivacyFeature Privacy {get;}
     public AutoThreadFeature AutoThreads {get;}
     public BotState State {get;}=new();
     public Channel<Func<Task>> ThreadQueue {get;}=Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(512){SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.Wait});
@@ -23,6 +24,7 @@ public sealed class GuildRuntime
     {
         Settings=settings;Store=store;Library=library;Channels=channels;
         Access=new(settings,store,logs.CreateLogger<AccessPanel>());
+        Privacy=new(settings,store,library,logs.CreateLogger<PrivacyFeature>());
         Community=new(client,settings,store,library,channels,logs.CreateLogger<CommunityFeature>());
         Catalog=new(settings,catalog,store,library,factory,logs.CreateLogger<CatalogFeature>());
         Panels=new(settings,Community,store,library,channels,Catalog,logs.CreateLogger<PanelFeature>());

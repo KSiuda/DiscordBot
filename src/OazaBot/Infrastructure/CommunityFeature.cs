@@ -128,7 +128,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             if (welcome.Length > 1500) throw new ArgumentException("Powitanie: maks. 1500 znaków.");
             if (welcome.Length > 0 && !channel.Guild.CurrentUser.GetPermissions(channel).SendMessagesInThreads)
                 throw new ArgumentException("Bot potrzebuje Send Messages in Threads.");
-            await store.ChangeAsync(d => d.Threads[channel.Id] = new ThreadSettings(template, minutes, welcome));
+            await store.ChangeAuditedAsync(user.Id,"Ustawienia wątków",channel.Id.ToString(),d => d.Threads[channel.Id] = new ThreadSettings(template, minutes, welcome));
             await Reply(cmd, $"Zapisano ustawienia <#{channel.Id}>. Nazwa: {template}; archiwizacja: {minutes} min.");
         }
         catch (ArgumentException ex) { await Reply(cmd, ex.Message); }
@@ -211,17 +211,17 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "lista": return store.Read(d => string.Join("\n",d.Questions.Select((q,i) => $"{i+1}. {q}")));
             case "dodaj":
                 var question = Text(sub,"tekst",500);
-                await store.ChangeAsync(d => { if (d.Questions.Count >= 100) throw new ArgumentException("Limit 100 pytań."); d.Questions.Add(question); return true; });
+                await store.ChangeAuditedAsync(user.Id,"Dodano pytanie dnia","pula",d => { if (d.Questions.Count >= 100) throw new ArgumentException("Limit 100 pytań."); d.Questions.Add(question); return true; });
                 return "Dodano pytanie.";
             case "usun":
-                return await store.ChangeAsync(d => { var i = Int(sub,"numer")-1; if (i < 0 || i >= d.Questions.Count) return false;
+                return await store.ChangeAuditedAsync(user.Id,"Usunięto pytanie dnia","pula",d => { var i = Int(sub,"numer")-1; if (i < 0 || i >= d.Questions.Count) return false;
                     d.Questions.RemoveAt(i); d.NextQuestion = 0; return true; }) ? "Usunięto." : "Nie znaleziono.";
-            case "wylacz": await store.ChangeAsync(d => d.Daily = null); return "Wyłączono.";
+            case "wylacz": await store.ChangeAuditedAsync<DailySettings?>(user.Id,"Wyłączono pytanie dnia","harmonogram",d => d.Daily = null); return "Wyłączono.";
             default:
                 var ch = Channel(sub,"kanal",user);
                 var time = Str(sub,"godzina");
                 if (!CommunityRules.TryTime(time,out _)) throw new ArgumentException("Podaj godzinę HH:mm.");
-                await store.ChangeAsync(d => d.Daily = new DailySettings(ch.Id,time,d.Daily?.LastDate ?? ""));
+                await store.ChangeAuditedAsync(user.Id,"Ustawiono pytanie dnia",ch.Id.ToString(),d => d.Daily = new DailySettings(ch.Id,time,d.Daily?.LastDate ?? ""));
                 return $"Pytanie dnia: <#{ch.Id}>, {time} (Europe/Warsaw). Dodaj pytania do puli.";
         }
     }
@@ -302,10 +302,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     int id=d.NextId++; d.Proposals.Add(new Proposal(id,user.Id,title,author)); return $"Dodano propozycję #{id}."; });
             case "glosuj": return await store.ChangeAsync(d=>CommunityRules.Vote(d,user.Id,Int(sub,"id"))) ? "Zapisano Twój głos." : "Głosowanie zamknięte lub brak propozycji.";
             case "otworz":
-                Admin(user); return await store.ChangeAsync(d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
+                Admin(user); return await store.ChangeAuditedAsync(user.Id,"Otwarcie głosowania","klub",d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
                     if (d.VotingOpen) return "Głosowanie już otwarte."; ClubLifecycle.CheckRound(d,Str(sub,"round")); ClubLifecycle.Open(d,Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100),Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec"))); return "Otwarto głosowanie. Opublikuj /klub-komendy karta."; });
             case "zamknij":
-                Admin(user); return await store.ChangeAsync(d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));return CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow);})?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
+                Admin(user); return await store.ChangeAuditedAsync(user.Id,"Zamknięto głosowanie","klub",d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));return CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow);})?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
             case "karta":
                 Admin(user);
                 var target=Channel(sub,"kanal",user);
@@ -320,24 +320,26 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 }
                 var header=$"📖 **{snapshot.RoundName}**\nWybierz książkę. Możesz zmienić głos aż do zamknięcia."+(snapshot.VotingDeadline is {} limit?$"\nKoniec: <t:{limit.ToUnixTimeSeconds()}:F>":"");
                 await target.SendMessageAsync(header,components:component.Build(),allowedMentions:AllowedMentions.None);
+                await store.ChangeAsync(d=>{CommunityStore.RecordAdmin(d,user.Id,"Publikacja głosowania",target.Id.ToString());return true;});
                 return "Opublikowano kartę.";
             case "wyniki":
                 Admin(user);
                 var resultChannel=Channel(sub,"kanal",user);
                 var lines=store.Read(d=>{if(d.VotingOpen&&d.HideLiveResults)throw new ArgumentException("Wyniki są ukryte do zakończenia głosowania.");return new[]{ $"📊 **{d.RoundName} — {(d.VotingOpen?"wyniki w trakcie":"wyniki końcowe")}**" }.Concat(d.Proposals.OrderByDescending(p=>d.Votes.Values.Count(v=>v==p.Id)).Select(p=>$"#{p.Id} {p.Title} — {p.Author}: {d.Votes.Values.Count(v=>v==p.Id)} gł.")).ToArray();});
                 foreach(var chunk in lines.Chunk(5)) await resultChannel.SendMessageAsync(string.Join("\n",chunk),allowedMentions:AllowedMentions.None);
+                await store.ChangeAsync(d=>{CommunityStore.RecordAdmin(d,user.Id,"Publikacja wyników",resultChannel.Id.ToString());return true;});
                 return "Opublikowano wyniki.";
             case "historia":
                 return store.Read(d=>string.Join("\n",d.ClubHistory.TakeLast(10).Reverse().Select(r=>$"{r.Closed:yyyy-MM-dd} — {r.Name}: "+string.Join(", ",r.Proposals.Where(p=>r.Counts.Values.DefaultIfEmpty(0).Max()>0&&r.Counts.GetValueOrDefault(p.Id)==r.Counts.Values.DefaultIfEmpty(0).Max()).Select(p=>p.Title).DefaultIfEmpty("brak głosów")))));
             case "wycofaj":
                 return await store.ChangeAsync(d=>{return ClubLifecycle.RemoveProposal(d,Int(sub,"id"),user.Id,false);})?"Wycofano.":"Nie znaleziono.";
             case "moderuj":
-                Admin(user); return await store.ChangeAsync(d=>ClubLifecycle.RemoveProposal(d,Int(sub,"id"),user.Id,true))?"Usunięto propozycję.":"Nie znaleziono propozycji.";
+                Admin(user); return await store.ChangeAuditedAsync(user.Id,"Moderacja propozycji","klub",d=>ClubLifecycle.RemoveProposal(d,Int(sub,"id"),user.Id,true))?"Usunięto propozycję.":"Nie znaleziono propozycji.";
             case "reset":
-                Admin(user); await store.ChangeAsync(d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));ClubLifecycle.NewRound(d);return true;}); return "Rozpoczęto zbieranie nowych propozycji. Aktualna lektura i historia pozostają.";
+                Admin(user); await store.ChangeAuditedAsync(user.Id,"Nowa runda","klub",d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));ClubLifecycle.NewRound(d);return true;}); return "Rozpoczęto zbieranie nowych propozycji. Aktualna lektura i historia pozostają.";
             case "dyskusja":
                 Admin(user);var discussion=Channel(sub,"kanal",user,false);
-                await store.ChangeAsync(d=>{d.ClubDiscussionChannel=discussion.Id;return true;});return "Ustawiono kanał dyskusji.";
+                await store.ChangeAuditedAsync(user.Id,"Kanał dyskusji",discussion.Id.ToString(),d=>{d.ClubDiscussionChannel=discussion.Id;return true;});return "Ustawiono kanał dyskusji.";
             case "wydarzenie":
                 Admin(user);
                 var reading=store.Read(d=>d.CurrentClubBook)??throw new ArgumentException("Najpierw wybierz aktualną lekturę.");
@@ -345,7 +347,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     throw new ArgumentException("Podaj przyszłą datę: RRRR-MM-DD GG:mm +01:00 (lub właściwy offset).");
                 var evt = await user.Guild.CreateEventAsync(Text(sub,"nazwa",100),start,GuildScheduledEventType.External,
                     endTime:start.AddMinutes(Range(sub,"minuty",15,1440)),location:Text(sub,"miejsce",100));
-                var linked=await store.ChangeAsync(d=>{if(d.CurrentClubBook?.Id!=reading.Id)return false;d.Meeting=new(evt.Id,reading.Id,start);return true;});
+                var linked=await store.ChangeAuditedAsync(user.Id,"Spotkanie klubowe",evt.Id.ToString(),d=>{if(d.CurrentClubBook?.Id!=reading.Id)return false;d.Meeting=new(evt.Id,reading.Id,start);return true;});
                 return $"Utworzono wydarzenie: https://discord.com/events/{user.Guild.Id}/{evt.Id}"+(linked?"":" (lektura zmieniła się; nie przypisano spotkania do nowej książki).");
             default: throw new ArgumentException("Nieznana operacja klubu.");
         }

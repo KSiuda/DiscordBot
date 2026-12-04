@@ -113,7 +113,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                         .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(SocialFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Append(AccessPanel.Command().Build()).ToArray());
+                        .Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).ToArray());
                     g.State.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
@@ -125,6 +125,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     private Task OnCommandAsync(SocketSlashCommand command)
     {
         var g=registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
+        if(command.Data.Name=="moje-dane")return dispatcher.DispatchAsync(command,()=>g.Privacy.ExportAsync(command),true);
         if(command.Data.Name=="uprawnienia")return dispatcher.DispatchAsync(command,()=>g.Access.OpenAsync(command));
         if(SocialFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Social.OpenAsync(command),command.Data.Name is "konkursy" or "statystyki-oazy");
         if(CatalogFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Catalog.HandleCommandAsync(command),true);
@@ -184,6 +185,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                 }
             }
             var changed = await g.Channels.SetAsync(channel.Id, enabled);
+            if(changed)await g.Store.ChangeAsync(d=>{CommunityStore.RecordAdmin(d,user.Id,enabled?"Włączono automatyczne wątki":"Wyłączono automatyczne wątki",channel.Id.ToString());return true;});
             await command.FollowupAsync(changed
                 ? $"Automatyczne wątki {(enabled ? "włączone" : "wyłączone")} na <#{channel.Id}>."
                 : "Konfiguracja już jest ustawiona w ten sposób.", ephemeral: true, allowedMentions: AllowedMentions.None);

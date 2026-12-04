@@ -63,6 +63,16 @@ public sealed class CommunityStore
     }
     public AccessAuditEntry[] RecentAccessAudit()=>Volatile.Read(ref _data).AccessAudit.TakeLast(25).Reverse().ToArray();
     public Task<bool> ChangeAccessAsync(ulong actor,Action<FeaturePolicy> change,CancellationToken ct=default)=>ChangeAsync(d=>{var before=d.Access.Snapshot();change(d.Access);AccessAuditRules.Record(d.AccessAudit,before,d.Access,actor,DateTimeOffset.UtcNow);return true;},ct);
+    public static void RecordAdmin(CommunityData d,ulong actor,string operation,string target)
+    {
+        d.AccessAudit.Add(new(DateTimeOffset.UtcNow,actor,operation,target,"wykonano"));
+        if(d.AccessAudit.Count>AccessAuditRules.Limit)d.AccessAudit.RemoveRange(0,d.AccessAudit.Count-AccessAuditRules.Limit);
+    }
+    public Task<T> ChangeAuditedAsync<T>(ulong actor,string operation,string target,Func<CommunityData,T> change,bool social=false,CancellationToken ct=default)
+    {
+        T Wrapped(CommunityData d){var result=change(d);if(result is not false)RecordAdmin(d,actor,operation,target);return result;}
+        return social?ChangeSocialAsync(Wrapped,ct):ChangeAsync(Wrapped,ct);
+    }
     public FeaturePolicy ReadAccess()=>Volatile.Read(ref _data).Access.Snapshot();
     public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
     public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();

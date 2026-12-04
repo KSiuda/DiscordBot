@@ -13,7 +13,7 @@ public sealed partial class SocialFeature
         var feed=await contests.GetAsync();
         // Existing open entries form the baseline. Upcoming entries are notified when they open.
         var seen=feed.Entries.Where(x=>ContestMatches(x,filter)&&ContestOpen(x)).Select(x=>x.Id).Distinct().ToArray();
-        await store.ChangeSocialAsync(d=>{d.Social.ContestWatch=new(channel,filter,seen,Guid.NewGuid().ToString("N"));return true;});
+        await store.ChangeAuditedAsync(u.Id,"Ustawiono ogłoszenia konkursów",channel.ToString(),d=>{d.Social.ContestWatch=new(channel,filter,seen,Guid.NewGuid().ToString("N"));return true;},social:true);
         await Show(i,"✍ Powiadomienia konkursowe",$"Nowe nabory: <#{channel}> • {Safe(filter=="all"?"Wszystkie":filter)}. Bot nie opublikuje całej dotychczasowej listy.",Back(u,"contest"));
     }
     public async Task RunContestSchedulerAsync(DiscordSocketClient client,CancellationToken ct){

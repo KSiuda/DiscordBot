@@ -76,7 +76,7 @@ public sealed partial class PanelFeature
             if(action.Id is "termin" or "termin-grupowy"){await Calendar(component,user,action.Id=="termin"?"reminder":"group",Today);return true;}
         }
         if(action.Module=="club"){
-            if(action.Id=="visibility"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hidden=await store.ChangeAsync(d=>d.HideLiveResults=!d.HideLiveResults);await Result(component,user,"clubadmin",hidden?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
+            if(action.Id=="visibility"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hidden=await store.ChangeAuditedAsync(user.Id,"Widoczność wyników","klub",d=>{d.HideLiveResults=!d.HideLiveResults;CommunityStore.RecordAdmin(d,user.Id,"Ustawiono widoczność wyników",d.HideLiveResults?"ukryte":"widoczne");return true;});var hiddenValue=store.Read(d=>d.HideLiveResults);await Result(component,user,"clubadmin",hiddenValue?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
             if(action.Id=="current"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await CurrentBookList(component,user);return true;}
             if(action.Id=="wycofaj"){await ProposalList(component,user,0);return true;}
             if(action.Id=="moderuj"){if(!Admin(user))throw new ArgumentException("Brak uprawnień.");await ProposalList(component,user,0,true);return true;}
@@ -280,7 +280,7 @@ public sealed partial class PanelFeature
             case "remdelay":{await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var r=GetReminder(u,int.Parse(a[1]));await store.ChangeAsync(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];d.Reminders[i]=CommunityRules.Reschedule(old,(old.Due>DateTimeOffset.UtcNow?old.Due:DateTimeOffset.UtcNow).AddMinutes(15));return true;});await ReminderDetail(c,u,r.Id);break;}
             case "rempause":{await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var r=GetReminder(u,int.Parse(a[1]));await store.ChangeAsync(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];if(old.Paused&&old.Due<=DateTimeOffset.UtcNow)old=CommunityRules.NextReminder(old,DateTimeOffset.UtcNow)??CommunityRules.Reschedule(old,DateTimeOffset.UtcNow.AddMinutes(1));d.Reminders[i]=old with{Paused=!old.Paused};return true;});await ReminderDetail(c,u,r.Id);break;}
             case "remremove":GetReminder(u,int.Parse(a[1]));await Confirm(c,u,"reminders","remove-"+a[1],"Usunąć przypomnienie na stałe? Bot nie wyśle już kolejnych powiadomień.");break;
-            case "current":{if(!Admin(u))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var book=await store.ChangeAsync(d=>{return ClubLifecycle.SelectBook(d,int.Parse(value));});await Result(c,u,"clubadmin","Aktualna lektura: "+book.Title);break;}
+            case "current":{if(!Admin(u))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());var book=await store.ChangeAuditedAsync(u.Id,"Wybrano lekturę","klub",d=>ClubLifecycle.SelectBook(d,int.Parse(value)));await Result(c,u,"clubadmin","Aktualna lektura: "+book.Title);break;}
             case "proposal":await Confirm(c,u,"club","withdraw-"+value,"Wycofać tę propozycję?");break;
             case "modlist":await ProposalList(c,u,int.Parse(a[1]),true);break;
             case "modproposal":if(!Admin(u))throw new ArgumentException("Brak uprawnień.");await Confirm(c,u,"clubadmin","moderate-"+value,"Usunąć propozycję z bieżącej rundy?");break;
@@ -303,7 +303,7 @@ public sealed partial class PanelFeature
         if(route=="daily"||route=="threads"||route=="clubadmin"||route=="club"&&(key is "reset" or "zamknij"))if(!Admin(u))throw new ArgumentException("Brak uprawnień.");
         await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());string result;
         if(route=="daily"&&key.StartsWith("qremove-")){
-            await store.ChangeAsync(d=>{d.Questions.RemoveAt(ValidateQuestion(d,key[8..]));d.NextQuestion=0;return true;});result="Usunięto pytanie.";
+            await store.ChangeAuditedAsync(u.Id,"Usunięto pytanie dnia","pula",d=>{d.Questions.RemoveAt(ValidateQuestion(d,key[8..]));d.NextQuestion=0;return true;});result="Usunięto pytanie.";
         }else if(route=="daily"&&key=="teraz")result=await community.PublishDailyNowAsync(u);
         else{
             var args=new Dictionary<string,object?>();var action=key;
@@ -345,7 +345,7 @@ public sealed partial class PanelFeature
                 var q=Get("query");if(q.Length==0)throw new ArgumentException("Wpisz tytuł lub autora.");foreach(var item in _librarySearches)if(item.Value.Expires<=DateTimeOffset.UtcNow||item.Value.Owner==u.Id)_librarySearches.TryRemove(item.Key,out _);
                 if(_librarySearches.Count>=500)throw new ArgumentException("Za dużo aktywnych wyszukiwań.");var token=Guid.NewGuid().ToString("N");_librarySearches[token]=new(u.Id,q,DateTimeOffset.UtcNow.AddMinutes(15));var (searchEmbed,searchComponents)=await LibraryPage(u,"q-"+token,0);await Finish(m,searchEmbed,searchComponents);return true;}
             case "remedit":route="reminders";var r=GetReminder(u,int.Parse(a[1]));if(Get("tekst").Length==0)throw new ArgumentException("Treść nie może być pusta.");await store.ChangeAsync(d=>{var i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=d.Reminders[i] with{Text=Get("tekst")};return true;});result="Zmieniono treść.";break;
-            case "qedit":route="daily";if(!Admin(u)||Get("tekst").Length==0)throw new ArgumentException("Brak uprawnień lub puste pytanie.");await store.ChangeAsync(d=>{d.Questions[ValidateQuestion(d,a[1])]=Get("tekst");return true;});result="Zmieniono pytanie.";break;
+            case "qedit":route="daily";if(!Admin(u)||Get("tekst").Length==0)throw new ArgumentException("Brak uprawnień lub puste pytanie.");await store.ChangeAuditedAsync(u.Id,"Edytowano pytanie dnia","pula",d=>{d.Questions[ValidateQuestion(d,a[1])]=Get("tekst");return true;});result="Zmieniono pytanie.";break;
             case "date":{
                 var mode=a[1];route=DateRoute(mode);CheckDateAccess(u,mode);
                 var date=ParseDay(a[2]).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)+" "+Get("hour")+":"+Get("minute");
@@ -365,7 +365,7 @@ public sealed partial class PanelFeature
             case "threadsave":{
                 route="threads";var ch=ThreadChannel(u,ulong.Parse(a[1]));var minutes=int.Parse(Get("minuty"));if(!CommunityRules.ValidArchive(minutes)||Get("nazwa").Length==0)throw new ArgumentException("Nieprawidłowe ustawienia.");
                 if(Get("powitanie").Length>0&&!ch.Guild.CurrentUser.GetPermissions(ch).SendMessagesInThreads)throw new ArgumentException("Bot potrzebuje Send Messages in Threads.");
-                await store.ChangeAsync(d=>d.Threads[ch.Id]=new ThreadSettings(Get("nazwa"),minutes,Get("powitanie")));result="Zapisano ustawienia. Przykład: "+CommunityRules.ThreadName(Get("nazwa"),u.Username,ch.Name);break;}
+                await store.ChangeAuditedAsync(u.Id,"Ustawienia wątków",ch.Id.ToString(),d=>d.Threads[ch.Id]=new ThreadSettings(Get("nazwa"),minutes,Get("powitanie")));result="Zapisano ustawienia. Przykład: "+CommunityRules.ThreadName(Get("nazwa"),u.Username,ch.Name);break;}
             default:throw new ArgumentException("Nieznany formularz.");
         }
         var(e,components)=await Render(u,route,result);await Finish(m,e,components);return true;
