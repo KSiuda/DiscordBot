@@ -9,6 +9,8 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
     private readonly ConcurrentDictionary<string,Session> _sessions=new();
     private sealed record PendingImport(ulong Owner,ImportBatch Batch,DateTimeOffset Expires);
     private readonly ConcurrentDictionary<string,PendingImport> _imports=new();
+    private readonly SemaphoreSlim _importSlots=new(3,3);
+    private readonly object _importGate=new();
     public static bool IsCommand(string name)=>name is "szukaj-ksiazki" or "import-goodreads" or "eksport-biblioteczki";
     public static IEnumerable<SlashCommandBuilder> Commands()
     {
@@ -65,6 +67,11 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
     }
     private async Task ImportCoreAsync(SocketInteraction interaction,IAttachment? file)
     {
+        if(!await _importSlots.WaitAsync(TimeSpan.FromSeconds(2)))throw new ArgumentException("Import jest chwilowo zajęty. Spróbuj ponownie.");
+        try{await ImportCoreLimitedAsync(interaction,file);}finally{_importSlots.Release();}
+    }
+    private async Task ImportCoreLimitedAsync(SocketInteraction interaction,IAttachment? file)
+    {
                 if(file is null||file.Size>GoodreadsCsv.MaxBytes||!file.Filename.EndsWith(".csv",StringComparison.OrdinalIgnoreCase))
                     throw new ArgumentException("Wybierz plik CSV do 4 MB.");
                 if(!Uri.TryCreate(file.Url,UriKind.Absolute,out var uri)||uri.Scheme!="https"||!uri.IsDefaultPort||uri.UserInfo.Length!=0||uri.Host is not ("cdn.discordapp.com" or "media.discordapp.net")||!uri.AbsolutePath.StartsWith("/attachments/",StringComparison.Ordinal))
@@ -81,10 +88,11 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
                 }
                 data.Position=0;var batch=GoodreadsCsv.Parse(data,interaction.User.Id);
 
-        foreach(var pair in _imports)if(pair.Value.Expires<=DateTimeOffset.UtcNow||pair.Value.Owner==interaction.User.Id)_imports.TryRemove(pair.Key,out _);
-        if(_imports.Count>=100)throw new ArgumentException("Za dużo aktywnych importów.");
         var preview=store.Read(d=>GoodreadsCsv.Merge(d,interaction.User.Id,batch));
-        var key=Guid.NewGuid().ToString("N");_imports[key]=new(interaction.User.Id,batch,DateTimeOffset.UtcNow.AddMinutes(10));
+        var key=Guid.NewGuid().ToString("N");
+        lock(_importGate){foreach(var pair in _imports)if(pair.Value.Expires<=DateTimeOffset.UtcNow||pair.Value.Owner==interaction.User.Id)_imports.TryRemove(pair.Key,out _);
+            if(_imports.Count>=16)throw new ArgumentException("Za dużo aktywnych importów.");
+            _imports[key]=new(interaction.User.Id,batch,DateTimeOffset.UtcNow.AddMinutes(10));}
         var embed=new EmbedBuilder().WithTitle("Podgląd importu Goodreads").WithDescription($"Nowe książki: **{preview.Added}**\nDuplikaty: {preview.Duplicates}\nPominięte wiersze: {batch.Skipped}\nPonad limit: {preview.Limit}\n\nIstniejące wpisy nie zostaną nadpisane.").WithColor(new Color(0xD6A34A)).Build();
         await interaction.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=embed;m.Components=new ComponentBuilder().WithButton("Zatwierdź import",Id(key,"import-confirm"),ButtonStyle.Success).WithButton("Anuluj",Id(key,"import-cancel"),ButtonStyle.Secondary).Build();});
     }
