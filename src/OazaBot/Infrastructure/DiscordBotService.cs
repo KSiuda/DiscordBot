@@ -5,7 +5,7 @@ using OazaBot.Features.AutoThreads;
 namespace OazaBot.Infrastructure;
 public sealed class DiscordBotService(
     DiscordSocketClient client, BotSettings settings, BotState state, ChannelStore store,
-    AutoThreadFeature autoThreads, CommunityFeature community, PanelFeature panels, CatalogFeature catalog, ILogger<DiscordBotService> logger) : BackgroundService
+    AutoThreadFeature autoThreads, CommunityFeature community, PanelFeature panels, CatalogFeature catalog, InteractionDispatcher dispatcher, ILogger<DiscordBotService> logger) : BackgroundService
 {
     private readonly Channel<Func<Task>> _queue = Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(512)
     {
@@ -60,18 +60,17 @@ public sealed class DiscordBotService(
     }
     private Task OnSelectAsync(SocketMessageComponent component)
     {
-        if(component.Data.CustomId.StartsWith("remdm:",StringComparison.Ordinal)||component.Data.CustomId.StartsWith("clubdm:",StringComparison.Ordinal))
-            _=Task.Run(()=>community.HandleDmAsync(component));
-        else if(component.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))
-            _=Task.Run(()=>community.HandleVoteMenuAsync(component));
-        else if(component.Data.CustomId.StartsWith("catalog:",StringComparison.Ordinal)) _=Task.Run(()=>catalog.HandleComponentAsync(component));
-        else if(component.Data.CustomId.StartsWith("panel:",StringComparison.Ordinal)) _=Task.Run(()=>panels.HandleComponentAsync(component));
+        var id=component.Data.CustomId;
+        if(id.StartsWith("remdm:",StringComparison.Ordinal)||id.StartsWith("clubdm:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>community.HandleDmAsync(component));
+        if(id.StartsWith("clubvote:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>community.HandleVoteMenuAsync(component));
+        if(id.StartsWith("catalog:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
+        if(id.StartsWith("panel:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>panels.HandleComponentAsync(component));
         return Task.CompletedTask;
     }
     private Task OnModalAsync(SocketModal modal)
     {
-        if(modal.Data.CustomId.StartsWith("panel:",StringComparison.Ordinal)) _=Task.Run(()=>panels.HandleModalAsync(modal));
-        return Task.CompletedTask;
+        var id=modal.Data.CustomId;
+        return id.StartsWith("panel:",StringComparison.Ordinal)?dispatcher.DispatchAsync(modal,()=>panels.HandleModalAsync(modal),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
     }
     private async Task ConsumeAsync(CancellationToken ct)
     {
@@ -117,12 +116,10 @@ public sealed class DiscordBotService(
     }
     private Task OnCommandAsync(SocketSlashCommand command)
     {
-        if (CatalogFeature.IsCommand(command.Data.Name)) _=Task.Run(()=>catalog.HandleCommandAsync(command));
-        else if (PanelFeature.IsCommand(command.Data.Name)) _=Task.Run(()=>panels.OpenAsync(command));
-        else if (command.Data.Name == "autothread")
-            _ = Task.Run(() => HandleCommandAsync(command));
-        else if (CommunityFeature.IsCommand(command.Data.Name))
-            _ = Task.Run(() => community.HandleCommandAsync(command));
+        if(CatalogFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>catalog.HandleCommandAsync(command),true);
+        if(PanelFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>panels.OpenAsync(command));
+        if(command.Data.Name=="autothread")return dispatcher.DispatchAsync(command,()=>HandleCommandAsync(command));
+        if(CommunityFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>community.HandleCommandAsync(command));
         return Task.CompletedTask;
     }
     private async Task HandleCommandAsync(SocketSlashCommand command)
