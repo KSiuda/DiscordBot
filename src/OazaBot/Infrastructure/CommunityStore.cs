@@ -72,15 +72,14 @@ public sealed class CommunityStore
         {
             var next = _data.Snapshot(includeSocial:social);
             var result = change(next);
-            if(!social)next.Social=_data.Social;
             // Published collections must not be mutable through callback results.
             var published=next.Snapshot(includeSocial:social);if(!social)published.Social=_data.Social;
-            if(_postgres is not null){await _postgres.SaveAsync(_data,next,ct);Volatile.Write(ref _data,published);return result;}
+            if(_postgres is not null){await _postgres.SaveAsync(_data,published,ct);Volatile.Write(ref _data,published);return result;}
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(next),ct);
+                await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(published),ct);
                 File.Move(temp, _path, true);
                 Volatile.Write(ref _data,published);
             }
