@@ -11,10 +11,10 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private sealed record Action(string Module,string Id,string Label,Field[] Fields,bool Admin=false);
     private static Field F(string id,string label,bool required=true,int max=100)=>new(id,label,required,max);
     private static readonly Action[] Actions=[
-        new("books","dodaj","Dodaj ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("strony","Liczba stron"),F("status","planowana / czytana / przeczytana",false),F("data","Data ukończenia RRRR-MM-DD",false)]),
+        new("books","dodaj","Dodaj ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("strony","Liczba stron"),F("status","Status",false)]),
         new("books","lista","Przeglądaj książki",[]),
         new("books","postep","Zapisz postęp",[F("id","ID książki"),F("strony","Przeczytane strony")]),
-        new("books","status","Zmień status",[F("id","ID książki"),F("status","Nowy status"),F("data","Data ukończenia",false)]),
+        new("books","status","Zmień status",[F("id","ID książki"),F("status","Nowy status")]),
         new("books","ocena","Oceń książkę",[F("id","ID książki"),F("ocena","Ocena 1–10"),F("notatka","Notatka",false,1000)]),
         new("books","szczegoly","Szczegóły",[F("id","ID książki")]),
         new("books","usun","Usuń książkę",[F("id","ID książki do usunięcia")]),
@@ -191,7 +191,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             modal.AddSelectMenu("Kanał tekstowy","kanal",placeholder:"Wybierz kanał",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]);return;
         }
         if(field.Id=="cykl"){
-            Choice(modal,"Powtarzanie","cykl",[("Tylko raz","raz"),("Codziennie","codziennie"),("Co tydzień","cotygodniowo")],false);return;
+            Choice(modal,"Powtarzanie","cykl",[("Tylko raz","raz"),("Codziennie","codziennie"),("Co tydzień","cotygodniowo"),("Co miesiąc","comiesiecznie")],false);return;
         }
         if(field.Id=="status"){
             var choices=new List<(string,string)>{("Chcę przeczytać","planowana"),("Czytam","czytana"),("Przeczytana","przeczytana"),("Porzucona","porzucona")};
