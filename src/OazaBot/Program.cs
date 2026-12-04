@@ -52,6 +52,6 @@ app.MapGet("/health/metrics",(HttpContext context,InteractionDispatcher dispatch
     var supplied=context.Request.Headers["X-Monitoring-Key"].ToString();
     if(string.IsNullOrEmpty(secret)||!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(secret),System.Text.Encoding.UTF8.GetBytes(supplied)))return Results.NotFound();
     using var process=System.Diagnostics.Process.GetCurrentProcess();
-    return Results.Ok(new{interactions=dispatcher.Snapshot(),memoryBytes=process.WorkingSet64,managedBytes=GC.GetTotalMemory(false),cpuSeconds=process.TotalProcessorTime.TotalSeconds,threads=process.Threads.Count});
+    return Results.Ok(new{interactions=dispatcher.Snapshot(),deferredAck=InteractionTelemetry.Snapshot(),memoryBytes=process.WorkingSet64,managedBytes=GC.GetTotalMemory(false),cpuSeconds=process.TotalProcessorTime.TotalSeconds,threads=process.Threads.Count});
 });
 app.Run();
