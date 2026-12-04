@@ -31,6 +31,8 @@ public sealed class CommunityData
     public List<ClubResult> ClubHistory { get; set; } = [];
     public Dictionary<string,int> ReadingGoals { get; set; } = [];
     public int NextId { get; set; } = 1;
+    // Records are immutable; copy collections and nested mutable history, not every record via JSON.
+    public CommunityData Snapshot()=>new(){Threads=new(Threads),Reminders=new(Reminders),ReminderDeliveries=new(ReminderDeliveries),Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=new(Books),Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,VotingOpen=VotingOpen,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
@@ -40,28 +42,31 @@ public sealed class CommunityStore
     private readonly string _path;
     private readonly object _gate = new();
     private CommunityData _data;
-    public CommunityStore(string path)
+    private readonly PostgresCommunityPersistence? _postgres;
+    public CommunityStore(string path,PostgresCommunityPersistence? postgres=null,bool importLegacy=false)
     {
         _path = Path.GetFullPath(path);
-        _data = File.Exists(_path)
+        _postgres=postgres;
+        _data = postgres is not null ? postgres.Load(_path,importLegacy) : File.Exists(_path)
             ? JsonSerializer.Deserialize<CommunityData>(File.ReadAllText(_path)) ?? throw new InvalidDataException("Invalid community data")
             : new CommunityData();
     }
-    private CommunityData Clone() => JsonSerializer.Deserialize<CommunityData>(JsonSerializer.Serialize(_data))!;
-    public T Read<T>(Func<CommunityData,T> read) { lock (_gate) return read(Clone()); }
+    public bool Probe()=>_postgres?.Probe()??true;
+    public T Read<T>(Func<CommunityData,T> read) => read(Volatile.Read(ref _data).Snapshot());
     public T Change<T>(Func<CommunityData,T> change)
     {
         lock (_gate)
         {
-            var next = Clone();
+            var next = _data.Snapshot();
             var result = change(next);
+            if(_postgres is not null){_postgres.Save(_data,next);Volatile.Write(ref _data,next.Snapshot());return result;}
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(next));
                 File.Move(temp, _path, true);
-                _data = next;
+                Volatile.Write(ref _data,next.Snapshot());
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
             return result;
