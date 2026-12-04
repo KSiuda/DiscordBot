@@ -1,5 +1,8 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -16,3 +19,36 @@ jobs:
         with:
           name: OazaBot-publish
           path: publish/
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'))
+    runs-on: windows-latest
+    concurrency:
+      group: oazabot-monsterasp
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OazaBot-publish
+          path: publish
+      - name: Deploy via Web Deploy
+        shell: pwsh
+        env:
+          WEBSITE_NAME: ${{ secrets.WEBSITE_NAME }}
+          SERVER_COMPUTER_NAME: ${{ secrets.SERVER_COMPUTER_NAME }}
+          SERVER_USERNAME: ${{ secrets.SERVER_USERNAME }}
+          SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('WEBSITE_NAME', 'SERVER_COMPUTER_NAME', 'SERVER_USERNAME', 'SERVER_PASSWORD')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Missing repository secret: $name"
+            }
+          }
+          $exe = Join-Path ${env:ProgramFiles(x86)} 'IIS\Microsoft Web Deploy V3\msdeploy.exe'
+          if (-not (Test-Path $exe)) { throw 'MSDeploy not found on runner.' }
+          $source = (Resolve-Path 'publish').Path
+          $endpoint = $env:SERVER_COMPUTER_NAME.TrimEnd('/') + '/msdeploy.axd?site=' + $env:WEBSITE_NAME
+          $destination = "contentPath='$($env:WEBSITE_NAME)',computerName='$endpoint',userName='$($env:SERVER_USERNAME)',password='$($env:SERVER_PASSWORD.Replace("'", "''"))',authType='Basic',includeAcls='False'"
+          & $exe '-verb:sync' "-source:contentPath=$source" "-dest:$destination" '-enableRule:AppOffline' '-enableRule:DoNotDeleteRule' '-disableLink:AppPoolExtension' '-disableLink:ContentExtension' '-disableLink:CertificateExtension'
+          if ($LASTEXITCODE -ne 0) { throw "Web Deploy failed with exit code $LASTEXITCODE." }
