@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace OazaBot.Infrastructure;
 
 public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int ArchiveMinutes = 1440, string Welcome = "");
-public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null);
+public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null, bool Paused = false, string? RepeatLocalTime = null, int RepeatDay = 0);
 public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires);
 public sealed record DailySettings(ulong Channel, string Time, string LastDate = "");
 public sealed record Book(int Id, ulong Owner, string Title, string Author, int Pages, DateTimeOffset Finished, string Status = "przeczytana", int Progress = 0, int? Rating = null, string Note = "", string? Isbn = null, string? CoverUrl = null, string? Source = null, string? ExternalId = null, string? SourceUrl = null, int? OriginalRating = null);
@@ -89,7 +89,8 @@ public static class CommunityRules
     {
         if (d.Reminders.Count(x => x.Owner == owner) >= 20) throw new InvalidOperationException("Limit 20 aktywnych przypomnień.");
         var id = d.NextId++;
-        d.Reminders.Add(new Reminder(id, owner, channel, due, text, RepeatMinutes:repeatMinutes, Scheduled:due));
+        var local=TimeZoneInfo.ConvertTime(due,ReminderZone);
+        d.Reminders.Add(new Reminder(id, owner, channel, due, text, RepeatMinutes:repeatMinutes, Scheduled:due, RepeatLocalTime:repeatMinutes!=0?local.ToString("HH:mm:ss",CultureInfo.InvariantCulture):null, RepeatDay:local.Day));
         return id;
     }
     public static bool CancelReminder(CommunityData d, int id, ulong owner, bool admin) =>
@@ -114,18 +115,50 @@ public static class CommunityRules
         result = new DateTimeOffset(time,zone.GetUtcOffset(time));
         return true;
     }
+    private static readonly TimeZoneInfo ReminderZone=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
     public static int RepeatInterval(string value) => value.Trim().ToLowerInvariant() switch
     {
-        "" or "raz" => 0, "codziennie" => 1440, "cotygodniowo" => 10080,
-        _ => throw new ArgumentException("Powtarzanie: raz, codziennie lub cotygodniowo.")
+        "" or "raz" => 0, "codziennie" => 1440, "cotygodniowo" => 10080, "comiesiecznie" or "comiesięcznie" => -1,
+        _ => throw new ArgumentException("Powtarzanie: raz, codziennie, cotygodniowo lub comiesięcznie.")
     };
+    public static string RepeatLabel(int interval)=>interval switch{0=>"Jednorazowo",1440=>"Codziennie",10080=>"Co tydzień",-1=>"Co miesiąc",_=>$"Co {interval} min"};
+    private static DateTimeOffset ResolveLocal(DateTime local,TimeSpan preferredOffset)
+    {
+        while(ReminderZone.IsInvalidTime(local))local=local.AddMinutes(1);
+        var offset=ReminderZone.GetUtcOffset(local);
+        if(ReminderZone.IsAmbiguousTime(local)){
+            var offsets=ReminderZone.GetAmbiguousTimeOffsets(local);
+            offset=offsets.Contains(preferredOffset)?preferredOffset:offsets.Max();
+        }
+        return new DateTimeOffset(local,offset);
+    }
     public static Reminder? NextReminder(Reminder reminder, DateTimeOffset now)
     {
-        if (reminder.RepeatMinutes <= 0) return null;
-        var scheduled = reminder.Scheduled ?? reminder.Due;
-        var elapsed = Math.Max(0, (now-scheduled).TotalMinutes);
-        var next = scheduled.AddMinutes((Math.Floor(elapsed/reminder.RepeatMinutes)+1)*reminder.RepeatMinutes);
-        return reminder with { Due=next, Scheduled=next, Attempts=0 };
+        if(reminder.RepeatMinutes==0)return null;
+        var anchor=TimeZoneInfo.ConvertTime(reminder.Scheduled??reminder.Due,ReminderZone);
+        var localNow=TimeZoneInfo.ConvertTime(now,ReminderZone);
+        var time=TimeOnly.TryParseExact(reminder.RepeatLocalTime,"HH:mm:ss",CultureInfo.InvariantCulture,DateTimeStyles.None,out var parsed)?parsed:TimeOnly.FromDateTime(anchor.DateTime);
+        var day=reminder.RepeatDay>0?reminder.RepeatDay:anchor.Day;
+        DateTime candidate;
+        if(reminder.RepeatMinutes==-1){
+            var months=Math.Max(1,(localNow.Year-anchor.Year)*12+localNow.Month-anchor.Month);
+            var month=new DateTime(anchor.Year,anchor.Month,1).AddMonths(months);
+            candidate=new DateTime(month.Year,month.Month,Math.Min(day,DateTime.DaysInMonth(month.Year,month.Month))).Add(time.ToTimeSpan());
+            if(ResolveLocal(candidate,anchor.Offset)<=now){month=month.AddMonths(1);candidate=new DateTime(month.Year,month.Month,Math.Min(day,DateTime.DaysInMonth(month.Year,month.Month))).Add(time.ToTimeSpan());}
+        }else{
+            int interval=reminder.RepeatMinutes/1440;
+            if(interval<=0)return null;
+            var count=Math.Max(1,(localNow.Date-anchor.Date).Days/interval);
+            candidate=anchor.Date.AddDays(count*interval).Add(time.ToTimeSpan());
+            if(ResolveLocal(candidate,anchor.Offset)<=now)candidate=candidate.AddDays(interval);
+        }
+        var next=ResolveLocal(candidate,anchor.Offset);
+        return reminder with {Due=next,Scheduled=next,Attempts=0,RepeatLocalTime=time.ToString("HH:mm:ss",CultureInfo.InvariantCulture),RepeatDay=day};
+    }
+    public static Reminder Reschedule(Reminder reminder,DateTimeOffset due)
+    {
+        var local=TimeZoneInfo.ConvertTime(due,ReminderZone);
+        return reminder with{Due=due,Scheduled=due,Attempts=0,RepeatLocalTime=reminder.RepeatMinutes!=0?local.ToString("HH:mm:ss",CultureInfo.InvariantCulture):null,RepeatDay=local.Day};
     }
     public static string BookStatus(string text) => text.Trim().ToLowerInvariant() switch
     {
