@@ -7,6 +7,8 @@ namespace OazaBot.Infrastructure;
 
 public sealed partial class PanelFeature
 {
+    private sealed record LibrarySearch(ulong Owner,string Query,DateTimeOffset Expires);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string,LibrarySearch> _librarySearches=new();
     private static string Uid(SocketGuildUser user,string key)=>Id(user.Id,"ux",key);
     private static string Mid(SocketGuildUser user,string key)=>Id(user.Id,"modal","ux."+key);
     private static int LocalYear=>TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year;
@@ -101,7 +103,13 @@ public sealed partial class PanelFeature
     }
     private async Task BookList(SocketMessageComponent component,SocketGuildUser user,string filter,int page)
     {
-        var items=store.Read(d=>d.Books.Where(b=>b.Owner==user.Id&&(filter=="all"||b.Status==filter)).OrderByDescending(b=>b.Id).ToArray());
+        var (embed,components)=LibraryPage(user,filter,page);
+        await component.UpdateAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
+    }
+    private (Embed,MessageComponent) LibraryPage(SocketGuildUser user,string filter,int page)
+    {
+        var query="";if(filter.StartsWith("q-")){if(!_librarySearches.TryGetValue(filter[2..],out var search)||search.Owner!=user.Id||search.Expires<=DateTimeOffset.UtcNow)throw new ArgumentException("Wyszukiwanie wygasło.");query=search.Query;}
+        var items=store.Read(d=>d.Books.Where(b=>b.Owner==user.Id&&(filter=="all"||filter.StartsWith("q-")&&(b.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||b.Author.Contains(query,StringComparison.OrdinalIgnoreCase))||b.Status==filter)).OrderByDescending(b=>b.Id).ToArray());
         page=Math.Clamp(page,0,Math.Max(0,(items.Length-1)/20));var b=Back(user,"books");
         var filters=new SelectMenuBuilder().WithCustomId(Uid(user,"shelf")).WithPlaceholder("Wybierz półkę");
         foreach(var status in new[]{"all","czytana","planowana","przeczytana","porzucona"})filters.AddOption(BookStatusLabel(status),status,isDefault:status==filter);
@@ -110,9 +118,15 @@ public sealed partial class PanelFeature
         if(slice.Length>0){var menu=new SelectMenuBuilder().WithCustomId(Uid(user,"book")).WithPlaceholder("Otwórz książkę");
             foreach(var x in slice)menu.AddOption(Short(x.Title),x.Id.ToString(),Short(x.Author+" • "+BookStatusLabel(x.Status)));b.WithSelectMenu(menu,row:1);}
         Pager(b,user,"books."+filter,page,items.Length);
-        await Update(component,"📚 "+BookStatusLabel(filter),$"{items.Length} książek • strona {page+1}/{Math.Max(1,(items.Length+19)/20)}\n"+(slice.Length==0?"Ta półka jest pusta.":string.Join("\n",slice.Select(x=>$"• **{Short(x.Title,100)}** — {Short(x.Author,70)}"))),b);
+        b.WithButton("Szukaj w moich książkach",Uid(user,"librarysearch"),row:3);
+        return (EmbedFor("📚 "+(query.Length>0?"Wyniki: "+Clip(query,100):BookStatusLabel(filter)),$"{items.Length} książek • strona {page+1}/{Math.Max(1,(items.Length+19)/20)}\n"+(slice.Length==0?"Brak książek.":string.Join("\n",slice.Select(x=>$"• **{Short(x.Title,100)}** — {Short(x.Author,70)}"+(x.Status=="czytana"&&x.Pages>0?$" • {Math.Round(100.0*x.Progress/x.Pages)}%":""))))),b.Build());
     }
     private async Task BookDetail(SocketMessageComponent component,SocketGuildUser user,int id)
+    {
+        var (embed,components)=RenderBookDetail(user,id);
+        await component.UpdateAsync(m=>{m.Content="";m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
+    }
+    private (Embed,MessageComponent) RenderBookDetail(SocketGuildUser user,int id,string? result=null)
     {
         var x=store.Read(d=>d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==id))??throw new ArgumentException("Książki nie ma już w biblioteczce.");
         var b=Back(user,"books").WithButton("Moje książki",Uid(user,"books.all.0"),ButtonStyle.Secondary,row:3);
@@ -121,9 +135,12 @@ public sealed partial class PanelFeature
          .WithButton("Oceń",Uid(user,"bookedit."+id+".ocena"),row:0);
         b.WithButton("Status",Uid(user,"bookedit."+id+".status"),row:1).WithButton("Liczba stron",Uid(user,"bookedit."+id+".strony"),row:1)
          .WithButton("Usuń",Uid(user,"bookremove."+id),ButtonStyle.Danger,row:1);
-        var e=new EmbedBuilder().WithTitle(Clip(x.Title,256)).WithDescription($"{x.Author}\n{BookStatusLabel(x.Status)}\n{(x.Pages>0?$"{(x.Status=="przeczytana"?x.Pages:x.Progress)}/{x.Pages} stron":"Nieznana liczba stron")}\nOcena: {(x.Rating is {} rating?$"{rating}/10":"—")}\n{Clip(x.Note,1000)}").WithColor(new Color(0xD6A34A));
+        var pct=x.Pages>0?Math.Clamp((int)Math.Round(100.0*(x.Status=="przeczytana"?x.Pages:x.Progress)/x.Pages),0,100):0;
+        var progressBar=new string('■',pct/10)+new string('□',10-pct/10);
+        if(x.Status=="przeczytana")b.WithButton("Data ukończenia",Uid(user,"bookdate."+id),row:2);
+        var e=new EmbedBuilder().WithTitle(Clip(x.Title,256)).WithDescription($"{x.Author}\n{BookStatusLabel(x.Status)}\n{(x.Pages>0?$"{progressBar} {pct}% • {(x.Status=="przeczytana"?x.Pages:x.Progress)}/{x.Pages} stron":"Nieznana liczba stron")}\nOcena: {(x.Rating is {} rating?$"{rating}/10":"—")}\n"+(x.Status=="przeczytana"?$"Ukończono: {(x.Finished==DateTimeOffset.MinValue?"brak daty":x.Finished.ToString("dd.MM.yyyy"))}\n":"")+Clip(x.Note,1000)+(result is null?"":"\n\n"+Clip(result,200))).WithColor(new Color(0xD6A34A));
         if(CatalogJson.SafeCover(x.CoverUrl) is {} cover)e.WithThumbnailUrl(cover);
-        await component.UpdateAsync(m=>{m.Content="";m.Embed=e.Build();m.Components=b.Build();m.AllowedMentions=AllowedMentions.None;});
+        return (e.Build(),b.Build());
     }
     private async Task ReminderList(SocketMessageComponent component,SocketGuildUser user,bool group,int page)
     {
@@ -182,6 +199,19 @@ public sealed partial class PanelFeature
         if(mode=="round")b.WithButton("Bez terminu",Uid(u,"roundnone"),row:3);
         await Update(c,"📅 "+month.ToString("MMMM yyyy",Polish),"Wybierz dzień. Czas polski.",b);
     }
+    private async Task PastCalendar(SocketMessageComponent c,SocketGuildUser u,int book,DateOnly month)
+    {
+        if(!store.Read(d=>d.Books.Any(x=>x.Id==book&&x.Owner==u.Id&&x.Status=="przeczytana")))throw new ArgumentException("Książka niedostępna.");
+        month=new DateOnly(month.Year,month.Month,1);var now=Today;if(month>now||month.Year<1900)throw new ArgumentException("Data poza zakresem.");
+        var b=Back(u,"books");var days=Enumerable.Range(1,DateTime.DaysInMonth(month.Year,month.Month)).Select(i=>month.AddDays(i-1)).Where(d=>d<=now).ToArray();int row=0;
+        foreach(var group in days.Chunk(25)){var select=new SelectMenuBuilder().WithCustomId(Uid(u,"pastday."+book+"."+row)).WithPlaceholder("Wybierz dzień ukończenia");
+            foreach(var day in group)select.AddOption((day==now?"Dzisiaj — ":day==now.AddDays(-1)?"Wczoraj — ":"")+day.ToString("dddd, d MMMM",Polish),DateKey(day));b.WithSelectMenu(select,row:row++);}
+        b.WithButton("◀ Miesiąc",Uid(u,"pastcalendar."+book+"."+DateKey(month.AddMonths(-1))),ButtonStyle.Secondary,disabled:month.Year==1900&&month.Month==1,row:2)
+         .WithButton("Miesiąc ▶",Uid(u,"pastcalendar."+book+"."+DateKey(month.AddMonths(1))),ButtonStyle.Secondary,disabled:month.AddMonths(1)>now,row:2);
+        b.WithButton("◀ Rok",Uid(u,"pastcalendar."+book+"."+DateKey(month.AddYears(-1))),ButtonStyle.Secondary,disabled:month.Year==1900,row:3)
+         .WithButton("Rok ▶",Uid(u,"pastcalendar."+book+"."+DateKey(month.AddYears(1))),ButtonStyle.Secondary,disabled:month.AddYears(1)>now,row:3);
+        await Update(c,"📅 "+month.ToString("MMMM yyyy",Polish),"Kiedy ukończono książkę?",b);
+    }
     private async Task DateForm(SocketMessageComponent c,SocketGuildUser u,string mode,string key)
     {
         if(mode!="reminder"&&!Admin(u))throw new ArgumentException("Brak uprawnień.");
@@ -207,6 +237,10 @@ public sealed partial class PanelFeature
             case "shelf":await BookList(c,u,value,0);break;
             case "books":await BookList(c,u,a[1],int.Parse(a[2]));break;
             case "book":await BookDetail(c,u,int.Parse(value));break;
+            case "librarysearch":await c.RespondWithModalAsync(new ModalBuilder().WithTitle("Szukaj w biblioteczce").WithCustomId(Mid(u,"librarysearch")).AddTextInput("Tytuł lub autor","query",maxLength:180).Build());break;
+            case "bookdate":{var bookId=int.Parse(a[1]);if(!store.Read(d=>d.Books.Any(x=>x.Id==bookId&&x.Owner==u.Id&&x.Status=="przeczytana")))throw new ArgumentException("Książka niedostępna.");await PastCalendar(c,u,bookId,Today);break;}
+            case "pastcalendar":await PastCalendar(c,u,int.Parse(a[1]),ParseDay(a[2]));break;
+            case "pastday":{int bookId=int.Parse(a[1]);var day=ParseDay(value);if(day>Today)throw new ArgumentException("Data nie może być w przyszłości.");await c.DeferAsync();var result=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",bookId},{"status","przeczytana"},{"data",day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)}}),u);var (embed,components)=RenderBookDetail(u,bookId,result);await Finish(c,embed,components);break;}
             case "bookedit":{
                 var id=int.Parse(a[1]);var x=store.Read(d=>d.Books.FirstOrDefault(b=>b.Id==id&&b.Owner==u.Id))??throw new ArgumentException("Nie znaleziono książki.");
                 var action=Actions.Single(t=>t.Module=="books"&&t.Id==a[2]);var m=new ModalBuilder().WithTitle(action.Label).WithCustomId(Mid(u,"book."+id+"."+a[2]));
@@ -216,7 +250,7 @@ public sealed partial class PanelFeature
                     else BuildField(m,action,field);
                 }await c.RespondWithModalAsync(m.Build());break;
             }
-            case "bookdone":await c.DeferAsync();var completed=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",int.Parse(a[1])},{"status","przeczytana"}}),u);var (be,bc)=Render(u,"books",completed);await Finish(c,be,bc);break;
+            case "bookdone":await c.DeferAsync();var completed=await community.ExecutePanelAsync("books",new("status",new Dictionary<string,object?>{{"id",int.Parse(a[1])},{"status","przeczytana"}}),u);var (be,bc)=RenderBookDetail(u,int.Parse(a[1]),completed);await Finish(c,be,bc);break;
             case "bookremove":await Confirm(c,u,"books","remove-"+a[1],"Usunąć książkę z biblioteczki?");break;
             case "reminders":await ReminderList(c,u,a[1]=="group",int.Parse(a[2]));break;
             case "reminder":await ReminderDetail(c,u,int.Parse(value));break;
@@ -278,7 +312,10 @@ public sealed partial class PanelFeature
         string route,result;
         await m.DeferAsync();
         switch(a[0]){
-            case "book":route="books";values["id"]=int.Parse(a[1]);result=await community.ExecutePanelAsync(route,new(a[2],values),u);break;
+            case "book":route="books";values["id"]=int.Parse(a[1]);result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
+            case "librarysearch":{
+                var q=Get("query");if(q.Length==0)throw new ArgumentException("Wpisz tytuł lub autora.");foreach(var item in _librarySearches)if(item.Value.Expires<=DateTimeOffset.UtcNow||item.Value.Owner==u.Id)_librarySearches.TryRemove(item.Key,out _);
+                if(_librarySearches.Count>=500)throw new ArgumentException("Za dużo aktywnych wyszukiwań.");var token=Guid.NewGuid().ToString("N");_librarySearches[token]=new(u.Id,q,DateTimeOffset.UtcNow.AddMinutes(15));var (searchEmbed,searchComponents)=LibraryPage(u,"q-"+token,0);await Finish(m,searchEmbed,searchComponents);return true;}
             case "remedit":route="reminders";var r=GetReminder(u,int.Parse(a[1]));if(Get("tekst").Length==0)throw new ArgumentException("Treść nie może być pusta.");store.Change(d=>{var i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=d.Reminders[i] with{Text=Get("tekst")};return true;});result="Zmieniono treść.";break;
             case "qedit":route="daily";if(!Admin(u)||Get("tekst").Length==0)throw new ArgumentException("Brak uprawnień lub puste pytanie.");store.Change(d=>{d.Questions[ValidateQuestion(d,a[1])]=Get("tekst");return true;});result="Zmieniono pytanie.";break;
             case "date":{
