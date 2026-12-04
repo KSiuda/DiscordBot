@@ -38,8 +38,8 @@ builder.Services.AddHostedService<StorageBackupService>();
 var app = builder.Build();
 app.MapGet("/", () => Results.Text("OazaBot"));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
-app.MapGet("/health/ready", (DiscordSocketClient client, GuildRuntimeRegistry registry) =>
-    registry.Ready(client)
+app.MapGet("/health/ready", async (DiscordSocketClient client, GuildRuntimeRegistry registry,CancellationToken ct) =>
+    await registry.ReadyAsync(client,ct)
         ? Results.Ok(new { status = "ready" })
         : Results.Json(new { status = "not-ready" }, statusCode: 503));
 // Detailed counters are disabled unless an operator configures a secret.
