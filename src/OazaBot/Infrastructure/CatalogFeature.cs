@@ -22,6 +22,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
         yield return new SlashCommandBuilder().WithName("eksport-biblioteczki").WithDescription("Pobierz własną biblioteczkę jako CSV");
     }
     private bool Authorized(SocketInteraction i)=>i.GuildId==settings.GuildId&&i.User is SocketGuildUser;
+    private void Require(SocketInteraction i,Feature feature)=>FeatureAccessService.Require(store.ReadAccess(),feature,((IGuildUser)i.User).RoleIds);
     private static string Id(string key,string action)=>"catalog:"+key+":"+action;
     private static string Clip(string s,int n)=>BookIdentity.Clip(s,n);
     private static Embed Card(CatalogBook b)
@@ -40,8 +41,8 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
         try{
             if(!Authorized(cmd)){await cmd.RespondAsync("Brak dostępu.",ephemeral:true);return;}
             await InteractionTelemetry.ObserveAsync(cmd,cmd.DeferAsync(ephemeral:true));
-            if(cmd.Data.Name=="eksport-biblioteczki"){await ExportCoreAsync(cmd);return;}
-            if(cmd.Data.Name=="import-goodreads"){await ImportCoreAsync(cmd,cmd.Data.Options.Single().Value as IAttachment);return;}
+            if(cmd.Data.Name=="eksport-biblioteczki"){Require(cmd,Feature.Library);await ExportCoreAsync(cmd);return;}
+            if(cmd.Data.Name=="import-goodreads"){Require(cmd,Feature.Library);await ImportCoreAsync(cmd,cmd.Data.Options.Single().Value as IAttachment);return;}
             var query=cmd.Data.Options.First(x=>x.Name=="tytul").Value.ToString()??"";
             var mode=cmd.Data.Options.FirstOrDefault(x=>x.Name=="cel")?.Value.ToString()?.Trim().ToLowerInvariant()??"biblioteczka";
             await SearchCoreAsync(cmd,query,mode);
@@ -53,11 +54,11 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
     }
     public async Task ExportAsync(SocketMessageComponent component)
     {
-        try{if(!Authorized(component))throw new ArgumentException("Brak dostępu.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync(ephemeral:true));await ExportCoreAsync(component);}catch(Exception ex){await Error(component,ex);}
+        try{if(!Authorized(component))throw new ArgumentException("Brak dostępu.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync(ephemeral:true));Require(component,Feature.Library);await ExportCoreAsync(component);}catch(Exception ex){await Error(component,ex);}
     }
     public async Task ImportFromPanelAsync(SocketModal modal)
     {
-        try{if(!Authorized(modal))throw new ArgumentException("Brak dostępu.");await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync(ephemeral:true));await ImportCoreAsync(modal,modal.Data.Attachments.SingleOrDefault());}catch(Exception ex){await Error(modal,ex);}
+        try{if(!Authorized(modal))throw new ArgumentException("Brak dostępu.");await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync(ephemeral:true));Require(modal,Feature.Library);await ImportCoreAsync(modal,modal.Data.Attachments.SingleOrDefault());}catch(Exception ex){await Error(modal,ex);}
     }
     private async Task ExportCoreAsync(SocketInteraction interaction)
     {
@@ -99,6 +100,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
     private async Task SearchCoreAsync(SocketInteraction interaction,string query,string mode)
     {
             if(mode is not ("biblioteczka" or "klub"))throw new ArgumentException("Cel: biblioteczka lub klub.");
+            Require(interaction,mode=="klub"?Feature.BookClub:Feature.Library);
             var resultSearch=await catalog.SearchAsync(query);
             foreach(var pair in _sessions)if(pair.Value.Expires<=DateTimeOffset.UtcNow)_sessions.TryRemove(pair.Key,out _);
             if(resultSearch.Books.Count==0){await interaction.ModifyOriginalResponseAsync(m=>{m.Content="Brak wyników. "+string.Join(", ",resultSearch.Unavailable);m.Embeds=Array.Empty<Embed>();m.Components=new ComponentBuilder().WithButton("Wróć do panelu",$"panel:{interaction.User.Id}:nav:{(mode=="klub"?"club":"books")}").Build();});return;}
@@ -125,6 +127,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             var p=component.Data.CustomId.Split(':');
             if(Authorized(component)&&p.Length==3&&p[2] is "import-confirm" or "import-cancel"){
                 if(!_imports.TryGetValue(p[1],out var pending)||pending.Owner!=component.User.Id||pending.Expires<=DateTimeOffset.UtcNow){await component.RespondAsync("Import wygasł.",ephemeral:true);return;}
+                if(p[2]=="import-confirm")Require(component,Feature.Library);
                 if(!_imports.TryRemove(p[1],out _)){await component.RespondAsync("Import został już obsłużony.",ephemeral:true);return;}
                 await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
                 var msg="Anulowano import.";
@@ -134,6 +137,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             if(!Authorized(component)||p.Length!=3||!_sessions.TryGetValue(p[1],out var session)||session.Owner!=component.User.Id||session.Expires<=DateTimeOffset.UtcNow)
             {await component.RespondAsync("Sesja wygasła lub nie należy do Ciebie.",ephemeral:true);return;}
             if(p[2]=="close"){_sessions.TryRemove(p[1],out _);await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());await component.DeleteOriginalResponseAsync();return;}
+            Require(component,session.Mode=="klub"?Feature.BookClub:Feature.Library);
             if(p[2]=="results"){
                 await component.UpdateAsync(m=>{m.Content="Wybierz wynik";m.Embeds=Array.Empty<Embed>();m.Components=Results(p[1],session);});return;
             }

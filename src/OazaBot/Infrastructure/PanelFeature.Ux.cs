@@ -16,16 +16,16 @@ public sealed partial class PanelFeature
     private static string DateKey(DateOnly date)=>date.ToString("yyyyMMdd",CultureInfo.InvariantCulture);
     private static DateOnly ParseDay(string key)=>DateOnly.ParseExact(key,"yyyyMMdd",CultureInfo.InvariantCulture);
     private static string BookStatusLabel(string status)=>status switch{"czytana"=>"Czytam","planowana"=>"Chcę przeczytać","przeczytana"=>"Ukończone","porzucona"=>"Porzucone",_=>"Wszystkie"};
-    private async Task<string> HomeSummary(SocketGuildUser user){var own=await library.ReadAsync(user.Id,d=>d.Books);return store.Read(d=>{
+    private async Task<string> HomeSummary(SocketGuildUser user){var policy=store.ReadAccess();var roles=((IGuildUser)user).RoleIds;bool Can(Feature f)=>FeatureAccessService.Evaluate(policy,f,roles).Allowed;var own=Can(Feature.Library)?await library.ReadAsync(user.Id,d=>d.Books):[];return store.Read(d=>{
         var finished=own.Where(b=>b.Status=="przeczytana"&&b.Finished.Year==LocalYear).ToArray();var stats=(Count:finished.Length,Pages:finished.Sum(b=>(long)b.Pages));
         var goal=d.ReadingGoals.GetValueOrDefault(CommunityRules.GoalKey(user.Id,LocalYear));
         var active=own.Count(b=>b.Status=="czytana");
         var reminder=d.Reminders.Where(r=>r.Owner==user.Id&&r.Channel==0&&!r.Paused).OrderBy(r=>r.Due).FirstOrDefault();
-        return $"**Twój rok {LocalYear}**\n📚 {stats.Count} książek • {stats.Pages} stron\nCzytasz: {active}"+(goal>0?$" • Cel: {stats.Count}/{goal}":"")+
-            (reminder is null?"\n\nBrak nadchodzących przypomnień.":$"\n\n🔔 {Clip(reminder.Text,150)} • <t:{reminder.Due.ToUnixTimeSeconds()}:R>")+
-            (d.VotingOpen?$"\n📖 Głosowanie klubowe: {Clip(d.RoundName,100)}":"")+(d.CurrentClubBook is {} book?$"\n📖 Aktualna lektura: {Clip(book.Title,120)}":"");
+        return $"**Twój poziom dostępu: {FeatureAccessService.Level(policy,roles)}**\n"+(Can(Feature.Library)?$"**Twój rok {LocalYear}**\n📚 {stats.Count} książek • {stats.Pages} stron\nCzytasz: {active}"+(goal>0?$" • Cel: {stats.Count}/{goal}":""):"🔒 Biblioteczka: "+FeatureAccessService.Evaluate(policy,Feature.Library,roles).Message)+
+            (Can(Feature.Reminders)?(reminder is null?"\n\nBrak nadchodzących przypomnień.":$"\n\n🔔 {Clip(reminder.Text,150)} • <t:{reminder.Due.ToUnixTimeSeconds()}:R>"):"\n🔒 Przypomnienia: "+FeatureAccessService.Evaluate(policy,Feature.Reminders,roles).Message)+
+            (Can(Feature.BookClub)?(d.VotingOpen?$"\n📖 Głosowanie klubowe: {Clip(d.RoundName,100)}":"")+(d.CurrentClubBook is {} book?$"\n📖 Aktualna lektura: {Clip(book.Title,120)}":""):"\n🔒 Klub: "+FeatureAccessService.Evaluate(policy,Feature.BookClub,roles).Message);
     });}
-    private string AdminSummary()=>store.Read(d=>$"Włączone kanały Auto Threads: {channels.List().Length}\nPytanie dnia: {(d.Daily is null?"wyłączone":$"<#{d.Daily.Channel}> • {d.Daily.Time}")}\nGłosowanie: {(d.VotingOpen?"otwarte":"zamknięte")}\nPrzypomnienia grupowe: {d.Reminders.Count(r=>r.Channel!=0)}");
+    private string AdminSummary(SocketGuildUser user){var policy=store.ReadAccess();var roles=((IGuildUser)user).RoleIds;return store.Read(d=>$"Włączone kanały Auto Threads: {channels.List().Length}\nPytanie dnia: {(d.Daily is null?"wyłączone":$"<#{d.Daily.Channel}> • {d.Daily.Time}")}"+(FeatureAccessService.Evaluate(policy,Feature.BookClub,roles).Allowed?$"\nGłosowanie: {(d.VotingOpen?"otwarte":"zamknięte")}":"")+(FeatureAccessService.Evaluate(policy,Feature.Reminders,roles).Allowed?$"\nPrzypomnienia grupowe: {d.Reminders.Count(r=>r.Channel!=0)}":""));}
     private string ThreadSummary()=>channels.List().Length==0?"Nie skonfigurowano jeszcze kanałów.":"Aktywne kanały:\n"+string.Join("\n",channels.List().Take(50).Select(x=>$"• <#{x}>"));
     private string DailySummary()=>store.Read(d=>$"Publikacja: {(d.Daily is null?"wyłączona":$"<#{d.Daily.Channel}> • {d.Daily.Time} (czas polski)")}\nPula: {d.Questions.Count} pytań"+(d.Questions.Count>0?$"\n\n**Następne pytanie**\n{d.Questions[d.NextQuestion%d.Questions.Count]}":""));
     private string ClubSummary(SocketGuildUser user,bool management)=>store.Read(d=>$"**{d.RoundName}** • {ClubLifecycle.Label(ClubLifecycle.Phase(d))}\nPropozycje: {d.Proposals.Count} • Głosy: {d.Votes.Count}"+

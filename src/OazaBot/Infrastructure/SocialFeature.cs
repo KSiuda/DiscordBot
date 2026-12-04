@@ -21,10 +21,10 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     public static IEnumerable<SlashCommandBuilder> Commands()=>new[]{"spolecznosc","profil","buddyread","bingo","wyzwania","konkursy","statystyki-oazy","losuj-ksiazke"}.Select(n=>new SlashCommandBuilder().WithName(n).WithDescription("Otwórz prywatny panel społeczności czytelniczej"));
     public static bool IsCommand(string n)=>n is "spolecznosc" or "profil" or "buddyread" or "bingo" or "wyzwania" or "konkursy" or "statystyki-oazy" or "losuj-ksiazke";
     private static string Route(string n)=>n switch{"profil"=>"profile","buddyread"=>"buddy","bingo"=>"bingo","wyzwania"=>"challenge","konkursy"=>"contest","statystyki-oazy"=>"stats","losuj-ksiazke"=>"tbr",_=>"home"};
-    private static ComponentBuilder Back(SocketGuildUser u,string parent="home")=>new ComponentBuilder().WithButton("Wstecz",Id(u,parent),ButtonStyle.Secondary,row:4).WithButton("Menu Oazy",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
+    private static ComponentBuilder Back(SocketGuildUser u,string parent="home")=>PanelRows.Create().WithButton("Wstecz",Id(u,parent),ButtonStyle.Secondary,row:4).WithButton("Menu Oazy",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
     private static Embed Card(string title,string body)=>new EmbedBuilder().WithTitle(Clip(title,250)).WithDescription(BookIdentity.Clip(body,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
     private static async Task Show(SocketInteraction i,string title,string body,ComponentBuilder b){
-        var e=Card(title,body);var c=b.Build();
+        var e=Card(title,body);var c=PanelRows.Build(b);
         if(i.HasResponded)await i.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});
         else if(i is SocketMessageComponent component)await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});
         else await i.RespondAsync(embed:e,components:c,ephemeral:true,allowedMentions:AllowedMentions.None);
@@ -42,10 +42,18 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     private static ModalBuilder Modal(SocketGuildUser u,string key,string title)=>new ModalBuilder().WithCustomId(Id(u,key)).WithTitle(title);
     private static void Choice(ModalBuilder m,string label,string key,IEnumerable<(string,string)> values)=>m.AddSelectMenu(label,key,values.Select(x=>new SelectMenuOptionBuilder().WithLabel(x.Item1).WithValue(x.Item2)).ToList(),placeholder:"Wybierz");
     public async Task OpenAsync(SocketSlashCommand c){try{var u=Authorize(c);await Ack(c);await Render(c,u,Route(c.Data.Name));}catch(Exception e){await Error(c,e);}}
+    private void Require(SocketGuildUser u,string[] key){var f=FeatureAccessService.SocialAction(key);if(f is {} feature)FeatureAccessService.Require(store.ReadAccess(),feature,((IGuildUser)u).RoleIds);}
     private async Task Render(SocketInteraction i,SocketGuildUser u,string key)
     {
+        Require(u,[key]);
         switch(key){
-            case "home":await Show(i,"🌴 Społeczność Oazy","Wybierz funkcję. Wszystkie panele są prywatne; udostępnianie danych wymaga osobnej zgody.",Back(u).WithButton("Profil",Id(u,"profile"),row:0).WithButton("Buddy Read",Id(u,"buddy"),row:0).WithButton("Bingo",Id(u,"bingo"),row:0).WithButton("Wyzwania",Id(u,"challenge"),row:1).WithButton("Konkursy",Id(u,"contest"),row:1).WithButton("Statystyki Oazy",Id(u,"stats"),row:1).WithButton("Losuj z TBR",Id(u,"tbr"),row:2));break;
+            case "home":{
+                var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var buttons=Back(u);
+                var items=new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
+                var lines=new List<string>();
+                for(int index=0;index<items.Length;index++){var item=items[index];var access=FeatureAccessService.Evaluate(policy,item.Feature,roles);buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:index/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
+                buttons.WithButton("Prywatność i usuwanie danych",Id(u,"privacysettings"),ButtonStyle.Secondary,row:3);
+                await Show(i,"🌴 Społeczność Oazy","Poziom dostępu: "+FeatureAccessService.Level(policy,roles)+"\nWybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);break;}
             case "profile":await Profile(i,u);break;
             case "buddy":await Buddies(i,u,0);break;
             case "bingo":await Boards(i,u,0);break;
@@ -57,12 +65,13 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         }
     }
     private async Task Profile(SocketInteraction i,SocketGuildUser u){
+        var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var canProfile=FeatureAccessService.Evaluate(policy,Feature.ReaderProfile,roles).Allowed;var canStats=FeatureAccessService.Evaluate(policy,Feature.CommunityStatistics,roles).Allowed;
         var p=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id));
         await Show(i,"👤 Mój profil",$"Profil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",Back(u)
-            .WithButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil",Id(u,"privacy.profile."+(p.ShareProfile?"0":"1")),row:0)
-            .WithButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki",Id(u,"privacy.library."+(p.ShareLibrary?"0":"1")),disabled:!p.ShareProfile,row:0)
-            .WithButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk",Id(u,"privacy.stats."+(p.ShareStats?"0":"1")),row:1)
-            .WithButton("Edytuj opis",Id(u,"bio"),row:1).WithButton("Profil czytelnika",Id(u,"reader"),row:1)
+            .WithButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil",Id(u,"privacy.profile."+(p.ShareProfile?"0":"1")),disabled:!p.ShareProfile&&!canProfile,row:0)
+            .WithButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki",Id(u,"privacy.library."+(p.ShareLibrary?"0":"1")),disabled:!p.ShareLibrary&&(!p.ShareProfile||!canProfile),row:0)
+            .WithButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk",Id(u,"privacy.stats."+(p.ShareStats?"0":"1")),disabled:!p.ShareStats&&!canStats,row:1)
+            .WithButton("Edytuj opis",Id(u,"bio"),disabled:!canProfile,row:1).WithButton("Profil czytelnika",Id(u,"reader"),disabled:!canProfile,row:1)
             .WithButton("Usuń moje dane społecznościowe",Id(u,"erase"),ButtonStyle.Danger,row:2));
     }
     private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page){
@@ -77,7 +86,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private async Task StatsMenu(SocketInteraction i,SocketGuildUser u){
         var p=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id));
-        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"profile"),row:2));
+        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"privacysettings"),row:2));
     }
     private readonly SemaphoreSlim _aggregateGate=new(1,1);
     private readonly Dictionary<string,(ReadingTotals Value,DateTimeOffset Until)> _aggregateCache=new();
@@ -119,7 +128,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private async Task ContestDetail(SocketInteraction i,SocketGuildUser u,string id){
         var feed=await contests.GetAsync();var x=feed.Entries.FirstOrDefault(x=>x.Id==id)??throw new ArgumentException("Konkurs zniknął z katalogu.");
-        var b=Back(u,"contest");if(x.Deadline>=Today)Select(b,u,"contestrem."+id,"Przypomnij przed terminem",new[]{("Dzień wcześniej","1",(string?)null),("3 dni wcześniej","3",null),("Tydzień wcześniej","7",null)});
+        var b=Back(u,"contest");if(x.Deadline>=Today&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,((IGuildUser)u).RoleIds).Allowed)Select(b,u,"contestrem."+id,"Przypomnij przed terminem",new[]{("Dzień wcześniej","1",(string?)null),("3 dni wcześniej","3",null),("Tydzień wcześniej","7",null)});
         await Show(i,"✍ "+x.Title,$"Termin: **{Day(x.Deadline)}** • {Safe(x.DeadlineType)}\n{Safe(x.Category)}\n\n{Safe(x.Summary)}\n\n{Safe(x.Length)}\n\n[Regulamin / źródło]({x.Link.Replace(")","%29").Replace(" ","%20")})",b);
     }
     private async Task Error(SocketInteraction i,Exception e){

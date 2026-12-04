@@ -9,6 +9,7 @@ public sealed partial class SocialFeature
             var u=Authorize(c);var parts=c.Data.CustomId.Split(':');if(parts.Length!=3||parts[1]!=u.Id.ToString())throw new ArgumentException("To nie Twój panel.");
             var a=parts[2].Split('.');var v=c.Data.Values?.SingleOrDefault()??"";
             if(a[0]=="close"){await Ack(c);await c.DeleteOriginalResponseAsync();return;}
+            Require(u,a);
             switch(a[0]){
                 case "bio":{var bio=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id).Bio);await c.RespondWithModalAsync(Modal(u,"bio","Opis profilu").AddTextInput("O mnie","bio",TextInputStyle.Paragraph,value:bio.Length==0?null:bio,maxLength:300,required:false).Build());return;}
                 case "reader":await c.RespondWithModalAsync(Modal(u,"reader","Wybierz czytelnika").AddSelectMenu("Czytelnik","user",type:ComponentType.UserSelect).Build());return;
@@ -24,6 +25,7 @@ public sealed partial class SocialFeature
             }
             await Ack(c);
             switch(a[0]){
+                case "privacysettings":await Profile(c,u);break;
                 case "home":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
                 case "privacy":await store.ChangeSocialAsync(d=>{var p=SocialRules.Profile(d.Social,u.Id);SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=a[2]=="1"},"library"=>p with{ShareLibrary=p.ShareProfile&&a[2]=="1"},"stats"=>p with{ShareStats=a[2]=="1"},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});await Profile(c,u);break;
                 case "readerpage":await Reader(c,u,UserId(a[1]),Num(a[2]));break;
@@ -58,7 +60,7 @@ public sealed partial class SocialFeature
                 case "contestfilter":await Contests(c,u,v,0);break;
                 case "contestpage":await Contests(c,u,a[1],Num(a[2]));break;
                 case "contestselect":await ContestDetail(c,u,v);break;
-                case "contestrem":{var f=await contests.GetAsync();var contest=f.Entries.FirstOrDefault(x=>x.Id==a[1])??throw new ArgumentException("Konkurs niedostępny.");int days=Num(v);if(days is not(1 or 3 or 7))throw new ArgumentException("Nieprawidłowy termin.");var local=contest.Deadline.AddDays(-days).ToDateTime(new TimeOnly(9,0));var zone=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");var due=new DateTimeOffset(local,zone.GetUtcOffset(local));if(due<=DateTimeOffset.UtcNow)throw new ArgumentException("Ten termin przypomnienia już minął.");await store.ChangeAsync(d=>{var message="Konkurs: "+contest.Title+" • termin "+Day(contest.Deadline);if(d.Reminders.Any(r=>r.Owner==u.Id&&r.Channel==0&&r.Due==due&&r.Text==message))return 0;return CommunityRules.AddReminder(d,u.Id,0,due,message);});await Show(c,"🔔 Przypomnienie ustawione",$"Otrzymasz DM <t:{due.ToUnixTimeSeconds()}:F>.",Back(u,"contest"));break;}
+                case "contestrem":{FeatureAccessService.Require(store.ReadAccess(),Feature.Reminders,((IGuildUser)u).RoleIds);var f=await contests.GetAsync();var contest=f.Entries.FirstOrDefault(x=>x.Id==a[1])??throw new ArgumentException("Konkurs niedostępny.");int days=Num(v);if(days is not(1 or 3 or 7))throw new ArgumentException("Nieprawidłowy termin.");var local=contest.Deadline.AddDays(-days).ToDateTime(new TimeOnly(9,0));var zone=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");var due=new DateTimeOffset(local,zone.GetUtcOffset(local));if(due<=DateTimeOffset.UtcNow)throw new ArgumentException("Ten termin przypomnienia już minął.");await store.ChangeAsync(d=>{var message="Konkurs: "+contest.Title+" • termin "+Day(contest.Deadline);if(d.Reminders.Any(r=>r.Owner==u.Id&&r.Channel==0&&r.Due==due&&r.Text==message))return 0;return CommunityRules.AddReminder(d,u.Id,0,due,message);});await Show(c,"🔔 Przypomnienie ustawione",$"Otrzymasz DM <t:{due.ToUnixTimeSeconds()}:F>.",Back(u,"contest"));break;}
                 case "confirm":await Show(c,"Potwierdź","Zakończyć? Uczestnicy nie będą mogli dodawać nowych wpisów.",Back(u).WithButton("Zakończ",Id(u,"confirmed."+a[1]+"."+a[2]),ButtonStyle.Danger));break;
                 case "confirmed":await Close(c,u,a[1],Num(a[2]));break;
                 default:throw new ArgumentException("Nieznana operacja.");
@@ -68,7 +70,7 @@ public sealed partial class SocialFeature
     public async Task HandleModalAsync(SocketModal m){
         try{
             var u=Authorize(m);var p=m.Data.CustomId.Split(':');if(p.Length!=3||p[1]!=u.Id.ToString())throw new ArgumentException("To nie Twój formularz.");
-            var a=p[2].Split('.');string Get(string k)=>m.Data.Components.FirstOrDefault(c=>c.CustomId==k) is {} c?(c.Values?.SingleOrDefault()??c.Value??"").Trim():"";
+            var a=p[2].Split('.');Require(u,a);string Get(string k)=>m.Data.Components.FirstOrDefault(c=>c.CustomId==k) is {} c?(c.Values?.SingleOrDefault()??c.Value??"").Trim():"";
             await Ack(m);
             switch(a[0]){
                 case "bio":await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,u.Id,SocialRules.Profile(d.Social,u.Id) with{Bio=Get("bio")});return true;});await Profile(m,u);break;
