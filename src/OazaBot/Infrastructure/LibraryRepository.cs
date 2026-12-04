@@ -19,6 +19,7 @@ public sealed class LibraryRepository(CommunityStore store,PostgresLibraryReposi
             d.Books.RemoveAll(b=>b.Owner==owner);d.Books.AddRange(local.Books);d.NextId=local.NextId;return result;
         },ct);
     }
+    public Task<Book?> GetAsync(ulong owner,int id,CancellationToken ct=default)=>postgres is null?Task.FromResult(store.Read(d=>d.Books.FirstOrDefault(b=>b.Owner==owner&&b.Id==id))):postgres.GetAsync(owner,id,ct);
     public Task<List<Book>> AllAsync(CancellationToken ct=default)=>postgres is null?Task.FromResult(store.Read(d=>d.Books)):postgres.AllAsync(ct);
 }
 
@@ -46,6 +47,13 @@ public sealed class PostgresLibraryRepository(string connectionString,ulong guil
         while(await reader.ReadAsync(ct))result.Add(Decode(reader.GetString(0)));
         if(result.Any(b=>b.Owner!=owner))throw new InvalidDataException("Library row owner mismatch.");
         return result;
+    }
+    public async Task<Book?> GetAsync(ulong owner,int id,CancellationToken ct=default)
+    {
+        await using var db=new NpgsqlConnection(connectionString);await db.OpenAsync(ct);
+        await using var cmd=Command(db,null,"SELECT payload FROM oazabot_library_v2 WHERE scope=@scope AND owner=@owner AND id=@id",("scope",_scope),("owner",Owner(owner)),("id",id));
+        if(await cmd.ExecuteScalarAsync(ct) is not string payload)return null;
+        var result=Decode(payload);if(result.Owner!=owner||result.Id!=id)throw new InvalidDataException("Library row mismatch.");return result;
     }
     public async Task<T> ReadAsync<T>(ulong owner,Func<CommunityData,T> read,CancellationToken ct=default)
     {
