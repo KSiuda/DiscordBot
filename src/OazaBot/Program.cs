@@ -3,6 +3,17 @@ using Discord.WebSocket;
 using OazaBot.Infrastructure;
 using OazaBot.Features.AutoThreads;
 
+if(args.Length>0&&args[0]=="--restore-backup"){
+    if(args.Length!=2)throw new ArgumentException("Usage: OazaBot --restore-backup <private backup file>");
+    var restoreConfig=WebApplication.CreateBuilder(Array.Empty<string>()).Configuration;
+    if(!ulong.TryParse(restoreConfig["Storage:RestoreGuildId"],out var destination)||destination==0)throw new InvalidOperationException("Set Storage__RestoreGuildId explicitly.");
+    var restoreConnection=restoreConfig.GetConnectionString("OazaBot");
+    if(string.IsNullOrWhiteSpace(restoreConnection))throw new InvalidOperationException("Set ConnectionStrings__OazaBot.");
+    await using var input=File.OpenRead(args[1]);
+    var backup=await System.Text.Json.JsonSerializer.DeserializeAsync<CommunityBackup>(input)??throw new InvalidDataException("Invalid backup file.");
+    new PostgresCommunityPersistence(restoreConnection,destination,true).Restore(backup);
+    Console.WriteLine("Backup restored to empty PostgreSQL guild scope. No bot session started.");return;
+}
 var builder = WebApplication.CreateBuilder(args);
 var token = builder.Configuration["Discord:Token"];
 if (string.IsNullOrWhiteSpace(token))
