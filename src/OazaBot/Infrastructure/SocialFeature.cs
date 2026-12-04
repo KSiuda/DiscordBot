@@ -1,0 +1,113 @@
+using Discord;
+using Discord.WebSocket;
+using System.Globalization;
+namespace OazaBot.Infrastructure;
+
+public sealed partial class SocialFeature(BotSettings settings,CommunityStore store,LibraryRepository library,ContestCatalog contests,BingoGraphic graphics,ILogger<SocialFeature> logger)
+{
+    private static DateOnly Today=>SocialRules.Today;
+    private static string Clip(string s,int n)=>BookIdentity.Clip(s.Replace('\r',' ').Replace('\n',' '),n);
+    private static string Id(SocketGuildUser u,string key)=>$"social:{u.Id}:{key}";
+    private static bool Admin(SocketGuildUser u)=>u.GuildPermissions.ManageGuild;
+    private static int Num(string s)=>int.TryParse(s,out var n)?n:throw new ArgumentException("Nieprawidłowy wybór.");
+    private static ulong UserId(string s)=>ulong.TryParse(s,out var n)&&n!=0?n:throw new ArgumentException("Nieprawidłowy wybór.");
+    private static string Day(DateOnly d)=>d.ToString("dd.MM.yyyy",CultureInfo.InvariantCulture);
+    private static string Safe(string s)=>s.Replace("\\","\\\\").Replace("*","\\*").Replace("_","\\_").Replace((char)96,' ').Replace("<","‹").Replace(">","›").Replace("[","\\[").Replace("]","\\]");
+    private static string On(bool v)=>v?"włączone":"wyłączone";
+    private SocketGuildUser Authorize(SocketInteraction i){
+        if(i.GuildId!=settings.GuildId||i.User is not SocketGuildUser u)throw new ArgumentException("Brak dostępu.");return u;
+    }
+    private static void RequireAdmin(SocketGuildUser u){if(!Admin(u))throw new ArgumentException("Brak uprawnień.");}
+    public static IEnumerable<SlashCommandBuilder> Commands()=>new[]{"spolecznosc","profil","buddyread","bingo","wyzwania","konkursy","statystyki-oazy","losuj-ksiazke"}.Select(n=>new SlashCommandBuilder().WithName(n).WithDescription("Otwórz prywatny panel społeczności czytelniczej"));
+    public static bool IsCommand(string n)=>n is "spolecznosc" or "profil" or "buddyread" or "bingo" or "wyzwania" or "konkursy" or "statystyki-oazy" or "losuj-ksiazke";
+    private static string Route(string n)=>n switch{"profil"=>"profile","buddyread"=>"buddy","bingo"=>"bingo","wyzwania"=>"challenge","konkursy"=>"contest","statystyki-oazy"=>"stats","losuj-ksiazke"=>"tbr",_=>"home"};
+    private static ComponentBuilder Back(SocketGuildUser u,string parent="home")=>new ComponentBuilder().WithButton("Wstecz",Id(u,parent),ButtonStyle.Secondary,row:4).WithButton("Menu Oazy",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
+    private static Embed Card(string title,string body)=>new EmbedBuilder().WithTitle(Clip(title,250)).WithDescription(BookIdentity.Clip(body,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
+    private static async Task Show(SocketInteraction i,string title,string body,ComponentBuilder b){
+        var e=Card(title,body);var c=b.Build();
+        if(i.HasResponded)await i.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});
+        else if(i is SocketMessageComponent component)await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});
+        else await i.RespondAsync(embed:e,components:c,ephemeral:true,allowedMentions:AllowedMentions.None);
+    }
+    private static Task Ack(SocketInteraction i)=>i.HasResponded?Task.CompletedTask:InteractionTelemetry.ObserveAsync(i,i.DeferAsync(ephemeral:i is SocketSlashCommand));
+    private static void Select(ComponentBuilder b,SocketGuildUser u,string key,string placeholder,IEnumerable<(string Label,string Value,string? Desc)> options,int row=0){
+        var choices=options.Take(25).ToArray();if(choices.Length==0)return;
+        var m=new SelectMenuBuilder().WithCustomId(Id(u,key)).WithPlaceholder(placeholder);
+        foreach(var x in choices)m.AddOption(Clip(x.Label,100),x.Value,x.Desc is null?null:Clip(x.Desc,100));b.WithSelectMenu(m,row:row);
+    }
+    private static int Page(ComponentBuilder b,SocketGuildUser u,string key,int page,int total,int size=20){
+        page=Math.Clamp(page,0,Math.Max(0,(total-1)/size));
+        b.WithButton("◀",Id(u,key+"."+(page-1)),ButtonStyle.Secondary,disabled:page==0,row:3).WithButton("▶",Id(u,key+"."+(page+1)),ButtonStyle.Secondary,disabled:(page+1)*size>=total,row:3);return page;
+    }
+    private static ModalBuilder Modal(SocketGuildUser u,string key,string title)=>new ModalBuilder().WithCustomId(Id(u,key)).WithTitle(title);
+    private static void Choice(ModalBuilder m,string label,string key,IEnumerable<(string,string)> values)=>m.AddSelectMenu(label,key,values.Select(x=>new SelectMenuOptionBuilder().WithLabel(x.Item1).WithValue(x.Item2)).ToList(),placeholder:"Wybierz");
+    public async Task OpenAsync(SocketSlashCommand c){try{var u=Authorize(c);await Ack(c);await Render(c,u,Route(c.Data.Name));}catch(Exception e){await Error(c,e);}}
+    private async Task Render(SocketInteraction i,SocketGuildUser u,string key)
+    {
+        switch(key){
+            case "home":await Show(i,"🌴 Społeczność Oazy","Wybierz funkcję. Wszystkie panele są prywatne; udostępnianie danych wymaga osobnej zgody.",Back(u).WithButton("Profil",Id(u,"profile"),row:0).WithButton("Buddy Read",Id(u,"buddy"),row:0).WithButton("Bingo",Id(u,"bingo"),row:0).WithButton("Wyzwania",Id(u,"challenge"),row:1).WithButton("Konkursy",Id(u,"contest"),row:1).WithButton("Statystyki Oazy",Id(u,"stats"),row:1).WithButton("Losuj z TBR",Id(u,"tbr"),row:2));break;
+            case "profile":await Profile(i,u);break;
+            case "buddy":await Buddies(i,u,0);break;
+            case "bingo":await Boards(i,u,0);break;
+            case "challenge":await Challenges(i,u,0);break;
+            case "contest":await Contests(i,u,"all",0);break;
+            case "stats":await StatsMenu(i,u);break;
+            case "tbr":await Tbr(i,u,0);break;
+            default:throw new ArgumentException("Nieznany panel.");
+        }
+    }
+    private async Task Profile(SocketInteraction i,SocketGuildUser u){
+        var p=store.Read(d=>SocialRules.Profile(d.Social,u.Id));
+        await Show(i,"👤 Mój profil",$"Profil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",Back(u)
+            .WithButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil",Id(u,"privacy.profile"),row:0)
+            .WithButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki",Id(u,"privacy.library"),disabled:!p.ShareProfile,row:0)
+            .WithButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk",Id(u,"privacy.stats"),row:1)
+            .WithButton("Edytuj opis",Id(u,"bio"),row:1).WithButton("Profil czytelnika",Id(u,"reader"),row:1)
+            .WithButton("Usuń moje dane społecznościowe",Id(u,"erase"),ButtonStyle.Danger,row:2));
+    }
+    private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page){
+        var p=store.Read(d=>SocialRules.PublicProfile(d.Social,owner));
+        var target=await ((IGuild)u.Guild).GetUserAsync(owner,CacheMode.AllowDownload);if(target is null||target.IsBot)throw new ArgumentException("Czytelnik nie jest dostępny.");
+        var books=p.ShareLibrary?await library.ReadAsync(owner,d=>d.Books.OrderByDescending(x=>x.Id).ToArray()):[];
+        var current=store.Read(d=>SocialRules.PublicProfile(d.Social,owner));
+        if(!current.ShareLibrary)books=[];
+        var b=Back(u,"profile");page=Page(b,u,"readerpage."+owner,page,books.Length,12);
+        var body=Safe(current.Bio)+(current.ShareLibrary?$"\n\nUdostępnione książki: {books.Length}\n"+string.Join("\n",books.Skip(page*12).Take(12).Select(x=>$"• {Safe(Clip(x.Title,100))} — {Safe(Clip(x.Author,70))} ({x.Status})")):"\n\nBiblioteczka prywatna.");
+        await Show(i,"👤 "+target.Username,body,b);
+    }
+    private async Task StatsMenu(SocketInteraction i,SocketGuildUser u){
+        var p=store.Read(d=>SocialRules.Profile(d.Social,u.Id));
+        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"profile"),row:2));
+    }
+    private async Task Stats(SocketInteraction i,SocketGuildUser u,string period){
+        var today=Today;var month=new DateOnly(today.Year,today.Month,1);
+        var (start,end)=period switch{"month"=>(month,today),"previous"=>(month.AddMonths(-1),month.AddDays(-1)),"year"=>(new DateOnly(today.Year,1,1),today),"lastyear"=>(new DateOnly(today.Year-1,1,1),new DateOnly(today.Year-1,12,31)),_=>throw new ArgumentException("Nieznany okres.")};
+        var owners=store.Read(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
+        var totals=owners.Count>=5?await library.TotalsAsync(owners,start,end):new ReadingTotals(0,0,0);
+        if(!store.Read(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet().SetEquals(owners)))throw new ArgumentException("Zgody się zmieniły. Odśwież panel.");
+        await Show(i,"📊 Oaza • "+Day(start)+" – "+Day(end),totals.Readers<5?"Za mało aktywnych uczestników, aby pokazać wyniki.":$"Uczestnicy z ukończonymi książkami: **{totals.Readers}**\nKsiążki: **{totals.Books}**\nStrony: **{totals.Pages}**",Back(u,"stats"));
+    }
+    private async Task Tbr(SocketInteraction i,SocketGuildUser u,int exclude){
+        var books=await library.ReadAsync(u.Id,d=>d.Books.Where(b=>b.Status=="planowana").ToArray());
+        if(books.Length==0){await Show(i,"🎲 Losowanie z TBR","Twoja półka planowanych książek jest pusta.",Back(u));return;}
+        var candidates=books.Length>1?books.Where(b=>b.Id!=exclude).ToArray():books;var book=candidates[Random.Shared.Next(candidates.Length)];
+        await Show(i,"🎲 "+book.Title,$"{Safe(book.Author)}\n{(book.Pages>0?$"{book.Pages} stron":"Nieznana liczba stron")}\nWylosowano z {books.Length} planowanych książek.",Back(u).WithButton("Losuj ponownie",Id(u,"reroll."+book.Id),row:0).WithButton("Zaczynam czytać",Id(u,"startbook."+book.Id),ButtonStyle.Success,row:0));
+    }
+    private async Task Contests(SocketInteraction i,SocketGuildUser u,string filter,int page){
+        var feed=await contests.GetAsync();var items=feed.Entries.Where(x=>x.Deadline>=Today&&(x.Start is null||x.Start<=Today)&&(filter=="all"||x.Category.Contains(filter,StringComparison.OrdinalIgnoreCase))).ToArray();
+        var b=Back(u);page=Page(b,u,"contestpage."+filter,page,items.Length);
+        Select(b,u,"contestfilter","Rodzaj konkursu",new[]{("Wszystkie","all",(string?)null),("Proza","Proza",null),("Poezja","Poezja",null),("Inne","Inne",null)});
+        Select(b,u,"contestselect","Wybierz konkurs",items.Skip(page*20).Take(20).Select(x=>(x.Title,x.Id,(string?)Day(x.Deadline))),1);
+        await Show(i,"✍ Konkursy literackie",$"{items.Length} otwartych naborów z datą końcową • aktualizacja katalogu: {Safe(feed.Updated)}\n[Otwórz pełny katalog]({ContestCatalog.Site})\nSprawdź regulamin u organizatora; data aktualizacji nie oznacza ponownej weryfikacji.",b);
+    }
+    private async Task ContestDetail(SocketInteraction i,SocketGuildUser u,string id){
+        var feed=await contests.GetAsync();var x=feed.Entries.FirstOrDefault(x=>x.Id==id)??throw new ArgumentException("Konkurs zniknął z katalogu.");
+        var b=Back(u,"contest");if(x.Deadline>=Today)Select(b,u,"contestrem."+id,"Przypomnij przed terminem",new[]{("Dzień wcześniej","1",(string?)null),("3 dni wcześniej","3",null),("Tydzień wcześniej","7",null)});
+        await Show(i,"✍ "+x.Title,$"Termin: **{Day(x.Deadline)}** • {Safe(x.DeadlineType)}\n{Safe(x.Category)}\n\n{Safe(x.Summary)}\n\n{Safe(x.Length)}\n\n[Regulamin / źródło]({x.Link.Replace(")","%29").Replace(" ","%20")})",b);
+    }
+    private async Task Error(SocketInteraction i,Exception e){
+        logger.LogWarning("Social interaction failed: {Type}",e.GetType().Name);
+        var message=e is ArgumentException?BookIdentity.Clip(e.Message,500):"Nie udało się wykonać operacji. Spróbuj ponownie.";
+        try{if(i.HasResponded)await i.FollowupAsync(message,ephemeral:true,allowedMentions:AllowedMentions.None);else await i.RespondAsync(message,ephemeral:true,allowedMentions:AllowedMentions.None);}catch(Exception ex){logger.LogWarning("Social response failed: {Type}",ex.GetType().Name);}
+    }
+}
