@@ -80,3 +80,32 @@ Biblioteczki prywatne; ręczne metadane, statusy planowana/czytana/przeczytana/p
 ## Interaktywne panele (feature/interactive-ui)
 
 /oaza, /biblioteczka, /przypomnienia, /klub, /administracja, /pomoc otwierają prywatne panele. Skróty biblioteczki przeniesiono do /ksiazki, klubu do /klub-komendy. Pozostałe skróty bez zmian. Formularze korzystają z tej samej logiki co komendy. Kanały w formularzach podaje się jako ID. Wyniki długich list mogą być skrócone w panelu; pełne wyniki dostępne przez skróty. Formularz otwiera nową prywatną odpowiedź; nawigacja przyciskami aktualizuje panel. Auto Threads nadal przez /autothread. Testy na żywo wymagane.
+
+## Katalog i import (0.3, gałąź rozwojowa)
+
+- /szukaj-ksiazki tytul [cel: biblioteczka lub klub] — Google Books (wydania) i Open Library (dzieła), prywatny wybór, karta i zapis.
+- /import-goodreads plik — oryginalny Goodreads CSV do 4 MB / 5000 wierszy. Import tylko dodaje; duplikaty pomija. Brak daty pozostaje nieznany, oceny 1–5 są zachowane i przeliczone na 2–10. Nie importuje recenzji.
+- /eksport-biblioteczki — prywatny CSV OazaBota, nie jest formatem importu Goodreads.
+- Opcjonalny Books__GoogleApiKey. Bez klucza Google może ograniczać zapytania. Open Library zwraca na razie dzieła, nie konkretne wydania; nieznana liczba stron = 0.
+- Brak automatycznej synchronizacji, brak scrapingu LubimyCzytać. Wyszukiwarka nie wysyła identyfikatora Discord do katalogów. Testy na żywo wymagane.
+
+
+## Interfejs 0.3 — testy akceptacyjne UX
+
+Punktem wejścia jest /oaza. Panele są prywatne. Skróty slash pozostają dla zaawansowanych użytkowników.
+
+| Moduł | Sprawdź na testowym serwerze |
+| --- | --- |
+| Menu główne | Statystyki, najbliższe aktywne przypomnienie, aktualna lektura, administracja tylko dla uprawnionych. Wstecz, menu i zamknięcie. |
+| Biblioteczka | Dodaj książkę z katalogu, przełącz półkę, wyszukaj po tytule/autorze, przejdź między stronami, wybierz książkę, zmień postęp, ocenę, status, liczbę stron i datę ukończenia; anuluj oraz zatwierdź usunięcie. |
+| Katalog | Wyszukaj polski tytuł, sprawdź wynik Google Books i Open Library, wybierz wydanie, wróć do wyników; dodaj do biblioteczki oraz klubu. Sprawdź brak wyników. |
+| Goodreads | W panelu wybierz import, prześlij CSV, sprawdź podgląd, anuluj, ponów i zatwierdź. Powtórz import (duplikaty); pobierz prywatny eksport. |
+| Przypomnienia | Szybkie, kalendarz z przewijaniem miesięcy, grupa z kanałem, cykl raz/dzień/tydzień/miesiąc. Edytuj treść, zmień datę, wstrzymaj, wznów, anuluj. Sprawdź DM i jednokrotne odłożenie. |
+| Klub | Dodaj propozycje, wycofaj własną, otwórz rundę, ustaw widoczność wyników, zapisz i wycofaj głos, wybierz kanał karty, zamknij, wybierz aktualną lekturę, obejrzyj historię, utwórz spotkanie. Włącz/wyłącz subskrypcję DM; oddaj głos z DM. |
+| Pytanie dnia | Dodaj, wybierz, edytuj i usuń pytanie; wybierz kanał i czas, opublikuj teraz, wyłącz harmonogram. |
+| Auto Threads | Wybierz kanał, włącz, ustaw nazwę, powitanie i archiwizację, wyślij wiadomość, sprawdź wątek, wyłącz. |
+| Prywatność | Zwykły użytkownik nie może uruchomić operacji administracyjnych; nie widzi cudzych książek i przypomnień. DM klubowe są opt-in. |
+
+Uwagi: formularze korzystają z natywnych selektorów Discorda. Kalendarz terminów przyszłych obejmuje najbliższy rok, standardowa godzina ma krok pięciu minut; dokładne minuty dostępne w skrótach slash. Powiadomienia klubowe wysyłane są przy aktywnej rundzie, do pięciu subskrybentów na cykl harmonogramu; nieudany DM nie blokuje głosowania w kanale. Odłożenie dostarczonego przypomnienia tworzy nowe jednorazowe przypomnienie, nie zmienia cyklu oryginału. Przy cyklu miesięcznym brakujący dzień jest zastępowany ostatnim dniem miesiąca; cykle zachowują czas polski. Import podglądowy nie modyfikuje zapisanych danych do zatwierdzenia. Open Library pokazuje do 25 wydań w odpowiedzi na żądanie, preferując polskie spośród zwróconych wydań. Nie jest to pełny katalog wszystkich wydań. Goodreads RSS i LubimyCzytać nie są częścią tej iteracji.
+
+Testy automatyczne obejmują reguły danych, nie renderowanie formularzy przez klienta Discorda. Przed produkcyjnym udostępnieniem wykonaj powyższe testy na Discordzie.
