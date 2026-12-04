@@ -70,7 +70,7 @@ public sealed partial class SocialFeature
         var (c,members)=store.ReadSocial(d=>{var c=SocialRules.Challenge(d.Social,id,u.Id);return(c,d.Social.ChallengeMembers.Where(m=>m.Challenge==id).Select(m=>m.User).ToHashSet());});
         var joined=members.Contains(u.Id);var b=Back(u,"challenge");
         var body=$"{(c.Group?"Grupowe":"Osobiste")} • {Day(c.Start)} – {Day(c.End)}\nCel: {c.Target} {(c.Pages?"stron":"książek")}";
-        if(joined){var totals=await library.TotalsAsync(members,c.Start,c.End);var now=store.ReadSocial(d=>d.Social.ChallengeMembers.Where(m=>m.Challenge==id).Select(m=>m.User).ToHashSet());if(!now.SetEquals(members))throw new ArgumentException("Skład grupy się zmienił. Odśwież panel.");body+=$"\nPostęp: **{(c.Pages?totals.Pages:totals.Books)}/{c.Target}**";if(c.Group)body+=$"\nUczestnicy: {members.Count}";}
+        if(joined){var totals=c.Group?await SharedTotals(members,c.Start,c.End):await library.TotalsAsync(members,c.Start,c.End);var now=store.ReadSocial(d=>d.Social.ChallengeMembers.Where(m=>m.Challenge==id).Select(m=>m.User).ToHashSet());if(!now.SetEquals(members))throw new ArgumentException("Skład grupy się zmienił. Odśwież panel.");body+=$"\nPostęp: **{(c.Pages?totals.Pages:totals.Books)}/{c.Target}**";if(c.Group)body+=$"\nUczestnicy: {members.Count}";}
         if(c.Group&&joined)b.WithButton("Wycofaj swój wkład",Id(u,"challengeleave."+id),row:0);
         if(!c.Closed&&Today<=c.End){if(c.Group&&!joined)b.WithButton("Dołącz do wspólnego celu",Id(u,"challengejoin."+id),row:0);if(u.Id==c.Owner||c.Group&&Admin(u))b.WithButton("Zakończ",Id(u,"confirm.challenge."+id),ButtonStyle.Danger,row:0);}
         await Show(i,"🏆 "+c.Name,body,b);
