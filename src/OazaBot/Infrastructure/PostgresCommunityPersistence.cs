@@ -7,7 +7,7 @@ namespace OazaBot.Infrastructure;
 
 // Transitional persistence adapter: one active writer per guild; separate rows for large collections.
 // The existing application services still use snapshots. No cross-guild data is imported implicitly.
-public sealed class PostgresCommunityPersistence(string connectionString,ulong guildId)
+public sealed class PostgresCommunityPersistence(string connectionString,ulong guildId,bool separateLibrary=false)
 {
     private readonly string _scope=guildId.ToString(CultureInfo.InvariantCulture);
     private readonly DbContextOptions<StorageContext> _options=new DbContextOptionsBuilder<StorageContext>()
@@ -32,6 +32,16 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
             );
             CREATE INDEX IF NOT EXISTS oazabot_items_v1_owner ON oazabot_items_v1(scope,kind,owner);
             """);
+        if(separateLibrary)db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS oazabot_library_owners_v2 (
+                scope text NOT NULL REFERENCES oazabot_state_v1(scope), owner text NOT NULL, next_id integer NOT NULL,
+                PRIMARY KEY(scope,owner)
+            );
+            CREATE TABLE IF NOT EXISTS oazabot_library_v2 (
+                scope text NOT NULL, owner text NOT NULL, id integer NOT NULL, payload text NOT NULL,
+                PRIMARY KEY(scope,owner,id), FOREIGN KEY(scope,owner) REFERENCES oazabot_library_owners_v2(scope,owner)
+            );
+            """);
         using var tx=db.Database.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
         var state=db.States.AsNoTracking().SingleOrDefault(x=>x.Scope==_scope);
         if(state is null){
@@ -41,26 +51,45 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
                 : new CommunityData();
             if(importLegacy&&!File.Exists(legacyPath)&&!File.Exists(legacyChannelsPath))throw new FileNotFoundException("Legacy storage not found; import stopped.");
             if(importLegacy&&File.Exists(legacyChannelsPath))initial.EnabledChannels=Decode<HashSet<ulong>>(File.ReadAllText(legacyChannelsPath!));
-            Validate(initial);
+            Validate(initial,separateLibrary);
             db.States.Add(new StateRow{Scope=_scope,Revision=1,Payload=Core(initial)});
-            db.SaveChanges();db.Items.AddRange(Rows(initial));db.SaveChanges();tx.Commit();
+            db.SaveChanges();
+            if(separateLibrary){
+                db.LibraryOwners.AddRange(initial.Books.GroupBy(x=>x.Owner).Select(g=>new LibraryOwnerRow{Scope=_scope,Owner=g.Key.ToString(CultureInfo.InvariantCulture),NextId=g.Max(x=>x.Id)+1}));db.SaveChanges();
+                db.Library.AddRange(initial.Books.Select(x=>new LibraryRow{Scope=_scope,Owner=x.Owner.ToString(CultureInfo.InvariantCulture),Id=x.Id,Payload=Encode(x)}));db.SaveChanges();initial.Books.Clear();
+                db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});
+            }
+            db.Items.AddRange(Rows(initial));db.SaveChanges();tx.Commit();
             _revision=1;_initialized=true;return initial;
+        }
+        if(separateLibrary){
+            // A marker makes an older application fail closed instead of silently ignoring v2 libraries.
+            var migrated=db.Items.AsNoTracking().Any(x=>x.Scope==_scope&&x.Kind=="library-v2");
+            if(!migrated){
+                db.Database.ExecuteSqlInterpolated($"INSERT INTO oazabot_library_owners_v2(scope,owner,next_id) SELECT scope,owner,MAX(id)+1 FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book' GROUP BY scope,owner");
+                db.Database.ExecuteSqlInterpolated($"INSERT INTO oazabot_library_v2(scope,owner,id,payload) SELECT scope,owner,id,payload FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book'");
+                db.Database.ExecuteSqlInterpolated($"DELETE FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book'");
+                db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});db.SaveChanges();
+            }
         }
         var result=Decode<CommunityData>(state.Payload);
         result.Books.Clear();result.Reminders.Clear();result.ReminderDeliveries.Clear();
         foreach(var row in db.Items.AsNoTracking().Where(x=>x.Scope==_scope).OrderBy(x=>x.Id)){
             switch(row.Kind){
-                case "book":result.Books.Add(Decode<Book>(row.Payload));break;
+                case "book" when !separateLibrary:result.Books.Add(Decode<Book>(row.Payload));break;
+                case "library-v2" when separateLibrary:break;
                 case "reminder":result.Reminders.Add(Decode<Reminder>(row.Payload));break;
                 case "delivery":result.ReminderDeliveries.Add(Decode<ReminderDelivery>(row.Payload));break;
                 default:throw new InvalidDataException("Unknown item kind.");
             }
         }
-        Validate(result);tx.Commit();_revision=state.Revision;_initialized=true;return result;
+        Validate(result,separateLibrary);tx.Commit();_revision=state.Revision;_initialized=true;return result;
     }
-    private static void Validate(CommunityData d)
+    private static void Validate(CommunityData d,bool separateLibrary=false)
     {
-        var ids=d.Books.Select(x=>x.Id).Concat(d.Reminders.Select(x=>x.Id)).Concat(d.ReminderDeliveries.Select(x=>x.Id)).Concat(d.Proposals.Select(x=>x.Id)).ToArray();
+        if(separateLibrary&&d.Books.Any(x=>x.Id<=0))throw new InvalidDataException("Invalid library IDs.");
+        if(separateLibrary&&d.Books.GroupBy(x=>(x.Owner,x.Id)).Any(g=>g.Count()!=1))throw new InvalidDataException("Duplicate owner book IDs.");
+        var ids=(separateLibrary?Enumerable.Empty<int>():d.Books.Select(x=>x.Id)).Concat(d.Reminders.Select(x=>x.Id)).Concat(d.ReminderDeliveries.Select(x=>x.Id)).Concat(d.Proposals.Select(x=>x.Id)).ToArray();
         if(ids.Any(x=>x<=0)||ids.Distinct().Count()!=ids.Length||d.NextId<=ids.DefaultIfEmpty(0).Max())throw new InvalidDataException("Invalid identifiers in storage; migration stopped.");
     }
     private static string Core(CommunityData data)
@@ -85,6 +114,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     public void Save(CommunityData old,CommunityData next)
     {
         if(!_initialized)throw new InvalidOperationException("Storage is not initialized.");
+        if(separateLibrary&&(old.Books.Count!=0||next.Books.Count!=0))throw new InvalidOperationException("Use the owner-scoped library repository.");
         using var db=Context();using var tx=db.Database.BeginTransaction();
         // Compare and advance the revision before changing any rows. A stale writer must fail closed.
         var revision=_revision+1;var payload=Core(next);
@@ -102,10 +132,15 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     }
     private sealed class StateRow{public string Scope{get;set;}="";public long Revision{get;set;}public string Payload{get;set;}="";}
     private sealed class ItemRow{public string Scope{get;set;}="";public string Kind{get;set;}="";public int Id{get;set;}public string Owner{get;set;}="";public string Payload{get;set;}="";}
+    private sealed class LibraryOwnerRow{public string Scope{get;set;}="";public string Owner{get;set;}="";public int NextId{get;set;}}
+    private sealed class LibraryRow{public string Scope{get;set;}="";public string Owner{get;set;}="";public int Id{get;set;}public string Payload{get;set;}="";}
     private sealed class StorageContext(DbContextOptions<StorageContext> options):DbContext(options)
     {
+        public DbSet<LibraryOwnerRow> LibraryOwners=>Set<LibraryOwnerRow>();public DbSet<LibraryRow> Library=>Set<LibraryRow>();
         public DbSet<StateRow> States=>Set<StateRow>();public DbSet<ItemRow> Items=>Set<ItemRow>();
         protected override void OnModelCreating(ModelBuilder b){
+            b.Entity<LibraryOwnerRow>(e=>{e.ToTable("oazabot_library_owners_v2");e.HasKey(x=>new{x.Scope,x.Owner});e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Owner).HasColumnName("owner");e.Property(x=>x.NextId).HasColumnName("next_id");});
+            b.Entity<LibraryRow>(e=>{e.ToTable("oazabot_library_v2");e.HasKey(x=>new{x.Scope,x.Owner,x.Id});e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Owner).HasColumnName("owner");e.Property(x=>x.Id).HasColumnName("id").ValueGeneratedNever();e.Property(x=>x.Payload).HasColumnName("payload");});
             b.Entity<StateRow>(e=>{e.ToTable("oazabot_state_v1");e.HasKey(x=>x.Scope);e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Revision).HasColumnName("revision");e.Property(x=>x.Payload).HasColumnName("payload");});
             b.Entity<ItemRow>(e=>{e.ToTable("oazabot_items_v1");e.HasKey(x=>new{x.Scope,x.Kind,x.Id});e.Property(x=>x.Scope).HasColumnName("scope");e.Property(x=>x.Kind).HasColumnName("kind");e.Property(x=>x.Id).HasColumnName("id").ValueGeneratedNever();e.Property(x=>x.Owner).HasColumnName("owner");e.Property(x=>x.Payload).HasColumnName("payload");});
         }
