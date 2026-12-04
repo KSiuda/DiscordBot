@@ -19,6 +19,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("books","szczegoly","Szczegóły",[F("id","ID książki")]),
         new("books","usun","Usuń książkę",[F("id","ID książki do usunięcia")]),
         new("books","cel","Ustaw cel",[F("ksiazki","Liczba książek"),F("rok","Rok",false)]),
+        new("books","cel-wlasny","Własny cel",[F("ksiazki","Liczba książek"),F("rok","Rok",false)]),
         new("books","statystyki","Statystyki",[F("rok","Rok",false)]),
         new("books","strony","Uzupełnij liczbę stron",[F("id","Książka"),F("strony","Liczba stron")]),
         new("books","szukaj","Znajdź w katalogu",[F("query","Tytuł, autor lub ISBN",true,180)]),
@@ -38,6 +39,8 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("club","szukaj","Zaproponuj z katalogu",[F("query","Tytuł, autor lub ISBN",true,180)]),
         new("club","unvote","Wycofaj głos",[]),
         new("club","subscribe","Powiadomienia klubowe",[]),
+        new("club","visibility","Widoczność wyników",[],true),
+        new("club","current","Ustaw aktualną lekturę",[],true),
         new("club","wycofaj","Wycofaj propozycję",[F("id","ID propozycji")]),
         new("club","historia","Historia",[]),
         new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
@@ -197,6 +200,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             var choices=new List<(string,string)>{("Chcę przeczytać","planowana"),("Czytam","czytana"),("Przeczytana","przeczytana"),("Porzucona","porzucona")};
             Choice(modal,"Status książki","status",choices,field.Required);return;
         }
+        if(field.Id=="ksiazki"&&action.Id=="cel"){Choice(modal,"Cel książek",field.Id,new[]{12,24,36,50,52,75,100,150,200}.Select(n=>($"{n} książek",n.ToString())));return;}
         if(field.Id=="ksiazki"){modal.AddTextInput("Roczny cel książek","ksiazki",placeholder:"np. 52",maxLength:4);return;}
         if(field.Id=="rok"){var year=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year;Choice(modal,"Rok","rok",Enumerable.Range(0,20).Select(n=>((year-n).ToString(),(year-n).ToString())),field.Required);return;}
         if(field.Id=="ocena"){Choice(modal,"Ocena","ocena",Enumerable.Range(1,10).Reverse().Select(n=>($"{n}/10",n.ToString())));return;}
@@ -223,7 +227,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             values["data"]=Get("day")+" "+clock;
         }
         if(action.Module=="daily"&&action.Id=="ustaw")values["godzina"]=Get("hour")+":"+Get("minute");
-        return action.Id switch{"termin-dowolny"=>"termin","termin-grupowy-dowolny"=>"termin-grupowy","dodaj-dowolny"=>"dodaj",_=>action.Id};
+        return action.Id switch{"termin-dowolny"=>"termin","termin-grupowy-dowolny"=>"termin-grupowy","dodaj-dowolny"=>"dodaj","cel-wlasny"=>"cel",_=>action.Id};
     }
     private async Task Error(SocketInteraction interaction,Exception ex)
     {
