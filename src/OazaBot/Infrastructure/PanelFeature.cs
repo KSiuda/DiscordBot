@@ -11,7 +11,8 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private sealed record Action(string Module,string Id,string Label,Field[] Fields,bool Admin=false);
     private static Field F(string id,string label,bool required=true,int max=100)=>new(id,label,required,max);
     private static readonly Action[] Actions=[
-        new("books","dodaj","Dodaj ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("strony","Liczba stron"),F("status","Status",false)]),
+        new("books","szukaj","Dodaj z katalogu (Google Books / Open Library)",[F("query","Tytuł, autor lub ISBN",true,180)]),
+        new("books","dodaj","Dodaj ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("strony","Liczba stron (opcjonalnie)",false),F("status","Status",false)]),
         new("books","lista","Przeglądaj książki",[]),
         new("books","postep","Zapisz postęp",[F("id","ID książki"),F("strony","Przeczytane strony")]),
         new("books","status","Zmień status",[F("id","ID książki"),F("status","Nowy status")]),
@@ -22,7 +23,6 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("books","cel-wlasny","Własny cel",[F("ksiazki","Liczba książek"),F("rok","Rok",false)]),
         new("books","statystyki","Statystyki",[F("rok","Rok",false)]),
         new("books","strony","Uzupełnij liczbę stron",[F("id","Książka"),F("strony","Liczba stron")]),
-        new("books","szukaj","Znajdź w katalogu",[F("query","Tytuł, autor lub ISBN",true,180)]),
         new("books","import","Import Goodreads",[]),
         new("books","export","Eksport CSV",[]),
         new("reminders","dodaj","Za określony czas",[F("minuty","Za jaki czas"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
@@ -30,7 +30,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         
         new("reminders","dodaj-dowolny","Za dowolną liczbę minut",[F("minuty","Liczba minut"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
         new("reminders","lista","Moje przypomnienia",[]),
-        new("reminders","anuluj","Anuluj",[F("id","ID przypomnienia")]),
+        new("reminders","anuluj","Usuń przypomnienie",[F("id","ID przypomnienia")]),
         new("reminders","termin-grupowy","Przypomnienie grupowe",[F("kanal","Kanał"),F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)],true),
         
         new("reminders","lista-grupowa","Przypomnienia grupowe",[],true),
@@ -73,7 +73,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private static Embed EmbedFor(string title,string description)=>new EmbedBuilder().WithTitle(title).WithDescription(Clip(description,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
     private async Task<(Embed,MessageComponent)> Render(SocketGuildUser user,string route,string? result=null)
     {
-        var b=new ComponentBuilder();string title,description;
+        var b=PanelRows.Create();string title,description;
         if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
             description=route=="admin"?AdminSummary():route=="help"?"📚 Biblioteczka — wybierz półkę, wyszukaj książkę, zapisz postęp lub zaimportuj Goodreads.\n🔔 Przypomnienia — wybierz termin; bot przypomni przez DM.\n📖 Klub — proponuj książki i głosuj; możesz włączyć DM.\n🔒 Wszystkie panele są prywatne. Zamknij panel, gdy skończysz. Jeśli DM nie dochodzą, sprawdź ustawienia prywatności Discorda.":await HomeSummary(user);
@@ -111,7 +111,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         }
         if(route is "daily" or "threads")b.WithButton("Wstecz",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3).WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
-        return (EmbedFor(title,result is null?description:description+"\n\n"+result),b.Build());
+        return (EmbedFor(title,result is null?description:description+"\n\n"+result),PanelRows.Build(b));
     }
     private bool Authorized(SocketInteraction i,out SocketGuildUser user)
     {
@@ -233,7 +233,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private async Task Error(SocketInteraction interaction,Exception ex)
     {
         logger.LogWarning(ex,"Panel action failed");
-        var message=ex is ArgumentException or FormatException or OverflowException or InvalidOperationException?Clip(ex.Message,1000):"Nie udało się wykonać operacji.";
+        var message=ex is ArgumentException {ParamName:"row"}?"Nie udało się wyświetlić panelu. Otwórz go ponownie.":ex is ArgumentException or FormatException or OverflowException or InvalidOperationException?Clip(ex.Message,1000):"Nie udało się wykonać operacji.";
         try{if(interaction.HasResponded)await interaction.FollowupAsync(message,ephemeral:true,allowedMentions:AllowedMentions.None);else await interaction.RespondAsync(message,ephemeral:true,allowedMentions:AllowedMentions.None);}
         catch(Exception replyError){logger.LogWarning(replyError,"Panel error response failed");}
     }

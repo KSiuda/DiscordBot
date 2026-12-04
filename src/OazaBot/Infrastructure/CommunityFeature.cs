@@ -44,7 +44,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             Sub("ustaw", "Publikuj codziennie (czas polski)", Ch(), Opt("godzina", "HH:mm")),
             Sub("wylacz", "Wyłącz automatyczną publikację"));
         yield return Cmd("ksiazki", "Twoja prywatna biblioteczka", false,
-            Sub("dodaj", "Zapisz książkę", Opt("tytul", "Tytuł"), Opt("autor", "Autor"), Num("strony", "Liczba stron"), Opt("status","planowana / czytana / przeczytana / porzucona",required:false),Opt("data","Data ukończenia RRRR-MM-DD",required:false)),
+            Sub("dodaj", "Zapisz książkę", Opt("tytul", "Tytuł"), Opt("autor", "Autor"), Opt("strony", "Liczba stron (opcjonalnie)",ApplicationCommandOptionType.Integer,false), Opt("status","planowana / czytana / przeczytana / porzucona",required:false),Opt("data","Data ukończenia RRRR-MM-DD",required:false)),
             Sub("lista", "Lista książek z filtrami",Opt("status","Filtr statusu",required:false),Opt("szukaj","Tytuł lub autor",required:false),Opt("strona","Strona wyników",ApplicationCommandOptionType.Integer,false)),
             Sub("status","Zmień status",Num("id","ID książki"),Opt("status","Nowy status"),Opt("data","Data ukończenia RRRR-MM-DD",required:false)),
             Sub("postep","Zapisz przeczytane strony",Num("id","ID książki"),Num("strony","Przeczytane strony")),
@@ -229,7 +229,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         return new DateTimeOffset(noon,Warsaw.GetUtcOffset(noon));
     }
     private static int Year(ActionArgs sub)=>Arg(sub,"rok") is null ? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year:Range(sub,"rok",1900,9999);
-    private static string BookLine(Book b)=>$"#{b.Id} {b.Title} — {b.Author} | {b.Status} | {(b.Status=="przeczytana"?b.Pages:b.Progress)}/{b.Pages} s.{(b.Rating is {} r?$" | {r}/10":"")}";
+    private static string BookLine(Book b)=>$"#{b.Id} {b.Title} — {b.Author} | {b.Status} | {(b.Pages>0?$"{(b.Status=="przeczytana"?b.Pages:b.Progress)}/{b.Pages} s.":"nieznana liczba stron")}{(b.Rating is {} r?$" | {r}/10":"")}";
     private async Task<string> BookCommand(ActionArgs sub, SocketGuildUser user)
     {
         switch(sub.Name)
@@ -275,7 +275,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     d.Books[i]=b;return "Zapisano. "+BookLine(b);});
             default:
                 return await library.ChangeAsync(user.Id,d=>{if(d.Books.Count(b=>b.Owner==user.Id)>=5000)throw new ArgumentException("Limit 5000 wpisów.");
-                    var title=Text(sub,"tytul",180);var author=Text(sub,"autor",120);int pages=Range(sub,"strony",1,30000);
+                    var title=Text(sub,"tytul",180);var author=Text(sub,"autor",120);int pages=Arg(sub,"strony") is null?0:Range(sub,"strony",1,30000);
                     var state=Str(sub,"status").Length==0?"przeczytana":CommunityRules.BookStatus(Str(sub,"status"));
                     if(state!="przeczytana"&&Str(sub,"data").Length>0)throw new ArgumentException("Datę podaj tylko dla ukończonej książki.");
                     int id=d.NextId++;d.Books.Add(new Book(id,user.Id,title,author,pages,FinishedDate(Str(sub,"data")),state,state=="przeczytana"?pages:0));
