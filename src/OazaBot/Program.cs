@@ -12,11 +12,13 @@ if (!ulong.TryParse(builder.Configuration["Discord:GuildId"], out var guildId) |
 builder.Services.AddSingleton(new BotSettings(token, guildId));
 builder.Services.AddSingleton(new DiscordSocketClient(new DiscordSocketConfig
 {
-    GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMessages,
+    GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMessages | GatewayIntents.GuildMessageReactions,
     MessageCacheSize = 0
 }));
 var path = builder.Configuration["Storage:Path"] ?? "App_Data/autothreads.json";
 builder.Services.AddSingleton(new ChannelStore(Path.GetFullPath(path, builder.Environment.ContentRootPath)));
+builder.Services.AddSingleton(new CommunityStore(Path.GetFullPath(path, builder.Environment.ContentRootPath) + ".community.json"));
+builder.Services.AddSingleton<CommunityFeature>();
 builder.Services.AddSingleton<AutoThreadFeature>();
 builder.Services.AddSingleton<BotState>();
 builder.Services.AddHostedService<DiscordBotService>();
