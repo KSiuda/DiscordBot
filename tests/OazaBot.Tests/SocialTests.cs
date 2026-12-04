@@ -80,12 +80,12 @@ public sealed class SocialTests
             var store=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));
             var repo=new LibraryRepository(store,new PostgresLibraryRepository(connection,guild));
             foreach(ulong owner in new ulong[]{1,2,3})await repo.ChangeAsync(owner,d=>{d.Books.Add(Book(d.NextId++,owner));return true;});
-            await store.ChangeAsync(d=>{SocialRules.SetProfile(d.Social,1,new(true,true,true));SocialRules.SetProfile(d.Social,2,new(false,false,true));return true;});
+            await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,1,new(true,true,true));SocialRules.SetProfile(d.Social,2,new(false,false,true));return true;});
             var reopened=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));
-            var owners=reopened.Read(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
+            var owners=reopened.ReadSocial(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
             Assert.Equal(new ReadingTotals(2,2,400),await repo.TotalsAsync(owners,Start,End));
-            Assert.True(reopened.Read(d=>SocialRules.PublicProfile(d.Social,1).ShareLibrary));
-            Assert.Throws<ArgumentException>(()=>reopened.Read(d=>SocialRules.PublicProfile(d.Social,3)));
+            Assert.True(reopened.ReadSocial(d=>SocialRules.PublicProfile(d.Social,1).ShareLibrary));
+            Assert.Throws<ArgumentException>(()=>reopened.ReadSocial(d=>SocialRules.PublicProfile(d.Social,3)));
             var backup=await reopened.ExportAsync(guild,new ChannelStore(path,reopened));Assert.Equal(2,backup.Community.Social.Profiles.Count);
         }finally{
             await using var db=new NpgsqlConnection(connection);await db.OpenAsync();
