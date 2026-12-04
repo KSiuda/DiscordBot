@@ -8,9 +8,11 @@ public sealed record BingoBoard(int Id,string Name,string[] Categories,DateOnly 
 public sealed record BingoEntry(int Board,ulong Owner,int Cell,int BookId,string Title,string Author,string? Cover);
 public sealed record ReadingChallenge(int Id,ulong Owner,string Name,bool Group,bool Pages,int Target,DateOnly Start,DateOnly End,bool Closed=false);
 public sealed record ChallengeMember(int Challenge,ulong User);
+public sealed record ContestWatch(ulong Channel,string Filter,string[] Seen);
 public sealed record ReadingTotals(int Readers,long Books,long Pages);
 public sealed class SocialData
 {
+    public ContestWatch? ContestWatch{get;set;}
     public Dictionary<ulong,ReaderProfile> Profiles{get;set;}=[];
     public List<BuddyGroup> Buddies{get;set;}=[];
     public List<BuddyMember> BuddyMembers{get;set;}=[];
@@ -18,7 +20,7 @@ public sealed class SocialData
     public List<BingoEntry> BingoEntries{get;set;}=[];
     public List<ReadingChallenge> Challenges{get;set;}=[];
     public List<ChallengeMember> ChallengeMembers{get;set;}=[];
-    public SocialData Snapshot(bool includeEntries=true)=>new(){Profiles=new(Profiles),Buddies=new(Buddies),BuddyMembers=new(BuddyMembers),Boards=Boards.Select(x=>x with{Categories=[..x.Categories]}).ToList(),BingoEntries=includeEntries?new(BingoEntries):[],Challenges=new(Challenges),ChallengeMembers=new(ChallengeMembers)};
+    public SocialData Snapshot(bool includeEntries=true)=>new(){ContestWatch=ContestWatch is {} watch?watch with{Seen=[..watch.Seen]}:null,Profiles=new(Profiles),Buddies=new(Buddies),BuddyMembers=new(BuddyMembers),Boards=Boards.Select(x=>x with{Categories=[..x.Categories]}).ToList(),BingoEntries=includeEntries?new(BingoEntries):[],Challenges=new(Challenges),ChallengeMembers=new(ChallengeMembers)};
 }
 public static class SocialRules
 {
@@ -51,7 +53,7 @@ public static class SocialRules
     public static void JoinBuddy(SocialData d,int id,ulong owner){
         var b=Buddy(d,id);if(b.Closed)throw new ArgumentException("Lektura zakończona.");
         if(d.BuddyMembers.Any(x=>x.Group==id&&x.User==owner))return;
-        if(d.BuddyMembers.Count(x=>x.Group==id)>=100||d.BuddyMembers.Count(x=>x.User==owner)>=50)throw new ArgumentException("Limit uczestnictwa.");
+        if(d.BuddyMembers.Count>=25000||d.BuddyMembers.Count(x=>x.Group==id)>=100||d.BuddyMembers.Count(x=>x.User==owner)>=50)throw new ArgumentException("Limit uczestnictwa.");
         d.BuddyMembers.Add(new(id,owner));
     }
     public static void SetProgress(SocialData d,int id,ulong owner,int percent){
@@ -87,7 +89,7 @@ public static class SocialRules
     public static void JoinChallenge(SocialData d,int id,ulong owner,DateOnly today){
         var c=Challenge(d,id,owner);if(!c.Group||c.Closed||today>c.End)throw new ArgumentException("Wyzwanie zamknięte.");
         if(d.ChallengeMembers.Any(x=>x.Challenge==id&&x.User==owner))return;
-        if(d.ChallengeMembers.Count(x=>x.Challenge==id)>=2500||d.ChallengeMembers.Count(x=>x.User==owner)>=50)throw new ArgumentException("Limit uczestnictwa.");
+        if(d.ChallengeMembers.Count>=25000||d.ChallengeMembers.Count(x=>x.Challenge==id)>=2500||d.ChallengeMembers.Count(x=>x.User==owner)>=50)throw new ArgumentException("Limit uczestnictwa.");
         d.ChallengeMembers.Add(new(id,owner));
     }
     public static void Erase(SocialData d,ulong owner){
