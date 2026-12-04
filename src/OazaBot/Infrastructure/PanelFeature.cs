@@ -143,7 +143,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(p[2]=="vote"){
                 await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
                 var round=p[3].Split('-')[0];
-                var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out int id)&&store.Change(d=>d.RoundId==round&&CommunityRules.Vote(d,user.Id,id));
+                var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out int id)&&await store.ChangeAsync(d=>d.RoundId==round&&CommunityRules.Vote(d,user.Id,id));
                 var (e,c)=await Render(user,"club",ok?"✓ Zapisano głos.":"Głosowanie niedostępne.");
                 await component.ModifyOriginalResponseAsync(m=>{m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
             }
