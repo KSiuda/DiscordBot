@@ -5,6 +5,7 @@ using OazaBot.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
 
+[Collection("PostgreSQL schema")]
 public sealed class StoragePerformanceTests(ITestOutputHelper output)
 {
     [Fact]
