@@ -3,7 +3,7 @@ using Discord.WebSocket;
 using System.Globalization;
 namespace OazaBot.Infrastructure;
 
-public sealed class CommunityFeature(DiscordSocketClient client, BotSettings settings, CommunityStore store,
+public sealed class CommunityFeature(DiscordSocketClient client, BotSettings settings, CommunityStore store, LibraryRepository library,
     ChannelStore channels, ILogger<CommunityFeature> logger)
 {
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
@@ -143,7 +143,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             {
                 "przypomnienie" => ReminderCommand(sub, user),
                 "pytaniednia" => DailyCommand(sub, user),
-                "ksiazki" => BookCommand(sub, user),
+                "ksiazki" => await BookCommand(sub, user),
                 "klub-komendy" => await ClubCommand(sub, user),
                 _ => "Nieznana komenda."
             };
@@ -167,7 +167,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     }
     public Task<string> ExecutePanelAsync(string module, ActionArgs args, SocketGuildUser user) => module switch
     {
-        "books" => Task.FromResult(BookCommand(args,user)),
+        "books" => BookCommand(args,user),
         "reminders" => Task.FromResult(ReminderCommand(args,user)),
         "club" => ClubCommand(args,user),
         "daily" => Task.FromResult(DailyCommand(args,user)),
@@ -230,32 +230,32 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     }
     private static int Year(ActionArgs sub)=>Arg(sub,"rok") is null ? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year:Range(sub,"rok",1900,9999);
     private static string BookLine(Book b)=>$"#{b.Id} {b.Title} — {b.Author} | {b.Status} | {(b.Status=="przeczytana"?b.Pages:b.Progress)}/{b.Pages} s.{(b.Rating is {} r?$" | {r}/10":"")}";
-    private string BookCommand(ActionArgs sub, SocketGuildUser user)
+    private async Task<string> BookCommand(ActionArgs sub, SocketGuildUser user)
     {
         switch(sub.Name)
         {
             case "lista":
                 var status=Str(sub,"status");if(status.Length>0)status=CommunityRules.BookStatus(status);
                 var query=Str(sub,"szukaj");int page=Arg(sub,"strona") is null?1:Range(sub,"strona",1,500);
-                return store.Read(d=>{var books=d.Books.Where(b=>b.Owner==user.Id && (status.Length==0||b.Status==status) &&
+                return await library.ReadAsync(user.Id,d=>{var books=d.Books.Where(b=>b.Owner==user.Id && (status.Length==0||b.Status==status) &&
                     (b.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||b.Author.Contains(query,StringComparison.OrdinalIgnoreCase))).OrderByDescending(b=>b.Id).ToArray();
                     return $"📚 {books.Length} wpisów • strona {page}/{Math.Max(1,(books.Length+9)/10)}\n"+string.Join("\n",books.Skip((page-1)*10).Take(10).Select(BookLine));});
-            case "usun":return store.Change(d=>d.Books.RemoveAll(b=>b.Id==Int(sub,"id")&&b.Owner==user.Id))>0?"Usunięto.":"Nie znaleziono.";
-            case "szczegoly":return store.Read(d=>{var b=d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));return b is null?"Nie znaleziono.":BookLine(b)+(b.Status=="przeczytana"?$"\nUkończono: {(b.Finished==DateTimeOffset.MinValue?"brak daty":b.Finished.ToString("yyyy-MM-dd"))}":"")+(b.Note.Length>0?$"\nNotatka: {b.Note}":"");});
+            case "usun":return (await library.ChangeAsync(user.Id,d=>d.Books.RemoveAll(b=>b.Id==Int(sub,"id")&&b.Owner==user.Id)))>0?"Usunięto.":"Nie znaleziono.";
+            case "szczegoly":return await library.ReadAsync(user.Id,d=>{var b=d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));return b is null?"Nie znaleziono.":BookLine(b)+(b.Status=="przeczytana"?$"\nUkończono: {(b.Finished==DateTimeOffset.MinValue?"brak daty":b.Finished.ToString("yyyy-MM-dd"))}":"")+(b.Note.Length>0?$"\nNotatka: {b.Note}":"");});
             case "cel":
                 var goalYear=Year(sub);var goal=Range(sub,"ksiazki",1,5000);
                 store.Change(d=>d.ReadingGoals[CommunityRules.GoalKey(user.Id,goalYear)]=goal);return $"Cel {goalYear}: {goal} książek.";
             case "statystyki":
                 int year=Year(sub);
-                return store.Read(d=>{var stat=CommunityRules.Stats(d,user.Id,year);
+                return await library.ReadAsync(user.Id,d=>{var stat=CommunityRules.Stats(d,user.Id,year);
                     var own=d.Books.Where(b=>b.Owner==user.Id).ToArray();var rated=own.Where(b=>b.Status=="przeczytana"&&b.Finished.Year==year&&b.Rating.HasValue).Select(b=>b.Rating!.Value).ToArray();
-                    var g=d.ReadingGoals.GetValueOrDefault(CommunityRules.GoalKey(user.Id,year));
+                    var g=store.Read(core=>core.ReadingGoals.GetValueOrDefault(CommunityRules.GoalKey(user.Id,year)));
                     return $"📚 {year}: {stat.Count} książek, {stat.Pages} stron.\nŚrednia ocena: {(rated.Length==0?"—":rated.Average().ToString("0.0"))}/10\nCzytam: {own.Count(b=>b.Status=="czytana")}, planuję: {own.Count(b=>b.Status=="planowana")}"+(g>0?$"\nCel: {stat.Count}/{g} ({Math.Round(100.0*stat.Count/g)}%)":"");});
             case "strony":
             case "status":
             case "postep":
             case "ocena":
-                return store.Change(d=>{int i=d.Books.FindIndex(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));if(i<0)return "Nie znaleziono.";
+                return await library.ChangeAsync(user.Id,d=>{int i=d.Books.FindIndex(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));if(i<0)return "Nie znaleziono.";
                     var b=d.Books[i];
                     if(sub.Name=="strony"){var pages=Range(sub,"strony",1,30000);b=b with {Pages=pages,Progress=b.Status=="przeczytana"?pages:Math.Min(b.Progress,pages)};}
                     else if(sub.Name=="status"){
@@ -274,7 +274,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     }
                     d.Books[i]=b;return "Zapisano. "+BookLine(b);});
             default:
-                return store.Change(d=>{if(d.Books.Count(b=>b.Owner==user.Id)>=5000)throw new ArgumentException("Limit 5000 wpisów.");
+                return await library.ChangeAsync(user.Id,d=>{if(d.Books.Count(b=>b.Owner==user.Id)>=5000)throw new ArgumentException("Limit 5000 wpisów.");
                     var title=Text(sub,"tytul",180);var author=Text(sub,"autor",120);int pages=Range(sub,"strony",1,30000);
                     var state=Str(sub,"status").Length==0?"przeczytana":CommunityRules.BookStatus(Str(sub,"status"));
                     if(state!="przeczytana"&&Str(sub,"data").Length>0)throw new ArgumentException("Datę podaj tylko dla ukończonej książki.");
