@@ -196,33 +196,34 @@ public sealed partial class PanelFeature
         =>await Update(c,"Potwierdź",text,PanelRows.Confirmation(Uid(u,"confirm."+route+"."+key),route=="reminders"&&key.StartsWith("remove-")?Uid(u,"remdetail."+key[7..]):Id(u.Id,"nav",route),route=="reminders"&&key.StartsWith("remove-")?"Tak, usuń przypomnienie":"Tak, potwierdzam"));
     private static string DateRoute(string mode)=>mode is "reminder" or "group"||mode.StartsWith("reschedule-")?"reminders":mode=="daily"?"daily":"club";
     private void CheckDateAccess(SocketGuildUser user,string mode){if(mode.StartsWith("reschedule-")){GetReminder(user,int.Parse(mode[11..]));return;}if(mode!="reminder"&&!Admin(user))throw new ArgumentException("Brak uprawnień.");}
-    private async Task Calendar(SocketMessageComponent c,SocketGuildUser u,string mode,DateOnly month)
+    private async Task Calendar(SocketMessageComponent c,SocketGuildUser u,string mode,DateOnly start)
     {
         CheckDateAccess(u,mode);
-        var now=Today;month=new DateOnly(month.Year,month.Month,1);var last=now.AddYears(1);
-        if(month<new DateOnly(now.Year,now.Month,1)||month>last)throw new ArgumentException("Wybierz termin w ciągu roku.");
-        var b=Back(u,DateRoute(mode));int first=Math.Max(1,month==new DateOnly(now.Year,now.Month,1)?now.Day:1);
-        var days=Enumerable.Range(first,DateTime.DaysInMonth(month.Year,month.Month)-first+1).Select(i=>new DateOnly(month.Year,month.Month,i)).Where(d=>d<=last).ToArray();
-        int row=0;foreach(var group in days.Chunk(25)){var select=new SelectMenuBuilder().WithCustomId(Uid(u,"date."+mode+"."+row)).WithPlaceholder("Wybierz dzień");
-            foreach(var day in group)select.AddOption((day==now?"Dzisiaj — ":day==now.AddDays(1)?"Jutro — ":"")+day.ToString("dddd, d MMMM",Polish),DateKey(day));b.WithSelectMenu(select,row:row++);}
-        b.WithButton("◀ Miesiąc",Uid(u,"calendar."+mode+"."+DateKey(month.AddMonths(-1))),ButtonStyle.Secondary,disabled:month<=now.AddDays(1-now.Day),row:2)
-         .WithButton("Miesiąc ▶",Uid(u,"calendar."+mode+"."+DateKey(month.AddMonths(1))),ButtonStyle.Secondary,disabled:month.AddMonths(1)>last,row:2);
-        if(mode=="round")b.WithButton("Bez terminu",Uid(u,"roundnone"),row:3);
-        await Update(c,"📅 "+month.ToString("MMMM yyyy",Polish),"Wybierz dzień. Czas polski.",b);
+        var now=Today;var last=now.AddYears(1);
+        var days=DateWindow.Forward(start,now,last);
+        var b=Back(u,DateRoute(mode));
+        var select=new SelectMenuBuilder().WithCustomId(Uid(u,"date."+mode+".0")).WithPlaceholder("Wybierz dzień");
+        foreach(var day in days)select.AddOption((day==now?"Dzisiaj — ":day==now.AddDays(1)?"Jutro — ":"")+day.ToString("dddd, d MMMM",Polish),DateKey(day));
+        b.WithSelectMenu(select,row:0);
+        b.WithButton("◀ 2 tygodnie",Uid(u,"calendar."+mode+"."+DateKey(days[0].AddDays(-DateWindow.Size))),ButtonStyle.Secondary,disabled:days[0]<=now,row:1)
+         .WithButton("2 tygodnie ▶",Uid(u,"calendar."+mode+"."+DateKey(days[^1].AddDays(1))),ButtonStyle.Secondary,disabled:days[^1]>=last,row:1);
+        if(mode=="round")b.WithButton("Bez terminu",Uid(u,"roundnone"),row:2);
+        await Update(c,"📅 Wybierz datę",$"{days[0]:dd.MM.yyyy} – {days[^1]:dd.MM.yyyy}\nCzas polski.",b);
     }
-    private async Task PastCalendar(SocketMessageComponent c,SocketGuildUser u,int book,DateOnly month)
+    private async Task PastCalendar(SocketMessageComponent c,SocketGuildUser u,int book,DateOnly end)
     {
         if(!c.HasResponded)await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());
         if((await library.GetAsync(u.Id,book))?.Status!="przeczytana")throw new ArgumentException("Książka niedostępna.");
-        month=new DateOnly(month.Year,month.Month,1);var now=Today;if(month>now||month.Year<1900)throw new ArgumentException("Data poza zakresem.");
-        var b=Back(u,"books");var days=Enumerable.Range(1,DateTime.DaysInMonth(month.Year,month.Month)).Select(i=>month.AddDays(i-1)).Where(d=>d<=now).ToArray();int row=0;
-        foreach(var group in days.Chunk(25)){var select=new SelectMenuBuilder().WithCustomId(Uid(u,"pastday."+book+"."+row)).WithPlaceholder("Wybierz dzień ukończenia");
-            foreach(var day in group)select.AddOption((day==now?"Dzisiaj — ":day==now.AddDays(-1)?"Wczoraj — ":"")+day.ToString("dddd, d MMMM",Polish),DateKey(day));b.WithSelectMenu(select,row:row++);}
-        b.WithButton("◀ Miesiąc",Uid(u,"pastcalendar."+book+"."+DateKey(month.AddMonths(-1))),ButtonStyle.Secondary,disabled:month.Year==1900&&month.Month==1,row:2)
-         .WithButton("Miesiąc ▶",Uid(u,"pastcalendar."+book+"."+DateKey(month.AddMonths(1))),ButtonStyle.Secondary,disabled:month.AddMonths(1)>now,row:2);
-        b.WithButton("◀ Rok",Uid(u,"pastcalendar."+book+"."+DateKey(month.AddYears(-1))),ButtonStyle.Secondary,disabled:month.Year==1900,row:3)
-         .WithButton("Rok ▶",Uid(u,"pastcalendar."+book+"."+DateKey(month.AddYears(1))),ButtonStyle.Secondary,disabled:month.AddYears(1)>now,row:3);
-        await Update(c,"📅 "+month.ToString("MMMM yyyy",Polish),"Kiedy ukończono książkę?",b);
+        var now=Today;var first=new DateOnly(1900,1,1);
+        var days=DateWindow.Backward(end,first,now);var b=Back(u,"books");
+        var select=new SelectMenuBuilder().WithCustomId(Uid(u,"pastday."+book+".0")).WithPlaceholder("Wybierz dzień ukończenia");
+        foreach(var day in days.Reverse())select.AddOption((day==now?"Dzisiaj — ":day==now.AddDays(-1)?"Wczoraj — ":"")+day.ToString("dddd, d MMMM",Polish),DateKey(day));
+        b.WithSelectMenu(select,row:0);
+        b.WithButton("◀ 2 tygodnie",Uid(u,"pastcalendar."+book+"."+DateKey(days[0].AddDays(-1))),ButtonStyle.Secondary,disabled:days[0]<=first,row:1)
+         .WithButton("2 tygodnie ▶",Uid(u,"pastcalendar."+book+"."+DateKey(days[^1].AddDays(DateWindow.Size))),ButtonStyle.Secondary,disabled:days[^1]>=now,row:1);
+        b.WithButton("◀ Rok",Uid(u,"pastcalendar."+book+"."+DateKey(days[^1].AddYears(-1))),ButtonStyle.Secondary,disabled:days[0]<=first,row:2)
+         .WithButton("Rok ▶",Uid(u,"pastcalendar."+book+"."+DateKey(days[^1].AddYears(1))),ButtonStyle.Secondary,disabled:days[^1]>=now,row:2);
+        await Update(c,"📅 Data ukończenia",$"{days[0]:dd.MM.yyyy} – {days[^1]:dd.MM.yyyy}",b);
     }
     private async Task DateForm(SocketMessageComponent c,SocketGuildUser u,string mode,string key)
     {
