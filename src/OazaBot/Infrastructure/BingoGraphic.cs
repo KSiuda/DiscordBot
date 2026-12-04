@@ -51,7 +51,7 @@ public sealed class BingoGraphic(IHttpClientFactory factory)
             Rect(0,0,width,height,"#18232b");Text(20,35,BookIdentity.Clip(board.Name,Math.Max(25,n*12)),26,"#f5d894");
             Text(20,62,$"Oaza Czytelników • {entries.Count}/{board.Categories.Length} • Linie: {SocialRules.Lines(board,entries)}",17,"#e1e9ed");
             for(int i=0;i<board.Categories.Length;i++){
-                int x=pad+i%n*w,y=80+i/n*w*0+i/n*h;var entry=entries.FirstOrDefault(e=>e.Cell==i);
+                int x=pad+i%n*w,y=80+i/n*h;var entry=entries.FirstOrDefault(e=>e.Cell==i);
                 Rect(x,y,w-8,h-8,entry is null?"#33434c":"#3f645e");Wrapped(x+10,y+23,board.Categories[i],22,3,14,"#fff2cb");
                 if(entry is null){Text(x+10,y+145,"Do przeczytania",16,"#c0cdd4");continue;}
                 if(covers?.GetValueOrDefault(i) is {} cover){xml.WriteStartElement("image");Attr("x",x+37);Attr("y",y+68);Attr("width",130);Attr("height",165);Attr("preserveAspectRatio","xMidYMid meet");xml.WriteAttributeString("href",cover);xml.WriteEndElement();}
