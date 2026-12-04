@@ -1,16 +1,15 @@
-# OazaBot v0.1.0 — MVP
+# OazaBot v0.1.0
 
-Bot Discorda dla Oazy Czytelników. ASP.NET Core .NET 10 + Discord.Net, jeden proces, jeden serwer, trwała konfiguracja JSON. Nie wymaga Message Content Intent i nie zapisuje treści wiadomości.
+Bot Discorda dla Oazy Czytelników. .NET 10 + Discord.Net. Jeden serwer, jedna instancja, konfiguracja JSON. Nie zapisuje treści wiadomości ani nie wymaga Message Content Intent.
 
-## Konfiguracja Discorda
+## Discord
 
-1. https://discord.com/developers/applications → New Application → OazaBot.
-2. Bot → Reset Token. Zachowaj token lokalnie; nie wklejaj do czatu ani repozytorium.
-3. Installation → Guild Install → scopes `bot` i `applications.commands`. Uprawnienia: View Channels, Send Messages, Create Public Threads, Read Message History. Nie nadawaj Administrator.
-4. Zainstaluj bota na serwerze testowym. Włącz tryb deweloperski Discorda i skopiuj ID serwera.
-5. Nie trzeba włączać Message Content Intent, Server Members Intent ani Presence Intent.
+1. https://discord.com/developers/applications → New Application.
+2. Bot → Reset Token. Zachowaj token lokalnie.
+3. Installation → Guild Install → bot, applications.commands. Uprawnienia: View Channels, Send Messages, Create Public Threads, Read Message History. Bez Administrator.
+4. Zainstaluj na serwerze testowym i skopiuj ID serwera w trybie deweloperskim.
 
-## Uruchomienie lokalne (.NET 10 SDK)
+## Uruchomienie lokalne
 
 ```bash
 dotnet user-secrets set "Discord:Token" "TWOJ_TOKEN" --project src/OazaBot
@@ -18,35 +17,32 @@ dotnet user-secrets set "Discord:GuildId" "ID_SERWERA" --project src/OazaBot
 dotnet run --project src/OazaBot
 ```
 
-Alternatywnie użyj zmiennych środowiskowych Discord__Token i Discord__GuildId. Nie dodawaj tokenu do appsettings.json.
+Użyj SDK .NET 10 i środowiska Development dla user secrets (np. ustaw ASPNETCORE_ENVIRONMENT=Development). Alternatywnie zmienne środowiskowe Discord__Token i Discord__GuildId. Nigdy nie commituj tokenu.
 
-Po połączeniu bot rejestruje komendę na skonfigurowanym serwerze. Użytkownik z Manage Server może użyć:
-
+Komendy dla użytkowników z Manage Server:
 - /autothread enable kanal:#test-bota
 - /autothread disable kanal:#test-bota
 - /autothread list
 
-Bot tworzy publiczny wątek "Dyskusja – nazwa_użytkownika" pod nową zwykłą wiadomością użytkownika na włączonym kanale; pomija boty, webhooki, odpowiedzi i stare wiadomości. Archiwizacja po dobie nieaktywności. Można włączyć kilka kanałów.
+Bot tworzy publiczne wątki pod nowymi zwykłymi wiadomościami na włączonych kanałach. Pomija boty, webhooki, odpowiedzi i wiadomości wewnątrz wątków. Archiwizacja po dobie nieaktywności.
 
 ## MonsterASP
 
-- Osobna witryna ASP.NET Core z .NET 10. Ustaw Discord__Token, Discord__GuildId w konfiguracji środowiska. Storage__Path powinien wskazywać na trwały, zapisywalny plik poza katalogiem nadpisywanym podczas wdrożeń i poza wwwroot. Domyślnie App_Data/autothreads.json.
-- Opublikuj: `dotnet publish src/OazaBot/OazaBot.csproj -c Release -o publish` lub pobierz artefakt z CI. SDK Web generuje web.config dla IIS.
-- Włącz AlwaysRunning i potwierdź z supportem dostęp do wss://gateway.discord.gg oraz HTTPS Discord API: https://help.monsterasp.net/websites/configuration/always-running
-- Uruchom tylko jedną instancję. /health/live oraz /health/ready (200 = Gateway połączony i komenda zarejestrowana, 503 = niegotowy). Health check nie testuje tworzenia wątków.
-- Wiadomości wysłane podczas przerwy mogą zostać pominięte. Kolejka 512 elementów odrzuca nowe zadania po zapełnieniu (z logiem ostrzeżenia). JSON nie jest magazynem dla wielu instancji.
+Utwórz witrynę ASP.NET Core .NET 10, ustaw Discord__Token i Discord__GuildId. Storage__Path musi wskazywać na trwały, zapisywalny plik poza wwwroot i katalogiem nadpisywanym podczas wdrożeń. Domyślnie App_Data/autothreads.json. Włącz AlwaysRunning i potwierdź dostęp do wss://gateway.discord.gg oraz HTTPS Discord API.
+
+Publikacja: dotnet publish src/OazaBot/OazaBot.csproj -c Release -o publish. CI publikuje artefakt, nie wdraża automatycznie.
+Health checks: /health/live i /health/ready. Ready nie sprawdza realnego tworzenia wątków.
+Kolejka 512 elementów odrzuca nowe zadania po zapełnieniu; wiadomości podczas przerwy mogą zostać pominięte. JSON nie jest magazynem dla wielu instancji.
 
 ## Testy
 
-`dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj`
+dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj
 
-Test ręczny: włącz kanał, wyślij wiadomość, sprawdź wątek; sprawdź inny kanał i wiadomości wewnątrz wątku; wyłącz kanał, sprawdź nową wiadomość; uruchom ponownie i sprawdź konfigurację. Sprawdź uprawnienia zwykłego użytkownika i bota.
+Test ręczny: włącz kanał, wyślij wiadomość, sprawdź wątek, sprawdź inny kanał i wiadomości w wątku, wyłącz kanał i sprawdź restart. Zweryfikuj uprawnienia zwykłego użytkownika.
 
 ## Roadmapa
 
-- v0.2: ustawienia archiwizacji i szablonów, Starboard, przypomnienia, pytanie dnia.
+- v0.2: ustawienia archiwizacji, Starboard, przypomnienia.
 - v0.3: feed konkursów literackich.
 - v0.4: bingo, biblioteczki, recenzje, klub książki.
-- v0.5: sprinty pisarskie, cele i beta-czytelnicy.
-
-CI buduje projekt, uruchamia testy i publikuje artefakt. Nie wdraża automatycznie na MonsterASP.
+- v0.5: sprinty pisarskie i beta-czytelnicy.

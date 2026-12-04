@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/App_Data/
+**/appsettings.Local.json
+.vs/
+.idea/
+*.user
+*.pubxml.user
+.env
+publish/
