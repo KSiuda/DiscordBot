@@ -20,7 +20,7 @@ public sealed partial class PanelFeature
         var stats=CommunityRules.Stats(d,user.Id,LocalYear);
         var goal=d.ReadingGoals.GetValueOrDefault(CommunityRules.GoalKey(user.Id,LocalYear));
         var active=d.Books.Count(b=>b.Owner==user.Id&&b.Status=="czytana");
-        var reminder=d.Reminders.Where(r=>r.Owner==user.Id&&r.Channel==0).OrderBy(r=>r.Due).FirstOrDefault();
+        var reminder=d.Reminders.Where(r=>r.Owner==user.Id&&r.Channel==0&&!r.Paused).OrderBy(r=>r.Due).FirstOrDefault();
         return $"**Twój rok {LocalYear}**\n📚 {stats.Count} książek • {stats.Pages} stron\nCzytasz: {active}"+(goal>0?$" • Cel: {stats.Count}/{goal}":"")+
             (reminder is null?"\n\nBrak nadchodzących przypomnień.":$"\n\n🔔 {Clip(reminder.Text,150)} • <t:{reminder.Due.ToUnixTimeSeconds()}:R>")+
             (d.VotingOpen?$"\n📖 Głosowanie klubowe: {Clip(d.RoundName,100)}":"");
@@ -148,17 +148,19 @@ public sealed partial class PanelFeature
         var list=store.Read(d=>d.Reminders.Where(r=>group?r.Channel!=0:r.Owner==user.Id&&r.Channel==0).OrderBy(r=>r.Due).ToArray());
         page=Math.Clamp(page,0,Math.Max(0,(list.Length-1)/20));var b=Back(user,"reminders");var slice=list.Skip(page*20).Take(20).ToArray();
         if(slice.Length>0){var menu=new SelectMenuBuilder().WithCustomId(Uid(user,"reminder")).WithPlaceholder("Wybierz przypomnienie");
-            foreach(var x in slice)menu.AddOption(Short(x.Text),x.Id.ToString(),TimeZoneInfo.ConvertTime(x.Due,Warsaw).ToString("dd.MM.yyyy HH:mm"));b.WithSelectMenu(menu);}
+            foreach(var x in slice)menu.AddOption(Short(x.Text),x.Id.ToString(),(x.Paused?"Wstrzymane • ":"")+TimeZoneInfo.ConvertTime(x.Due,Warsaw).ToString("dd.MM.yyyy HH:mm"));b.WithSelectMenu(menu);}
         Pager(b,user,"reminders."+(group?"group":"own"),page,list.Length);
-        await Update(component,"🔔 Przypomnienia",list.Length==0?"Nie masz aktywnych przypomnień.":string.Join("\n",slice.Select(x=>$"• <t:{x.Due.ToUnixTimeSeconds()}:R> — {Short(x.Text,100)}")),b);
+        await Update(component,"🔔 Przypomnienia",list.Length==0?"Nie masz aktywnych przypomnień.":string.Join("\n",slice.Select(x=>$"• <t:{x.Due.ToUnixTimeSeconds()}:R> — {Short(x.Text,100)}{(x.Paused?" (wstrzymane)":"")}")),b);
     }
     private Reminder GetReminder(SocketGuildUser user,int id)=>store.Read(d=>d.Reminders.FirstOrDefault(r=>r.Id==id&&(r.Owner==user.Id||r.Channel!=0&&Admin(user))))??throw new ArgumentException("Przypomnienie nie istnieje.");
     private async Task ReminderDetail(SocketMessageComponent c,SocketGuildUser u,int id)
     {
         var r=GetReminder(u,id);var b=Back(u,"reminders").WithButton("Edytuj treść",Uid(u,"remedit."+id),row:0)
             .WithButton("Przesuń o 15 min",Uid(u,"remdelay."+id),row:0)
-            .WithButton("Anuluj",Uid(u,"remremove."+id),ButtonStyle.Danger,row:0);
-        await Update(c,"🔔 Przypomnienie",$"{r.Text}\n\n<t:{r.Due.ToUnixTimeSeconds()}:F>\n{(r.RepeatMinutes==0?"Jednorazowe":$"Co {r.RepeatMinutes/1440} dni")}",b);
+            .WithButton("Anuluj",Uid(u,"remremove."+id),ButtonStyle.Danger,row:0)
+            .WithButton("Zmień termin",Uid(u,"calendar.reschedule-"+id+"."+DateKey(Today)),row:1)
+            .WithButton(r.Paused?"Wznów":"Wstrzymaj",Uid(u,"rempause."+id),row:1);
+        await Update(c,"🔔 Przypomnienie",$"{r.Text}\n\n<t:{r.Due.ToUnixTimeSeconds()}:F>\n{(CommunityRules.RepeatLabel(r.RepeatMinutes)+(r.Paused?" • wstrzymane":""))}",b);
     }
     private async Task ProposalList(SocketMessageComponent c,SocketGuildUser u,int page)
     {
@@ -184,10 +186,11 @@ public sealed partial class PanelFeature
     }
     private async Task Confirm(SocketMessageComponent c,SocketGuildUser u,string route,string key,string text)
         =>await Update(c,"Potwierdź",text,Back(u,route).WithButton("Tak, potwierdzam",Uid(u,"confirm."+route+"."+key),ButtonStyle.Danger,row:0).WithButton("Anuluj",Id(u.Id,"nav",route),ButtonStyle.Secondary,row:0));
-    private static string DateRoute(string mode)=>mode is "reminder" or "group"?"reminders":mode=="daily"?"daily":"club";
+    private static string DateRoute(string mode)=>mode is "reminder" or "group"||mode.StartsWith("reschedule-")?"reminders":mode=="daily"?"daily":"club";
+    private void CheckDateAccess(SocketGuildUser user,string mode){if(mode.StartsWith("reschedule-")){GetReminder(user,int.Parse(mode[11..]));return;}if(mode!="reminder"&&!Admin(user))throw new ArgumentException("Brak uprawnień.");}
     private async Task Calendar(SocketMessageComponent c,SocketGuildUser u,string mode,DateOnly month)
     {
-        if(mode!="reminder"&&!Admin(u))throw new ArgumentException("Brak uprawnień.");
+        CheckDateAccess(u,mode);
         var now=Today;month=new DateOnly(month.Year,month.Month,1);var last=now.AddYears(1);
         if(month<new DateOnly(now.Year,now.Month,1)||month>last)throw new ArgumentException("Wybierz termin w ciągu roku.");
         var b=Back(u,DateRoute(mode));int first=Math.Max(1,month==new DateOnly(now.Year,now.Month,1)?now.Day:1);
@@ -214,14 +217,16 @@ public sealed partial class PanelFeature
     }
     private async Task DateForm(SocketMessageComponent c,SocketGuildUser u,string mode,string key)
     {
-        if(mode!="reminder"&&!Admin(u))throw new ArgumentException("Brak uprawnień.");
+        CheckDateAccess(u,mode);
         var day=ParseDay(key);if(day<Today||day>Today.AddYears(1))throw new ArgumentException("Termin poza zakresem.");
         var m=new ModalBuilder().WithTitle(day.ToString("d MMMM yyyy",Polish)).WithCustomId(Mid(u,"date."+mode+"."+key));
         Clock(m,"hour","minute");
         if(mode is "reminder" or "group"){
             m.AddTextInput("Treść przypomnienia","tekst",TextInputStyle.Paragraph,maxLength:500);
-            Choice(m,"Powtarzanie","cykl",[("Tylko raz","raz"),("Codziennie","codziennie"),("Co tydzień","cotygodniowo")],false);
+            Choice(m,"Powtarzanie","cykl",[("Tylko raz","raz"),("Codziennie","codziennie"),("Co tydzień","cotygodniowo"),("Co miesiąc","comiesiecznie")],false);
             if(mode=="group")m.AddSelectMenu("Kanał tekstowy","kanal",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]);
+        }else if(mode.StartsWith("reschedule-")){
+            var r=GetReminder(u,int.Parse(mode[11..]));m.AddTextInput("Treść przypomnienia","tekst",TextInputStyle.Paragraph,value:r.Text,maxLength:500);
         }else if(mode=="event"){
             m.AddTextInput("Nazwa spotkania","nazwa",maxLength:100);
             Choice(m,"Czas trwania","minuty",[("30 minut","30"),("Godzina","60"),("1,5 godziny","90"),("2 godziny","120"),("3 godziny","180"),("4 godziny","240")]);
@@ -255,7 +260,8 @@ public sealed partial class PanelFeature
             case "reminders":await ReminderList(c,u,a[1]=="group",int.Parse(a[2]));break;
             case "reminder":await ReminderDetail(c,u,int.Parse(value));break;
             case "remedit":{var r=GetReminder(u,int.Parse(a[1]));await c.RespondWithModalAsync(new ModalBuilder().WithTitle("Edytuj przypomnienie").WithCustomId(Mid(u,"remedit."+r.Id)).AddTextInput("Treść","tekst",TextInputStyle.Paragraph,value:r.Text,maxLength:500).Build());break;}
-            case "remdelay":{var r=GetReminder(u,int.Parse(a[1]));store.Change(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];d.Reminders[i]=old with{Due=old.Due.AddMinutes(15),Scheduled=(old.Scheduled??old.Due).AddMinutes(15)};return true;});await ReminderDetail(c,u,r.Id);break;}
+            case "remdelay":{var r=GetReminder(u,int.Parse(a[1]));store.Change(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];d.Reminders[i]=CommunityRules.Reschedule(old,(old.Due>DateTimeOffset.UtcNow?old.Due:DateTimeOffset.UtcNow).AddMinutes(15));return true;});await ReminderDetail(c,u,r.Id);break;}
+            case "rempause":{var r=GetReminder(u,int.Parse(a[1]));store.Change(d=>{int i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");var old=d.Reminders[i];if(old.Paused&&old.Due<=DateTimeOffset.UtcNow)old=CommunityRules.NextReminder(old,DateTimeOffset.UtcNow)??CommunityRules.Reschedule(old,DateTimeOffset.UtcNow.AddMinutes(1));d.Reminders[i]=old with{Paused=!old.Paused};return true;});await ReminderDetail(c,u,r.Id);break;}
             case "remremove":GetReminder(u,int.Parse(a[1]));await Confirm(c,u,"reminders","remove-"+a[1],"Anulować przypomnienie?");break;
             case "proposal":await Confirm(c,u,"club","withdraw-"+value,"Wycofać tę propozycję?");break;
             case "questions":await QuestionList(c,u,int.Parse(a[1]));break;
@@ -312,15 +318,16 @@ public sealed partial class PanelFeature
         string route,result;
         await m.DeferAsync();
         switch(a[0]){
-            case "book":route="books";values["id"]=int.Parse(a[1]);result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
+            case "book":route="books";values["id"]=int.Parse(a[1]);if(a[2]=="ocena"&&!values.ContainsKey("notatka"))values["notatka"]="";result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
             case "librarysearch":{
                 var q=Get("query");if(q.Length==0)throw new ArgumentException("Wpisz tytuł lub autora.");foreach(var item in _librarySearches)if(item.Value.Expires<=DateTimeOffset.UtcNow||item.Value.Owner==u.Id)_librarySearches.TryRemove(item.Key,out _);
                 if(_librarySearches.Count>=500)throw new ArgumentException("Za dużo aktywnych wyszukiwań.");var token=Guid.NewGuid().ToString("N");_librarySearches[token]=new(u.Id,q,DateTimeOffset.UtcNow.AddMinutes(15));var (searchEmbed,searchComponents)=LibraryPage(u,"q-"+token,0);await Finish(m,searchEmbed,searchComponents);return true;}
             case "remedit":route="reminders";var r=GetReminder(u,int.Parse(a[1]));if(Get("tekst").Length==0)throw new ArgumentException("Treść nie może być pusta.");store.Change(d=>{var i=d.Reminders.FindIndex(x=>x.Id==r.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=d.Reminders[i] with{Text=Get("tekst")};return true;});result="Zmieniono treść.";break;
             case "qedit":route="daily";if(!Admin(u)||Get("tekst").Length==0)throw new ArgumentException("Brak uprawnień lub puste pytanie.");store.Change(d=>{d.Questions[ValidateQuestion(d,a[1])]=Get("tekst");return true;});result="Zmieniono pytanie.";break;
             case "date":{
-                var mode=a[1];route=DateRoute(mode);if(mode!="reminder"&&!Admin(u))throw new ArgumentException("Brak uprawnień.");
+                var mode=a[1];route=DateRoute(mode);CheckDateAccess(u,mode);
                 var date=ParseDay(a[2]).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)+" "+Get("hour")+":"+Get("minute");
+                if(mode.StartsWith("reschedule-")){var old=GetReminder(u,int.Parse(mode[11..]));if(!CommunityRules.TryLocalDate(date,Warsaw,out var due)||due<=DateTimeOffset.UtcNow||Get("tekst").Length==0)throw new ArgumentException("Wybierz przyszły termin i podaj treść.");store.Change(d=>{var i=d.Reminders.FindIndex(x=>x.Id==old.Id);if(i<0)throw new ArgumentException("Przypomnienie zniknęło.");d.Reminders[i]=CommunityRules.Reschedule(d.Reminders[i],due) with{Text=Get("tekst")};return true;});result="Zmieniono termin.";break;}
                 values[mode=="event"?"start":mode=="round"?"koniec":"data"]=date;
                 result=await community.ExecutePanelAsync(route,new(mode switch{"event"=>"wydarzenie","round"=>"otworz","group"=>"termin-grupowy",_=>"termin"},values),u);break;}
             case "roundnone":route="club";if(!Admin(u))throw new ArgumentException("Brak uprawnień.");result=await community.ExecutePanelAsync(route,new("otworz",values),u);break;
