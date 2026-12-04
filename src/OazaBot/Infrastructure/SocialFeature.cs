@@ -59,9 +59,9 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     private async Task Profile(SocketInteraction i,SocketGuildUser u){
         var p=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id));
         await Show(i,"👤 Mój profil",$"Profil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",Back(u)
-            .WithButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil",Id(u,"privacy.profile"),row:0)
-            .WithButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki",Id(u,"privacy.library"),disabled:!p.ShareProfile,row:0)
-            .WithButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk",Id(u,"privacy.stats"),row:1)
+            .WithButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil",Id(u,"privacy.profile."+(p.ShareProfile?"0":"1")),row:0)
+            .WithButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki",Id(u,"privacy.library."+(p.ShareLibrary?"0":"1")),disabled:!p.ShareProfile,row:0)
+            .WithButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk",Id(u,"privacy.stats."+(p.ShareStats?"0":"1")),row:1)
             .WithButton("Edytuj opis",Id(u,"bio"),row:1).WithButton("Profil czytelnika",Id(u,"reader"),row:1)
             .WithButton("Usuń moje dane społecznościowe",Id(u,"erase"),ButtonStyle.Danger,row:2));
     }
