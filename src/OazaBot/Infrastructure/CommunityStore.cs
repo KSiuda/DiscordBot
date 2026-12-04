@@ -56,6 +56,7 @@ public sealed class CommunityStore
     }
     public bool ChannelEnabled(ulong id)=>Volatile.Read(ref _data).EnabledChannels.Contains(id);
     public ulong[] EnabledChannels()=>Volatile.Read(ref _data).EnabledChannels.Order().ToArray();
+    public Task<CommunityBackup> ExportAsync(ulong guildId,ChannelStore channels,CancellationToken ct=default)=>_postgres is not null?_postgres.ExportAsync(ct):Task.FromResult(new CommunityBackup(2,guildId,DateTimeOffset.UtcNow,Read(d=>d),channels.List(),null));
     public bool Probe()=>_postgres?.Probe()??true;
     public T Read<T>(Func<CommunityData,T> read) => read(Volatile.Read(ref _data).Snapshot());
     public T Change<T>(Func<CommunityData,T> change)
