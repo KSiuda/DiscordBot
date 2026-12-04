@@ -5,7 +5,7 @@ namespace OazaBot.Infrastructure;
 
 public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,CommunityStore store,IHttpClientFactory factory,ILogger<CatalogFeature> logger)
 {
-    private sealed record Session(ulong Owner,string Mode,CatalogBook[] Books,DateTimeOffset Expires);
+    private sealed record Session(ulong Owner,string Mode,CatalogBook[] Books,DateTimeOffset Expires,string? Parent=null);
     private readonly ConcurrentDictionary<string,Session> _sessions=new();
     private sealed record PendingImport(ulong Owner,ImportBatch Batch,DateTimeOffset Expires);
     private readonly ConcurrentDictionary<string,PendingImport> _imports=new();
@@ -25,7 +25,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
     private static Embed Card(CatalogBook b)
     {
         var e=new EmbedBuilder().WithTitle(Clip(b.Title,256)).WithUrl(b.SourceUrl).WithDescription(b.Author)
-            .WithColor(new Color(0xD6A34A)).WithFooter(b.Source=="google"?"Google Books • wydanie":"Open Library • dzieło")
+            .WithColor(new Color(0xD6A34A)).WithFooter(b.Source=="google"?"Google Books • wydanie":b.Source=="openlibrary-edition"?"Open Library • wydanie":"Open Library • dzieło")
             .AddField("Strony",b.Pages>0?b.Pages.ToString():"Nieznane",true).AddField("ISBN",b.Isbn??"Brak",true);
         if(b.Language is not null)e.AddField("Język",Clip(b.Language,100),true);
         if(b.Publisher is not null)e.AddField("Wydawca",Clip(b.Publisher,200),true);
@@ -93,14 +93,23 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             if(mode is not ("biblioteczka" or "klub"))throw new ArgumentException("Cel: biblioteczka lub klub.");
             var resultSearch=await catalog.SearchAsync(query);
             foreach(var pair in _sessions)if(pair.Value.Expires<=DateTimeOffset.UtcNow)_sessions.TryRemove(pair.Key,out _);
-            if(resultSearch.Books.Count==0){await interaction.ModifyOriginalResponseAsync(m=>m.Content="Brak wyników. "+string.Join(", ",resultSearch.Unavailable));return;}
+            if(resultSearch.Books.Count==0){await interaction.ModifyOriginalResponseAsync(m=>{m.Content="Brak wyników. "+string.Join(", ",resultSearch.Unavailable);m.Embeds=Array.Empty<Embed>();m.Components=new ComponentBuilder().WithButton("Wróć do panelu",$"panel:{interaction.User.Id}:nav:{(mode=="klub"?"club":"books")}").Build();});return;}
             if(_sessions.Count>=500)throw new ArgumentException("Wyszukiwarka zajęta. Spróbuj później.");
             var key=Guid.NewGuid().ToString("N");var books=resultSearch.Books.ToArray();
             _sessions[key]=new(interaction.User.Id,mode,books,DateTimeOffset.UtcNow.AddMinutes(10));
-            var menu=new SelectMenuBuilder().WithCustomId(Id(key,"select")).WithPlaceholder("Wybierz książkę");
-            for(int i=0;i<books.Length;i++){var b=books[i];menu.AddOption(Clip(b.Title,100),i.ToString(),Clip($"{b.Author} • {b.Language??b.Source} • {b.Year??"?"}",100));}
-            await interaction.ModifyOriginalResponseAsync(m=>{m.Content="Wybierz wynik. "+(resultSearch.Unavailable.Count>0?"Niedostępne: "+string.Join(", ",resultSearch.Unavailable):"");m.Components=new ComponentBuilder().WithSelectMenu(menu).WithButton("Zamknij",Id(key,"close"),ButtonStyle.Secondary,row:1).Build();});
+            await interaction.ModifyOriginalResponseAsync(m=>{m.Content="Wybierz wynik. "+(resultSearch.Unavailable.Count>0?"Niedostępne: "+string.Join(", ",resultSearch.Unavailable):"");m.Embeds=Array.Empty<Embed>();m.Components=Results(key,_sessions[key]);});
 
+    }
+    private static MessageComponent Results(string key,Session session)
+    {
+        var menu=new SelectMenuBuilder().WithCustomId(Id(key,"select")).WithPlaceholder("Wybierz książkę lub wydanie");
+        for(int i=0;i<session.Books.Length;i++){
+            var b=session.Books[i];menu.AddOption(Clip(b.Title,100),i.ToString(),Clip($"{b.Author} • {b.Language??b.Source} • {b.Publisher??b.Year??"?"}",100));
+        }
+        var buttons=new ComponentBuilder().WithSelectMenu(menu).WithButton("Wróć do panelu",$"panel:{session.Owner}:nav:{(session.Mode=="klub"?"club":"books")}",ButtonStyle.Secondary,row:1)
+            .WithButton("Zamknij",Id(key,"close"),ButtonStyle.Secondary,row:1);
+        if(session.Parent is {} parent)buttons.WithButton("Poprzednie wyniki",Id(parent,"results"),ButtonStyle.Secondary,row:1);
+        return buttons.Build();
     }
     public async Task HandleComponentAsync(SocketMessageComponent component)
     {
@@ -118,15 +127,23 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             {await component.RespondAsync("Sesja wygasła lub nie należy do Ciebie.",ephemeral:true);return;}
             if(p[2]=="close"){_sessions.TryRemove(p[1],out _);await component.DeferAsync();await component.DeleteOriginalResponseAsync();return;}
             if(p[2]=="results"){
-                var menu=new SelectMenuBuilder().WithCustomId(Id(p[1],"select")).WithPlaceholder("Wybierz książkę");
-                for(int i=0;i<session.Books.Length;i++){var candidate=session.Books[i];menu.AddOption(Clip(candidate.Title,100),i.ToString(),Clip(candidate.Author+" • "+candidate.Source,100));}
-                await component.UpdateAsync(m=>{m.Content="Wybierz wynik";m.Embeds=Array.Empty<Embed>();m.Components=new ComponentBuilder().WithSelectMenu(menu).WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary,row:1).Build();});return;
+                await component.UpdateAsync(m=>{m.Content="Wybierz wynik";m.Embeds=Array.Empty<Embed>();m.Components=Results(p[1],session);});return;
+            }
+            if(p[2].StartsWith("editions-")){
+                if(!int.TryParse(p[2][9..],out int selected)||selected<0||selected>=session.Books.Length)throw new ArgumentException("Nieprawidłowy wynik.");
+                await component.DeferAsync();
+                var editions=(await catalog.EditionsAsync(session.Books[selected])).Take(25).ToArray();
+                if(editions.Length==0){await component.FollowupAsync("Brak dostępnych wydań.",ephemeral:true);return;}
+                if(_sessions.Count>=500)throw new ArgumentException("Wyszukiwarka zajęta. Spróbuj później.");
+                var key=Guid.NewGuid().ToString("N");var next=new Session(session.Owner,session.Mode,editions,DateTimeOffset.UtcNow.AddMinutes(10),p[1]);_sessions[key]=next;
+                await component.ModifyOriginalResponseAsync(m=>{m.Content="Wybierz konkretne wydanie (do 25 wyników).";m.Embeds=Array.Empty<Embed>();m.Components=Results(key,next);});return;
             }
             if(p[2]=="select"){
                 if(!int.TryParse(component.Data.Values.SingleOrDefault(),out var i)||i<0||i>=session.Books.Length)throw new ArgumentException("Nieprawidłowy wynik.");
                 var buttons=new ComponentBuilder();
                 if(session.Mode=="klub")buttons.WithButton("Zaproponuj w klubie",Id(p[1],"club-"+i),ButtonStyle.Success);
                 else buttons.WithButton("Chcę przeczytać",Id(p[1],"planowana-"+i),ButtonStyle.Success).WithButton("Czytam",Id(p[1],"czytana-"+i)).WithButton("Przeczytana",Id(p[1],"przeczytana-"+i));
+                if(session.Books[i].Source=="openlibrary")buttons.WithButton("Wybierz wydanie",Id(p[1],"editions-"+i),ButtonStyle.Primary,row:1);
                 buttons.WithButton("Wróć do wyników",Id(p[1],"results"),ButtonStyle.Secondary,row:1).WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary,row:1);
                 await component.UpdateAsync(m=>{m.Content="Wybrana książka";m.Embed=Card(session.Books[i]);m.Components=buttons.Build();});return;
             }
