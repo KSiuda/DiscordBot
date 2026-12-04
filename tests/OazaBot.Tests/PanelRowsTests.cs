@@ -20,6 +20,16 @@ public sealed class PanelRowsTests
         Assert.All(rows[^1].Components,x=>Assert.IsType<ButtonComponent>(x));
     }
     [Fact]
+    public void ConfirmationContainsOnlyTwoDistinctActions()
+    {
+        var row=Assert.IsType<ActionRowComponent>(Assert.Single(PanelRows.Build(PanelRows.Confirmation("confirm","cancel","Tak, usuń przypomnienie")).Components));
+        var buttons=row.Components.Cast<ButtonComponent>().ToArray();
+        Assert.Equal(2,buttons.Length);
+        Assert.Equal(2,buttons.Select(x=>x.CustomId).Distinct().Count());
+        Assert.Equal(ButtonStyle.Danger,buttons[0].Style);
+        Assert.Equal(ButtonStyle.Secondary,buttons[1].Style);
+    }
+    [Fact]
     public void SparsePanelDoesNotSendEmptyRows()
     {
         var b=PanelRows.Create().WithButton("Zamknij","close",row:4);

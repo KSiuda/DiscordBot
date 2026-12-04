@@ -30,7 +30,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         
         new("reminders","dodaj-dowolny","Za dowolną liczbę minut",[F("minuty","Liczba minut"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
         new("reminders","lista","Moje przypomnienia",[]),
-        new("reminders","anuluj","Anuluj",[F("id","ID przypomnienia")]),
+        new("reminders","anuluj","Usuń przypomnienie",[F("id","ID przypomnienia")]),
         new("reminders","termin-grupowy","Przypomnienie grupowe",[F("kanal","Kanał"),F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)],true),
         
         new("reminders","lista-grupowa","Przypomnienia grupowe",[],true),
