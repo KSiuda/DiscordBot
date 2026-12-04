@@ -98,6 +98,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         var b=Back(u);page=Page(b,u,"contestpage."+filter,page,items.Length);
         Select(b,u,"contestfilter","Rodzaj konkursu",new[]{("Wszystkie","all",(string?)null),("Proza","Proza",null),("Poezja","Poezja",null),("Inne","Inne",null)});
         Select(b,u,"contestselect","Wybierz konkurs",items.Skip(page*20).Take(20).Select(x=>(x.Title,x.Id,(string?)Day(x.Deadline))),1);
+        if(Admin(u)){b.WithButton("Ustaw powiadomienia",Id(u,"watch"),row:2);if(store.ReadSocial(d=>d.Social.ContestWatch is not null))b.WithButton("Wyłącz powiadomienia",Id(u,"unwatch"),ButtonStyle.Secondary,row:2);}
         await Show(i,"✍ Konkursy literackie",$"{items.Length} otwartych naborów z datą końcową • aktualizacja katalogu: {Safe(feed.Updated)}\n[Otwórz pełny katalog]({ContestCatalog.Site})\nSprawdź regulamin u organizatora; data aktualizacji nie oznacza ponownej weryfikacji.",b);
     }
     private async Task ContestDetail(SocketInteraction i,SocketGuildUser u,string id){
