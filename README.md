@@ -76,3 +76,7 @@ Biblioteczki prywatne; ręczne metadane, statusy planowana/czytana/przeczytana/p
 - Klub: zgłoś dwie propozycje, otwórz rundę, opublikuj kartę, zmień głos, sprawdź termin i wyniki, historię, stary formularz po resecie, wydarzenie.
 - Zweryfikuj, że /starboard i /role nie są już rejestrowane.
 - CI: dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj. Deployment tylko z main zgodnie z ustawieniami CI.
+
+## Interaktywne panele (feature/interactive-ui)
+
+/oaza, /biblioteczka, /przypomnienia, /klub, /administracja, /pomoc otwierają prywatne panele. Skróty biblioteczki przeniesiono do /ksiazki, klubu do /klub-komendy. Pozostałe skróty bez zmian. Formularze korzystają z tej samej logiki co komendy. Kanały w formularzach podaje się jako ID. Wyniki długich list mogą być skrócone w panelu; pełne wyniki dostępne przez skróty. Formularz otwiera nową prywatną odpowiedź; nawigacja przyciskami aktualizuje panel. Auto Threads nadal przez /autothread. Testy na żywo wymagane.

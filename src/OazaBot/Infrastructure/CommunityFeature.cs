@@ -7,7 +7,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     ChannelStore channels, ILogger<CommunityFeature> logger)
 {
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-    private static readonly string[] Names = ["przypomnienie", "pytaniednia", "biblioteczka", "klub"];
+    private static readonly string[] Names = ["przypomnienie", "pytaniednia", "ksiazki", "klub-komendy"];
     public static bool IsCommand(string name) => Names.Contains(name);
     private static SlashCommandOptionBuilder Opt(string name, string desc, ApplicationCommandOptionType type = ApplicationCommandOptionType.String, bool required = true) =>
         new SlashCommandOptionBuilder().WithName(name).WithDescription(desc).WithType(type).WithRequired(required);
@@ -43,7 +43,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             Sub("usun", "Usuń pytanie z puli", Num("numer", "Numer z listy")),
             Sub("ustaw", "Publikuj codziennie (czas polski)", Ch(), Opt("godzina", "HH:mm")),
             Sub("wylacz", "Wyłącz automatyczną publikację"));
-        yield return Cmd("biblioteczka", "Twoja prywatna biblioteczka", false,
+        yield return Cmd("ksiazki", "Twoja prywatna biblioteczka", false,
             Sub("dodaj", "Zapisz książkę", Opt("tytul", "Tytuł"), Opt("autor", "Autor"), Num("strony", "Liczba stron"), Opt("status","planowana / czytana / przeczytana / porzucona",required:false),Opt("data","Data ukończenia RRRR-MM-DD",required:false)),
             Sub("lista", "Lista książek z filtrami",Opt("status","Filtr statusu",required:false),Opt("szukaj","Tytuł lub autor",required:false),Opt("strona","Strona wyników",ApplicationCommandOptionType.Integer,false)),
             Sub("status","Zmień status",Num("id","ID książki"),Opt("status","Nowy status"),Opt("data","Data ukończenia RRRR-MM-DD",required:false)),
@@ -53,7 +53,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             Sub("usun", "Usuń wpis", Num("id", "Identyfikator")),
             Sub("cel","Ustaw roczny cel czytelniczy",Num("ksiazki","Liczba książek"),Opt("rok","Rok",ApplicationCommandOptionType.Integer,false)),
             Sub("statystyki", "Podsumowanie roczne", Opt("rok", "Rok", ApplicationCommandOptionType.Integer, false)));
-        yield return Cmd("klub", "Propozycje i głosowania klubu książki", false,
+        yield return Cmd("klub-komendy", "Propozycje i głosowania klubu książki", false,
             Sub("proponuj", "Zaproponuj książkę", Opt("tytul", "Tytuł"), Opt("autor", "Autor")),
             Sub("lista", "Propozycje i wyniki"), Sub("glosuj", "Oddaj lub zmień głos", Num("id", "Numer propozycji")),
             Sub("otworz", "Otwórz głosowanie (administracja)",Opt("nazwa","Nazwa rundy",required:false),Opt("koniec","RRRR-MM-DD GG:mm (czas polski)",required:false)),
@@ -65,24 +65,30 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             Sub("wydarzenie", "Utwórz wydarzenie Discorda (administracja)", Opt("nazwa", "Nazwa"),
                 Opt("start", "RRRR-MM-DD GG:mm +01:00 (podaj offset)"), Num("minuty", "Czas trwania"), Opt("miejsce", "Miejsce lub link")));
     }
-    private static object? Arg(SocketSlashCommandDataOption sub, string name) => sub.Options.FirstOrDefault(x => x.Name == name)?.Value;
-    private static string Str(SocketSlashCommandDataOption sub, string name) => Arg(sub, name) as string ?? "";
-    private static int Int(SocketSlashCommandDataOption sub, string name) => checked(Convert.ToInt32(Arg(sub, name), CultureInfo.InvariantCulture));
-    private static string Text(SocketSlashCommandDataOption sub, string name, int max)
+    public sealed record ActionArgs(string Name, IReadOnlyDictionary<string,object?> Values)
+    {
+        public static ActionArgs From(SocketSlashCommandDataOption sub) => new(sub.Name,sub.Options.ToDictionary(x=>x.Name,x=>(object?)x.Value));
+    }
+    private static object? Arg(ActionArgs sub, string name) => sub.Values.GetValueOrDefault(name);
+    private static string Str(ActionArgs sub, string name) => Arg(sub, name) as string ?? "";
+    private static int Int(ActionArgs sub, string name) => checked(Convert.ToInt32(Arg(sub, name), CultureInfo.InvariantCulture));
+    private static string Text(ActionArgs sub, string name, int max)
     {
         var value = Str(sub, name).Trim();
         if (value.Length == 0 || value.Length > max) throw new ArgumentException($"Pole {name}: wymagane 1–{max} znaków.");
         return value;
     }
-    private static int Range(SocketSlashCommandDataOption sub, string name, int min, int max)
+    private static int Range(ActionArgs sub, string name, int min, int max)
     {
         var value = Int(sub, name);
         if (value < min || value > max) throw new ArgumentException($"Pole {name}: zakres {min}–{max}.");
         return value;
     }
-    private SocketTextChannel Channel(SocketSlashCommandDataOption sub, string name, SocketGuildUser user, bool send = true)
+    private SocketTextChannel Channel(ActionArgs sub, string name, SocketGuildUser user, bool send = true)
     {
-        if (Arg(sub, name) is not SocketTextChannel ch || ch.GetType() != typeof(SocketTextChannel) || ch.Guild.Id != settings.GuildId ||
+        var raw = Arg(sub,name);
+        var selected = raw as SocketTextChannel ?? (raw is string value && ulong.TryParse(value.Trim().TrimStart('<','#').TrimEnd('>'),out var id) ? user.Guild.GetTextChannel(id) : null);
+        if (selected is not SocketTextChannel ch || ch.GetType() != typeof(SocketTextChannel) || ch.Guild.Id != settings.GuildId ||
             !user.GetPermissions(ch).ViewChannel || !ch.Guild.CurrentUser.GetPermissions(ch).ViewChannel ||
             (send && !ch.Guild.CurrentUser.GetPermissions(ch).SendMessages))
             throw new ArgumentException("Wybierz dostępny zwykły kanał tekstowy z odpowiednimi uprawnieniami bota.");
@@ -104,12 +110,13 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             i += length;
         }
     }
-    public async Task ConfigureThreadAsync(SocketSlashCommand cmd, SocketSlashCommandDataOption sub)
+    public async Task ConfigureThreadAsync(SocketSlashCommand cmd, SocketSlashCommandDataOption option)
     {
         if (cmd.User is not SocketGuildUser user) return;
         try
         {
             Admin(user);
+            var sub = ActionArgs.From(option);
             var channel = Channel(sub, "kanal", user);
             if (!channels.Contains(channel.Id)) throw new ArgumentException("Najpierw włącz /autothread enable.");
             var template = Text(sub, "nazwa", 100);
@@ -131,13 +138,13 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             if (cmd.GuildId != settings.GuildId || cmd.User is not SocketGuildUser user)
             { await cmd.RespondAsync("Komenda niedostępna.", ephemeral:true); return; }
             await cmd.DeferAsync(ephemeral:true);
-            var sub = cmd.Data.Options.Single();
+            var sub = ActionArgs.From(cmd.Data.Options.Single());
             var result = cmd.Data.Name switch
             {
                 "przypomnienie" => ReminderCommand(sub, user),
                 "pytaniednia" => DailyCommand(sub, user),
-                "biblioteczka" => BookCommand(sub, user),
-                "klub" => await ClubCommand(sub, user),
+                "ksiazki" => BookCommand(sub, user),
+                "klub-komendy" => await ClubCommand(sub, user),
                 _ => "Nieznana komenda."
             };
             await Reply(cmd, result);
@@ -158,13 +165,21 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             catch (Exception responseError) { logger.LogWarning(responseError, "Could not reply"); }
         }
     }
+    public Task<string> ExecutePanelAsync(string module, ActionArgs args, SocketGuildUser user) => module switch
+    {
+        "books" => Task.FromResult(BookCommand(args,user)),
+        "reminders" => Task.FromResult(ReminderCommand(args,user)),
+        "club" => ClubCommand(args,user),
+        "daily" => Task.FromResult(DailyCommand(args,user)),
+        _ => throw new ArgumentException("Nieznany moduł.")
+    };
     private static DateTimeOffset FutureDate(string text)
     {
         if (!CommunityRules.TryLocalDate(text,Warsaw,out var due) || due <= DateTimeOffset.UtcNow || due > DateTimeOffset.UtcNow.AddYears(1))
             throw new ArgumentException("Podaj przyszłą datę w ciągu roku: RRRR-MM-DD GG:mm (czas polski). Przy zmianie czasu podaj offset +01:00/+02:00.");
         return due;
     }
-    private string ReminderCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
+    private string ReminderCommand(ActionArgs sub, SocketGuildUser user)
     {
         if (sub.Name is "lista" or "lista-grupowa")
         {
@@ -182,7 +197,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         var id=store.Change(d=>CommunityRules.AddReminder(d,user.Id,channel,due,Text(sub,"tekst",500),repeat));
         return $"Zapisano #{id}, <t:{due.ToUnixTimeSeconds()}:F> (<t:{due.ToUnixTimeSeconds()}:R>). {(repeat>0?$"Cykl co {repeat/60} godzin. ":"")}{(channel==0?"Dostaniesz DM (jeśli masz włączone wiadomości prywatne).":$"Kanał <#{channel}>.")}";
     }
-    private string DailyCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
+    private string DailyCommand(ActionArgs sub, SocketGuildUser user)
     {
         Admin(user);
         switch (sub.Name)
@@ -213,9 +228,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         var noon=date.ToDateTime(new TimeOnly(12,0));
         return new DateTimeOffset(noon,Warsaw.GetUtcOffset(noon));
     }
-    private static int Year(SocketSlashCommandDataOption sub)=>Arg(sub,"rok") is null ? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year:Range(sub,"rok",1900,9999);
+    private static int Year(ActionArgs sub)=>Arg(sub,"rok") is null ? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year:Range(sub,"rok",1900,9999);
     private static string BookLine(Book b)=>$"#{b.Id} {b.Title} — {b.Author} | {b.Status} | {(b.Status=="przeczytana"?b.Pages:b.Progress)}/{b.Pages} s.{(b.Rating is {} r?$" | {r}/10":"")}";
-    private string BookCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
+    private string BookCommand(ActionArgs sub, SocketGuildUser user)
     {
         switch(sub.Name)
         {
@@ -264,7 +279,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     return $"Zapisano książkę #{id} ({state}).";});
         }
     }
-    private async Task<string> ClubCommand(SocketSlashCommandDataOption sub, SocketGuildUser user)
+    private async Task<string> ClubCommand(ActionArgs sub, SocketGuildUser user)
     {
         switch (sub.Name)
         {

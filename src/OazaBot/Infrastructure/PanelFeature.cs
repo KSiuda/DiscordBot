@@ -1,0 +1,158 @@
+using Discord;
+using Discord.WebSocket;
+namespace OazaBot.Infrastructure;
+
+// Every action is checked against the current guild, user and permissions.
+// No session state is required: component IDs encode the owner and action.
+public sealed class PanelFeature(BotSettings settings, CommunityFeature community, CommunityStore store, ILogger<PanelFeature> logger)
+{
+    private sealed record Field(string Id,string Label,bool Required=true,int Max=100);
+    private sealed record Action(string Module,string Id,string Label,Field[] Fields,bool Admin=false);
+    private static Field F(string id,string label,bool required=true,int max=100)=>new(id,label,required,max);
+    private static readonly Action[] Actions=[
+        new("books","dodaj","Dodaj książkę",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("strony","Liczba stron"),F("status","planowana / czytana / przeczytana",false),F("data","Data ukończenia RRRR-MM-DD",false)]),
+        new("books","lista","Moje książki",[F("status","Status (opcjonalnie)",false),F("szukaj","Tytuł lub autor",false),F("strona","Strona wyników",false)]),
+        new("books","postep","Zapisz postęp",[F("id","ID książki"),F("strony","Przeczytane strony")]),
+        new("books","status","Zmień status",[F("id","ID książki"),F("status","Nowy status"),F("data","Data ukończenia",false)]),
+        new("books","ocena","Oceń książkę",[F("id","ID książki"),F("ocena","Ocena 1–10"),F("notatka","Notatka",false,1000)]),
+        new("books","szczegoly","Szczegóły",[F("id","ID książki")]),
+        new("books","usun","Usuń książkę",[F("id","ID książki do usunięcia")]),
+        new("books","cel","Ustaw cel",[F("ksiazki","Liczba książek"),F("rok","Rok",false)]),
+        new("books","statystyki","Statystyki",[]),
+        new("reminders","dodaj","Za określony czas",[F("minuty","Za ile minut"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
+        new("reminders","termin","Na konkretną datę",[F("data","RRRR-MM-DD GG:mm"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
+        new("reminders","lista","Moje przypomnienia",[]),
+        new("reminders","anuluj","Anuluj",[F("id","ID przypomnienia")]),
+        new("reminders","termin-grupowy","Przypomnienie grupowe",[F("kanal","ID kanału"),F("data","RRRR-MM-DD GG:mm"),F("tekst","Treść",true,500),F("cykl","Cykl",false)],true),
+        new("reminders","lista-grupowa","Przypomnienia grupowe",[],true),
+        new("club","proponuj","Zaproponuj książkę",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120)]),
+        new("club","lista","Propozycje i wyniki",[]),
+        new("club","wycofaj","Wycofaj propozycję",[F("id","ID propozycji")]),
+        new("club","historia","Historia",[]),
+        new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
+        new("club","karta","Opublikuj głosowanie",[F("kanal","ID kanału")],true),
+        new("club","wyniki","Opublikuj wyniki",[F("kanal","ID kanału")],true),
+        new("club","zamknij","Zamknij głosowanie",[],true),
+        new("club","reset","Reset rundy",[F("confirm","Wpisz RESET")],true),
+        new("club","wydarzenie","Utwórz spotkanie",[F("nazwa","Nazwa"),F("start","RRRR-MM-DD GG:mm"),F("minuty","Czas trwania w minutach"),F("miejsce","Miejsce lub link")],true),
+        new("daily","dodaj","Dodaj pytanie",[F("tekst","Pytanie",true,500)],true),
+        new("daily","lista","Lista pytań",[],true),
+        new("daily","usun","Usuń pytanie",[F("numer","Numer pytania")],true),
+        new("daily","ustaw","Ustaw publikację",[F("kanal","ID kanału"),F("godzina","HH:mm")],true),
+        new("daily","wylacz","Wyłącz publikację",[],true)
+    ];
+    private static readonly Dictionary<string,string> Routes=new(){{"oaza","home"},{"biblioteczka","books"},{"przypomnienia","reminders"},{"klub","club"},{"administracja","admin"},{"pomoc","help"}};
+    public static bool IsCommand(string name)=>Routes.ContainsKey(name);
+    public static IEnumerable<SlashCommandBuilder> Commands()=>Routes.Select(p=>{
+        var b=new SlashCommandBuilder().WithName(p.Key).WithDescription("Otwórz prywatny panel OazaBota");
+        if(p.Value=="admin")b.WithDefaultMemberPermissions(GuildPermission.ManageGuild);
+        return b;
+    });
+    private static bool Admin(SocketGuildUser user)=>user.GuildPermissions.ManageGuild;
+    private static string Id(ulong owner,string kind,string value)=>$"panel:{owner}:{kind}:{value}";
+    private static string Clip(string s,int n)=>s.Length<=n?s:s[..(char.IsHighSurrogate(s[n-1])?n-1:n)];
+    private static Embed EmbedFor(string title,string description)=>new EmbedBuilder().WithTitle(title).WithDescription(Clip(description,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
+    private (Embed,MessageComponent) Render(SocketGuildUser user,string route,string? result=null)
+    {
+        var b=new ComponentBuilder();string title,description;
+        if(route=="home"||route=="admin"||route=="help"){
+            title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
+            description=route=="admin"?"Wybierz moduł. Automatyczne wątki: /autothread.":route=="help"?"Wybierz moduł, następnie operację. Formularze są prywatne. Zamknij panel, gdy skończysz.":"Twój osobisty asystent czytelniczy.";
+            if(route=="home"){
+                b.WithButton("Biblioteczka",Id(user.Id,"nav","books"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0).WithButton("Klub książki",Id(user.Id,"nav","club"),row:0);
+                b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
+                if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
+            }else if(route=="admin"){
+                b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0).WithButton("Klub",Id(user.Id,"nav","club"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0);
+            }
+        }else{
+            title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki",_=>"❓ Pytanie dnia"};
+            description="Wybierz operację z listy.";
+            if(route=="books")description=store.Read(d=>{var own=d.Books.Where(x=>x.Owner==user.Id).ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
+            var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz operację");
+            foreach(var a in Actions.Where(a=>a.Module==route&&(!a.Admin||Admin(user))))menu.AddOption(a.Label,a.Id);
+            b.WithSelectMenu(menu,row:0);
+            if(route=="club"){
+                var d=store.Read(d=>d);
+                if(d.VotingOpen && d.Proposals.Count>0 && (d.VotingDeadline is null||d.VotingDeadline>DateTimeOffset.UtcNow)){
+                    int row=1;
+                    foreach(var group in d.Proposals.Chunk(25)){
+                        var votes=new SelectMenuBuilder().WithCustomId(Id(user.Id,"vote",d.RoundId+"-"+row)).WithPlaceholder("Zagłosuj na książkę");
+                        foreach(var p in group)votes.AddOption(Clip(p.Title,100),p.Id.ToString(),Clip(p.Author,100));
+                        b.WithSelectMenu(votes,row:row++);
+                    }
+                }
+            }
+        }
+        b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3).WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
+        return (EmbedFor(title,result is null?description:description+"\n\n"+result),b.Build());
+    }
+    private bool Authorized(SocketInteraction i,out SocketGuildUser user)
+    {
+        user=(i.User as SocketGuildUser)!;
+        return i.GuildId==settings.GuildId&&user is not null;
+    }
+    private static string[] Parse(string id)=>id.Split(':');
+    private static bool Owner(string[] parts,SocketGuildUser user)=>parts.Length==4&&parts[0]=="panel"&&parts[1]==user.Id.ToString();
+    private static bool AllowedRoute(string route,SocketGuildUser user)=>Routes.ContainsValue(route)||route=="daily" ? (route is not ("admin" or "daily")||Admin(user)):false;
+    public async Task OpenAsync(SocketSlashCommand command)
+    {
+        try{
+            if(!Authorized(command,out var user)||!AllowedRoute(Routes[command.Data.Name],user)){await command.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            var (embed,components)=Render(user,Routes[command.Data.Name]);
+            await command.RespondAsync(embed:embed,components:components,ephemeral:true,allowedMentions:AllowedMentions.None);
+        }catch(Exception ex){logger.LogWarning(ex,"Panel open failed");if(!command.HasResponded)await command.RespondAsync("Nie udało się otworzyć panelu.",ephemeral:true);}
+    }
+    public async Task HandleComponentAsync(SocketMessageComponent component)
+    {
+        try{
+            var p=Parse(component.Data.CustomId);
+            if(!Authorized(component,out var user)||!Owner(p,user)){await component.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            if(p[2]=="close"){await component.DeferAsync();await component.DeleteOriginalResponseAsync();return;}
+            if(p[2]=="nav"&&AllowedRoute(p[3],user)){
+                var (e,c)=Render(user,p[3]);await component.UpdateAsync(m=>{m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
+            }
+            if(p[2]=="vote"){
+                await component.DeferAsync();
+                var round=p[3].Split('-')[0];
+                var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out int id)&&store.Change(d=>d.RoundId==round&&CommunityRules.Vote(d,user.Id,id));
+                var (e,c)=Render(user,"club",ok?"✓ Zapisano głos.":"Głosowanie niedostępne.");
+                await component.ModifyOriginalResponseAsync(m=>{m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
+            }
+            if(p[2]!="action")throw new ArgumentException("Nieznana operacja.");
+            var action=Actions.SingleOrDefault(a=>a.Module==p[3]&&a.Id==component.Data.Values.SingleOrDefault());
+            if(action is null||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
+            if(action.Fields.Length>0){
+                var modal=new ModalBuilder().WithTitle(action.Label).WithCustomId(Id(user.Id,"modal",action.Module+"."+action.Id));
+                foreach(var field in action.Fields)modal.AddTextInput(field.Label,field.Id,field.Max>200?TextInputStyle.Paragraph:TextInputStyle.Short,maxLength:field.Max,required:field.Required);
+                await component.RespondWithModalAsync(modal.Build());return;
+            }
+            await component.DeferAsync();
+            var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(action.Id,new Dictionary<string,object?>()),user);
+            var (embed,components)=Render(user,action.Module,result);
+            await component.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
+        }catch(Exception ex){await Error(component,ex);}
+    }
+    public async Task HandleModalAsync(SocketModal modal)
+    {
+        try{
+            var p=Parse(modal.Data.CustomId);
+            if(!Authorized(modal,out var user)||!Owner(p,user)||p[2]!="modal")throw new ArgumentException("Brak dostępu.");
+            var action=Actions.SingleOrDefault(a=>a.Module+"."+a.Id==p[3]);
+            if(action is null||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
+            var values=modal.Data.Components.Where(c=>!string.IsNullOrWhiteSpace(c.Value)).ToDictionary(c=>c.CustomId,c=>(object?)c.Value.Trim());
+            if(action.Id=="reset"&&(!values.TryGetValue("confirm",out var confirm)||!Equals(confirm,"RESET")))throw new ArgumentException("Nie potwierdzono resetu.");
+            await modal.DeferAsync(ephemeral:true);
+            var result=await community.ExecutePanelAsync(action.Module,new CommunityFeature.ActionArgs(action.Id,values),user);
+            var (embed,components)=Render(user,action.Module,result);
+            await modal.ModifyOriginalResponseAsync(m=>{m.Embed=embed;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
+        }catch(Exception ex){await Error(modal,ex);}
+    }
+    private async Task Error(SocketInteraction interaction,Exception ex)
+    {
+        logger.LogWarning(ex,"Panel action failed");
+        var message=ex is ArgumentException or FormatException or OverflowException?Clip(ex.Message,1000):"Nie udało się wykonać operacji.";
+        try{if(interaction.HasResponded)await interaction.FollowupAsync(message,ephemeral:true,allowedMentions:AllowedMentions.None);else await interaction.RespondAsync(message,ephemeral:true,allowedMentions:AllowedMentions.None);}
+        catch(Exception replyError){logger.LogWarning(replyError,"Panel error response failed");}
+    }
+}

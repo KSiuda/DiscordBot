@@ -5,7 +5,7 @@ using OazaBot.Features.AutoThreads;
 namespace OazaBot.Infrastructure;
 public sealed class DiscordBotService(
     DiscordSocketClient client, BotSettings settings, BotState state, ChannelStore store,
-    AutoThreadFeature autoThreads, CommunityFeature community, ILogger<DiscordBotService> logger) : BackgroundService
+    AutoThreadFeature autoThreads, CommunityFeature community, PanelFeature panels, ILogger<DiscordBotService> logger) : BackgroundService
 {
     private readonly Channel<Func<Task>> _queue = Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(512)
     {
@@ -17,6 +17,8 @@ public sealed class DiscordBotService(
         client.MessageReceived += OnMessageAsync;
         client.SlashCommandExecuted += OnCommandAsync;
         client.SelectMenuExecuted += OnSelectAsync;
+        client.ButtonExecuted += OnSelectAsync;
+        client.ModalSubmitted += OnModalAsync;
         try
         {
             await client.LoginAsync(TokenType.Bot, settings.Token);
@@ -30,6 +32,8 @@ public sealed class DiscordBotService(
             client.MessageReceived -= OnMessageAsync;
             client.SlashCommandExecuted -= OnCommandAsync;
             client.SelectMenuExecuted -= OnSelectAsync;
+            client.ButtonExecuted -= OnSelectAsync;
+            client.ModalSubmitted -= OnModalAsync;
             _queue.Writer.TryComplete();
             try { await client.StopAsync(); }
             finally { await client.LogoutAsync(); client.Log -= LogAsync; }
@@ -58,6 +62,12 @@ public sealed class DiscordBotService(
     {
         if(component.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))
             _=Task.Run(()=>community.HandleVoteMenuAsync(component));
+        else if(component.Data.CustomId.StartsWith("panel:",StringComparison.Ordinal)) _=Task.Run(()=>panels.HandleComponentAsync(component));
+        return Task.CompletedTask;
+    }
+    private Task OnModalAsync(SocketModal modal)
+    {
+        if(modal.Data.CustomId.StartsWith("panel:",StringComparison.Ordinal)) _=Task.Run(()=>panels.HandleModalAsync(modal));
         return Task.CompletedTask;
     }
     private async Task ConsumeAsync(CancellationToken ct)
@@ -91,7 +101,8 @@ public sealed class DiscordBotService(
                         .WithDescription("Pokaż aktywne kanały").WithType(ApplicationCommandOptionType.SubCommand));
                     command.AddOption(CommunityFeature.ThreadSettingsCommand());
                     await guild.BulkOverwriteApplicationCommandAsync(new ApplicationCommandProperties[]{command.Build()}
-                        .Concat(CommunityFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build())).ToArray());
+                        .Concat(CommunityFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
+                        .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build())).ToArray());
                     state.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
@@ -102,7 +113,8 @@ public sealed class DiscordBotService(
     }
     private Task OnCommandAsync(SocketSlashCommand command)
     {
-        if (command.Data.Name == "autothread")
+        if (PanelFeature.IsCommand(command.Data.Name)) _=Task.Run(()=>panels.OpenAsync(command));
+        else if (command.Data.Name == "autothread")
             _ = Task.Run(() => HandleCommandAsync(command));
         else if (CommunityFeature.IsCommand(command.Data.Name))
             _ = Task.Run(() => community.HandleCommandAsync(command));
