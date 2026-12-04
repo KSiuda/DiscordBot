@@ -126,7 +126,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             if (welcome.Length > 1500) throw new ArgumentException("Powitanie: maks. 1500 znaków.");
             if (welcome.Length > 0 && !channel.Guild.CurrentUser.GetPermissions(channel).SendMessagesInThreads)
                 throw new ArgumentException("Bot potrzebuje Send Messages in Threads.");
-            store.Change(d => d.Threads[channel.Id] = new ThreadSettings(template, minutes, welcome));
+            await store.ChangeAsync(d => d.Threads[channel.Id] = new ThreadSettings(template, minutes, welcome));
             await Reply(cmd, $"Zapisano ustawienia <#{channel.Id}>. Nazwa: {template}; archiwizacja: {minutes} min.");
         }
         catch (ArgumentException ex) { await Reply(cmd, ex.Message); }
@@ -141,8 +141,8 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             var sub = ActionArgs.From(cmd.Data.Options.Single());
             var result = cmd.Data.Name switch
             {
-                "przypomnienie" => ReminderCommand(sub, user),
-                "pytaniednia" => DailyCommand(sub, user),
+                "przypomnienie" => await ReminderCommand(sub, user),
+                "pytaniednia" => await DailyCommand(sub, user),
                 "ksiazki" => await BookCommand(sub, user),
                 "klub-komendy" => await ClubCommand(sub, user),
                 _ => "Nieznana komenda."
@@ -168,9 +168,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     public Task<string> ExecutePanelAsync(string module, ActionArgs args, SocketGuildUser user) => module switch
     {
         "books" => BookCommand(args,user),
-        "reminders" => Task.FromResult(ReminderCommand(args,user)),
+        "reminders" => ReminderCommand(args,user),
         "club" => ClubCommand(args,user),
-        "daily" => Task.FromResult(DailyCommand(args,user)),
+        "daily" => DailyCommand(args,user),
         _ => throw new ArgumentException("Nieznany moduł.")
     };
     private static DateTimeOffset FutureDate(string text)
@@ -179,7 +179,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             throw new ArgumentException("Podaj przyszłą datę w ciągu roku: RRRR-MM-DD GG:mm (czas polski). Przy zmianie czasu podaj offset +01:00/+02:00.");
         return due;
     }
-    private string ReminderCommand(ActionArgs sub, SocketGuildUser user)
+    private async Task<string> ReminderCommand(ActionArgs sub, SocketGuildUser user)
     {
         if (sub.Name is "lista" or "lista-grupowa")
         {
@@ -188,16 +188,16 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             return store.Read(d => string.Join("\n",d.Reminders.Where(x=>group ? x.Channel!=0 : x.Owner==user.Id)
                 .OrderBy(x=>x.Due).Take(100).Select(x=>$"#{x.Id} <t:{x.Due.ToUnixTimeSeconds()}:F> — {x.Text}{(x.Channel==0?"":$" (<#{x.Channel}>)")}{(x.RepeatMinutes!=0?$" [{CommunityRules.RepeatLabel(x.RepeatMinutes)}]":"")}")));
         }
-        if (sub.Name == "anuluj") return store.Change(d => CommunityRules.CancelReminder(d, Int(sub,"id"), user.Id,user.GuildPermissions.ManageGuild))
+        if (sub.Name == "anuluj") return await store.ChangeAsync(d => CommunityRules.CancelReminder(d, Int(sub,"id"), user.Id,user.GuildPermissions.ManageGuild))
             ? "Anulowano." : "Nie znaleziono przypomnienia.";
         ulong channel=0;
         if (sub.Name is "grupowe" or "termin-grupowy") { Admin(user); channel=Channel(sub,"kanal",user).Id; }
         var due=sub.Name is "termin" or "termin-grupowy" ? FutureDate(Str(sub,"data")) : DateTimeOffset.UtcNow.AddMinutes(Range(sub,"minuty",1,525600));
         var repeat=CommunityRules.RepeatInterval(Str(sub,"cykl"));
-        var id=store.Change(d=>CommunityRules.AddReminder(d,user.Id,channel,due,Text(sub,"tekst",500),repeat));
+        var id=await store.ChangeAsync(d=>CommunityRules.AddReminder(d,user.Id,channel,due,Text(sub,"tekst",500),repeat));
         return $"Zapisano #{id}, <t:{due.ToUnixTimeSeconds()}:F> (<t:{due.ToUnixTimeSeconds()}:R>). {(repeat!=0?$"Cykl: {CommunityRules.RepeatLabel(repeat)}. ":"")}{(channel==0?"Dostaniesz DM (jeśli masz włączone wiadomości prywatne).":$"Kanał <#{channel}>.")}";
     }
-    private string DailyCommand(ActionArgs sub, SocketGuildUser user)
+    private async Task<string> DailyCommand(ActionArgs sub, SocketGuildUser user)
     {
         Admin(user);
         switch (sub.Name)
@@ -205,17 +205,17 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "lista": return store.Read(d => string.Join("\n",d.Questions.Select((q,i) => $"{i+1}. {q}")));
             case "dodaj":
                 var question = Text(sub,"tekst",500);
-                store.Change(d => { if (d.Questions.Count >= 100) throw new ArgumentException("Limit 100 pytań."); d.Questions.Add(question); return true; });
+                await store.ChangeAsync(d => { if (d.Questions.Count >= 100) throw new ArgumentException("Limit 100 pytań."); d.Questions.Add(question); return true; });
                 return "Dodano pytanie.";
             case "usun":
-                return store.Change(d => { var i = Int(sub,"numer")-1; if (i < 0 || i >= d.Questions.Count) return false;
+                return await store.ChangeAsync(d => { var i = Int(sub,"numer")-1; if (i < 0 || i >= d.Questions.Count) return false;
                     d.Questions.RemoveAt(i); d.NextQuestion = 0; return true; }) ? "Usunięto." : "Nie znaleziono.";
-            case "wylacz": store.Change(d => d.Daily = null); return "Wyłączono.";
+            case "wylacz": await store.ChangeAsync(d => d.Daily = null); return "Wyłączono.";
             default:
                 var ch = Channel(sub,"kanal",user);
                 var time = Str(sub,"godzina");
                 if (!CommunityRules.TryTime(time,out _)) throw new ArgumentException("Podaj godzinę HH:mm.");
-                store.Change(d => d.Daily = new DailySettings(ch.Id,time,d.Daily?.LastDate ?? ""));
+                await store.ChangeAsync(d => d.Daily = new DailySettings(ch.Id,time,d.Daily?.LastDate ?? ""));
                 return $"Pytanie dnia: <#{ch.Id}>, {time} (Europe/Warsaw). Dodaj pytania do puli.";
         }
     }
@@ -244,7 +244,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "szczegoly":return await library.ReadAsync(user.Id,d=>{var b=d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));return b is null?"Nie znaleziono.":BookLine(b)+(b.Status=="przeczytana"?$"\nUkończono: {(b.Finished==DateTimeOffset.MinValue?"brak daty":b.Finished.ToString("yyyy-MM-dd"))}":"")+(b.Note.Length>0?$"\nNotatka: {b.Note}":"");});
             case "cel":
                 var goalYear=Year(sub);var goal=Range(sub,"ksiazki",1,5000);
-                store.Change(d=>d.ReadingGoals[CommunityRules.GoalKey(user.Id,goalYear)]=goal);return $"Cel {goalYear}: {goal} książek.";
+                await store.ChangeAsync(d=>d.ReadingGoals[CommunityRules.GoalKey(user.Id,goalYear)]=goal);return $"Cel {goalYear}: {goal} książek.";
             case "statystyki":
                 int year=Year(sub);
                 return await library.ReadAsync(user.Id,d=>{var stat=CommunityRules.Stats(d,user.Id,year);
@@ -288,18 +288,18 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         {
             case "lista": return store.Read(d => {var hidden=d.VotingOpen&&d.HideLiveResults&&!user.GuildPermissions.ManageGuild;return (d.VotingOpen?"Głosowanie otwarte":"Głosowanie zamknięte")+"\n"+string.Join("\n",(hidden?d.Proposals.OrderBy(p=>p.Id):d.Proposals.OrderByDescending(p=>d.Votes.Values.Count(v=>v==p.Id))).Select(p=>$"#{p.Id} {p.Title} — {p.Author}"+(hidden?"":$": {d.Votes.Values.Count(v=>v==p.Id)} gł.")));});
             case "proponuj":
-                return store.Change(d => { if (d.VotingOpen) throw new ArgumentException("Głosowanie trwa; lista jest zamknięta.");
+                return await store.ChangeAsync(d => { if (d.VotingOpen) throw new ArgumentException("Głosowanie trwa; lista jest zamknięta.");
                     var title = Text(sub,"tytul",180); var author = Text(sub,"autor",120);
                     if (d.Proposals.Count >= 30 || d.Proposals.Count(p=>p.Owner==user.Id)>=5) throw new ArgumentException("Limit propozycji.");
                     if (d.Proposals.Any(p=>string.Equals(p.Title,title,StringComparison.OrdinalIgnoreCase) && string.Equals(p.Author,author,StringComparison.OrdinalIgnoreCase)))
                         throw new ArgumentException("Ta książka już jest na liście.");
                     int id=d.NextId++; d.Proposals.Add(new Proposal(id,user.Id,title,author)); return $"Dodano propozycję #{id}."; });
-            case "glosuj": return store.Change(d=>CommunityRules.Vote(d,user.Id,Int(sub,"id"))) ? "Zapisano Twój głos." : "Głosowanie zamknięte lub brak propozycji.";
+            case "glosuj": return await store.ChangeAsync(d=>CommunityRules.Vote(d,user.Id,Int(sub,"id"))) ? "Zapisano Twój głos." : "Głosowanie zamknięte lub brak propozycji.";
             case "otworz":
-                Admin(user); return store.Change(d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
+                Admin(user); return await store.ChangeAsync(d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
                     if (d.VotingOpen) return "Głosowanie już otwarte."; d.Votes.Clear(); d.ClubPending.Clear(); d.RoundId=Guid.NewGuid().ToString("N"); d.RoundName=Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100); d.VotingDeadline=Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec")); d.VotingOpen=true; return "Otwarto głosowanie. Opublikuj /klub-komendy karta."; });
             case "zamknij":
-                Admin(user); return store.Change(d=>CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow))?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
+                Admin(user); return await store.ChangeAsync(d=>CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow))?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
             case "karta":
                 Admin(user);
                 var target=Channel(sub,"kanal",user);
@@ -324,10 +324,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "historia":
                 return store.Read(d=>string.Join("\n",d.ClubHistory.TakeLast(10).Reverse().Select(r=>$"{r.Closed:yyyy-MM-dd} — {r.Name}: "+string.Join(", ",r.Proposals.Where(p=>r.Counts.Values.DefaultIfEmpty(0).Max()>0&&r.Counts.GetValueOrDefault(p.Id)==r.Counts.Values.DefaultIfEmpty(0).Max()).Select(p=>p.Title).DefaultIfEmpty("brak głosów")))));
             case "wycofaj":
-                return store.Change(d=>{if(d.VotingOpen || d.Votes.Count>0)throw new ArgumentException("Nie można wycofać propozycji po rozpoczęciu głosowania.");
+                return await store.ChangeAsync(d=>{if(d.VotingOpen || d.Votes.Count>0)throw new ArgumentException("Nie można wycofać propozycji po rozpoczęciu głosowania.");
                     return d.Proposals.RemoveAll(p=>p.Owner==user.Id&&p.Id==Int(sub,"id"))>0;})?"Wycofano.":"Nie znaleziono.";
             case "reset":
-                Admin(user); store.Change(d=>{ if (d.VotingOpen) throw new ArgumentException("Najpierw zamknij głosowanie.");
+                Admin(user); await store.ChangeAsync(d=>{ if (d.VotingOpen) throw new ArgumentException("Najpierw zamknij głosowanie.");
                     d.Proposals.Clear(); d.Votes.Clear(); d.RoundId=Guid.NewGuid().ToString("N"); d.RoundName="Klub książki"; d.VotingDeadline=null; return true; }); return "Wyczyszczono rundę.";
             default:
                 Admin(user);
@@ -348,7 +348,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             {await component.RespondAsync("Nieprawidłowy głos.",ephemeral:true);return;}
             var round=component.Data.CustomId.Split(':');
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync(ephemeral:true));
-            bool ok=store.Change(d=>round.Length==3&&round[1]==d.RoundId&&CommunityRules.Vote(d,component.User.Id,id));
+            bool ok=await store.ChangeAsync(d=>round.Length==3&&round[1]==d.RoundId&&CommunityRules.Vote(d,component.User.Id,id));
             await component.FollowupAsync(ok?"Zapisano Twój głos.":"To głosowanie już nie jest aktywne.",ephemeral:true);
         }
         catch(Exception ex){logger.LogWarning(ex,"Club vote interaction failed");try{if(component.HasResponded)await component.FollowupAsync("Nie udało się zapisać głosu.",ephemeral:true);else await component.RespondAsync("Nie udało się zapisać głosu.",ephemeral:true);}catch(Exception responseError){logger.LogWarning(responseError,"Vote reply failed");}}
@@ -362,7 +362,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         if(ch is null||!user.GetPermissions(ch).ViewChannel||!user.Guild.CurrentUser.GetPermissions(ch).SendMessages)throw new ArgumentException("Kanał niedostępny.");
         var index=snapshot.NextQuestion%snapshot.Item2.Length;
         await ch.SendMessageAsync("❓ **Pytanie dnia**\n"+snapshot.Item2[index],allowedMentions:AllowedMentions.None);
-        store.Change(d=>{if(d.Daily==snapshot.Daily&&d.NextQuestion==snapshot.NextQuestion){d.NextQuestion=index+1;d.Daily=d.Daily with{LastDate=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)};}return true;});
+        await store.ChangeAsync(d=>{if(d.Daily==snapshot.Daily&&d.NextQuestion==snapshot.NextQuestion){d.NextQuestion=index+1;d.Daily=d.Daily with{LastDate=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)};}return true;});
         return "Opublikowano pytanie.";
     }
     public async Task HandleDmAsync(SocketMessageComponent component)
@@ -375,7 +375,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             if(p[0]=="remdm"){
                 if(!int.TryParse(p[1],out var id)||p[2] is not ("done" or "15" or "60" or "1440"))throw new ArgumentException("Nieprawidłowa operacja.");
                 await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
-                var result=store.Change(d=>{
+                var result=await store.ChangeAsync(d=>{
                     var item=d.ReminderDeliveries.FirstOrDefault(x=>x.Id==id&&x.Owner==owner&&x.Expires>DateTimeOffset.UtcNow);
                     if(item is null)throw new ArgumentException("Przypomnienie zostało już obsłużone lub wygasło.");
                     if(p[2]!="done")CommunityRules.AddReminder(d,owner,0,DateTimeOffset.UtcNow.AddMinutes(int.Parse(p[2])),item.Text);
@@ -386,12 +386,12 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             }
             if(p[0]!="clubdm")throw new ArgumentException("Nieznana operacja.");
             if(p[2]=="unsubscribe"){
-                await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());store.Change(d=>{d.ClubPending.Remove(owner);return d.ClubSubscribers.Remove(owner);});await component.ModifyOriginalResponseAsync(m=>{m.Content="Wyłączono powiadomienia klubu.";m.Components=new ComponentBuilder().Build();});return;
+                await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());await store.ChangeAsync(d=>{d.ClubPending.Remove(owner);return d.ClubSubscribers.Remove(owner);});await component.ModifyOriginalResponseAsync(m=>{m.Content="Wyłączono powiadomienia klubu.";m.Components=new ComponentBuilder().Build();});return;
             }
             var guild=client.GetGuild(settings.GuildId);
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
             if(guild is null||await ((IGuild)guild).GetUserAsync(owner,CacheMode.AllowDownload) is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");
-            var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out var proposal)&&store.Change(d=>d.ClubSubscribers.Contains(owner)&&d.RoundId==p[1]&&CommunityRules.Vote(d,owner,proposal));
+            var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out var proposal)&&await store.ChangeAsync(d=>d.ClubSubscribers.Contains(owner)&&d.RoundId==p[1]&&CommunityRules.Vote(d,owner,proposal));
             await component.FollowupAsync(ok?"✓ Zapisano Twój głos.":"Głosowanie nie jest już dostępne.",ephemeral:true);
         }catch(Exception ex){
             logger.LogWarning(ex,"DM interaction failed");
@@ -405,7 +405,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         if(!snapshot.VotingOpen||snapshot.Proposals.Count==0||(snapshot.VotingDeadline is {} end&&end<=now))return;
         var guild=client.GetGuild(settings.GuildId);if(guild is null)return;
         if(snapshot.ClubSubscribers.Any(id=>snapshot.ClubNotified.GetValueOrDefault(id)!=snapshot.RoundId&&(!snapshot.ClubPending.TryGetValue(id,out var job)||job.RoundId!=snapshot.RoundId)))
-            store.Change(d=>{
+            await store.ChangeAsync(d=>{
                 if(!d.VotingOpen||d.RoundId!=snapshot.RoundId)return false;
                 foreach(var owner in d.ClubSubscribers.Where(id=>d.ClubNotified.GetValueOrDefault(id)!=d.RoundId))
                     if(!d.ClubPending.TryGetValue(owner,out var job)||job.RoundId!=d.RoundId)d.ClubPending[owner]=new(d.RoundId,owner,0,now);
@@ -429,7 +429,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     sent=true;
                 }
             }catch(Exception ex){logger.LogWarning(ex,"Club DM delivery failed, attempt {Attempt}",job.Attempts+1);}
-            store.Change(d=>{
+            await store.ChangeAsync(d=>{
                 if(d.ClubPending.GetValueOrDefault(job.Owner)!=job)return false;
                 if(sent||memberMissing||job.Attempts>=2){d.ClubPending.Remove(job.Owner);d.ClubNotified[job.Owner]=job.RoundId;}
                 else d.ClubPending[job.Owner]=job with{Attempts=job.Attempts+1,Due=DateTimeOffset.UtcNow.AddMinutes(job.Attempts==0?1:5)};
@@ -457,9 +457,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 if (client.ConnectionState == ConnectionState.Connected && client.GetGuild(settings.GuildId) is not null)
                 {
                     var now = DateTimeOffset.UtcNow;
-                    if(store.Read(d=>d.ReminderDeliveries.Any(x=>x.Expires<=now)))store.Change(d=>d.ReminderDeliveries.RemoveAll(x=>x.Expires<=now));
+                    if(store.Read(d=>d.ReminderDeliveries.Any(x=>x.Expires<=now)))await store.ChangeAsync(d=>d.ReminderDeliveries.RemoveAll(x=>x.Expires<=now));
                     if(store.Read(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now))
-                        store.Change(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now&&CommunityRules.CloseVoting(d,now));
+                        await store.ChangeAsync(d=>d.VotingOpen&&d.VotingDeadline is {} end&&end<=now&&CommunityRules.CloseVoting(d,now));
                     var due=store.Read(d=>d.Reminders.Where(r=>!r.Paused&&r.Due<=now).OrderBy(r=>r.Due).Take(50).ToArray());
                     await Parallel.ForEachAsync(due,new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=ct},async(reminder,token)=>
                     {
@@ -470,7 +470,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                             {
                                 var guild=client.GetGuild(settings.GuildId)??throw new InvalidOperationException("Guild unavailable.");
                                 var user=await ((IGuild)guild).GetUserAsync(reminder.Owner,CacheMode.AllowDownload)??throw new InvalidOperationException("Member unavailable.");
-                                var deliveryId=store.Change(d=>{var id=d.NextId++;d.ReminderDeliveries.Add(new ReminderDelivery(id,reminder.Owner,reminder.Text,now.AddDays(7)));return id;});
+                                var deliveryId=await store.ChangeAsync(d=>{var id=d.NextId++;d.ReminderDeliveries.Add(new ReminderDelivery(id,reminder.Owner,reminder.Text,now.AddDays(7)));return id;});
                                 try{
                                     var buttons=new ComponentBuilder()
                                         .WithButton("Wykonane",$"remdm:{settings.GuildId}:{deliveryId}:done",ButtonStyle.Success)
@@ -478,7 +478,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                                         .WithButton("Odłóż o godzinę",$"remdm:{settings.GuildId}:{deliveryId}:60",ButtonStyle.Secondary)
                                         .WithButton("Odłóż o dobę",$"remdm:{settings.GuildId}:{deliveryId}:1440",ButtonStyle.Secondary);
                                     await user.SendMessageAsync($"🔔 Przypomnienie ({guild.Name}): {reminder.Text}",components:buttons.Build(),allowedMentions:AllowedMentions.None);
-                                }catch{store.Change(d=>d.ReminderDeliveries.RemoveAll(x=>x.Id==deliveryId));throw;}
+                                }catch{await store.ChangeAsync(d=>d.ReminderDeliveries.RemoveAll(x=>x.Id==deliveryId));throw;}
                             }
                             else
                             {
@@ -486,13 +486,13 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                                     throw new InvalidOperationException("Channel unavailable.");
                                 await ch.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}",allowedMentions:AllowedMentions.None);
                             }
-                            store.Change(d=>{var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id);if(i<0||d.Reminders[i]!=reminder)return false;var next=CommunityRules.NextReminder(reminder,now);
+                            await store.ChangeAsync(d=>{var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id);if(i<0||d.Reminders[i]!=reminder)return false;var next=CommunityRules.NextReminder(reminder,now);
                                 if(next is null)d.Reminders.RemoveAt(i);else d.Reminders[i]=next;return true;});
                         }
                         catch (Exception ex)
                         {
                             logger.LogWarning(ex,"Reminder {Id} delivery failed",reminder.Id);
-                            store.Change(d=>{ var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id); if(i<0||d.Reminders[i]!=reminder)return false;
+                            await store.ChangeAsync(d=>{ var i=d.Reminders.FindIndex(r=>r.Id==reminder.Id); if(i<0||d.Reminders[i]!=reminder)return false;
                                 if(reminder.Attempts>=2){var next=CommunityRules.NextReminder(reminder,now);if(next is null)d.Reminders.RemoveAt(i);else d.Reminders[i]=next;}
                                 else d.Reminders[i]=reminder with { Due=now.AddMinutes(5), Attempts=reminder.Attempts+1 }; return true; });
                         }
@@ -505,7 +505,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     {
                         var idx=questions.Item2 % questions.Item1.Length;
                         await channel.SendMessageAsync("❓ **Pytanie dnia**\n"+questions.Item1[idx],allowedMentions:AllowedMentions.None);
-                        store.Change(d=>{ if(d.Daily==daily) { d.Daily=daily with { LastDate=local.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture) };
+                        await store.ChangeAsync(d=>{ if(d.Daily==daily) { d.Daily=daily with { LastDate=local.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture) };
                             d.NextQuestion=idx+1; } return true; });
                     }
                 }
