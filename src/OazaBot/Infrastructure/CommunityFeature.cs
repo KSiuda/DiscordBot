@@ -251,12 +251,14 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     var own=d.Books.Where(b=>b.Owner==user.Id).ToArray();var rated=own.Where(b=>b.Status=="przeczytana"&&b.Finished.Year==year&&b.Rating.HasValue).Select(b=>b.Rating!.Value).ToArray();
                     var g=d.ReadingGoals.GetValueOrDefault(CommunityRules.GoalKey(user.Id,year));
                     return $"📚 {year}: {stat.Count} książek, {stat.Pages} stron.\nŚrednia ocena: {(rated.Length==0?"—":rated.Average().ToString("0.0"))}/10\nCzytam: {own.Count(b=>b.Status=="czytana")}, planuję: {own.Count(b=>b.Status=="planowana")}"+(g>0?$"\nCel: {stat.Count}/{g} ({Math.Round(100.0*stat.Count/g)}%)":"");});
+            case "strony":
             case "status":
             case "postep":
             case "ocena":
                 return store.Change(d=>{int i=d.Books.FindIndex(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));if(i<0)return "Nie znaleziono.";
                     var b=d.Books[i];
-                    if(sub.Name=="status"){
+                    if(sub.Name=="strony"){var pages=Range(sub,"strony",1,30000);b=b with {Pages=pages,Progress=b.Status=="przeczytana"?pages:Math.Min(b.Progress,pages)};}
+                    else if(sub.Name=="status"){
                         var next=CommunityRules.BookStatus(Str(sub,"status"));
                         if(next!="przeczytana"&&Str(sub,"data").Length>0)throw new ArgumentException("Datę podaj tylko dla ukończonej książki.");
                         b=b with {Status=next,Progress=next=="przeczytana"?b.Pages:next=="planowana"?0:b.Progress,
@@ -352,6 +354,18 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             await component.FollowupAsync(ok?"Zapisano Twój głos.":"To głosowanie już nie jest aktywne.",ephemeral:true);
         }
         catch(Exception ex){logger.LogWarning(ex,"Club vote interaction failed");try{if(component.HasResponded)await component.FollowupAsync("Nie udało się zapisać głosu.",ephemeral:true);else await component.RespondAsync("Nie udało się zapisać głosu.",ephemeral:true);}catch(Exception responseError){logger.LogWarning(responseError,"Vote reply failed");}}
+    }
+    public async Task<string> PublishDailyNowAsync(SocketGuildUser user)
+    {
+        Admin(user);
+        var snapshot=store.Read(d=>(d.Daily,d.Questions.ToArray(),d.NextQuestion));
+        if(snapshot.Daily is null||snapshot.Item2.Length==0)throw new ArgumentException("Ustaw kanał i dodaj pytania.");
+        var ch=user.Guild.GetTextChannel(snapshot.Daily.Channel);
+        if(ch is null||!user.GetPermissions(ch).ViewChannel||!user.Guild.CurrentUser.GetPermissions(ch).SendMessages)throw new ArgumentException("Kanał niedostępny.");
+        var index=snapshot.NextQuestion%snapshot.Item2.Length;
+        await ch.SendMessageAsync("❓ **Pytanie dnia**\n"+snapshot.Item2[index],allowedMentions:AllowedMentions.None);
+        store.Change(d=>{if(d.Daily==snapshot.Daily&&d.NextQuestion==snapshot.NextQuestion){d.NextQuestion=index+1;d.Daily=d.Daily with{LastDate=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)};}return true;});
+        return "Opublikowano pytanie.";
     }
     public async Task RunSchedulerAsync(CancellationToken ct)
     {
