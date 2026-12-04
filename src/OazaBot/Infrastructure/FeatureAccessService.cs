@@ -1,3 +1,4 @@
+using Discord;
 namespace OazaBot.Infrastructure;
 
 public enum Feature { Library, ReaderProfile, Reminders, BookClub, BuddyRead, Bingo, Challenges, LiteraryContests, CommunityStatistics, RandomTbr }
@@ -6,21 +7,27 @@ public sealed class FeaturePolicy
     public Dictionary<ulong,int> LevelRoles { get; set; } = new();
     public Dictionary<Feature,int> Minimum { get; set; } = new();
     public ulong ClubRoleId { get; set; }
-    public int Threshold(Feature feature)=>Minimum.GetValueOrDefault(feature,-1);
+    public int Threshold(Feature feature)=>Minimum.GetValueOrDefault(feature,-2);
     public FeaturePolicy Snapshot()=>new(){LevelRoles=new(LevelRoles),Minimum=new(Minimum),ClubRoleId=ClubRoleId};
 }
 public readonly record struct AccessDecision(bool Allowed,string Message);
 public static class FeatureAccessService
 {
     public static int Level(FeaturePolicy policy,IReadOnlyCollection<ulong> roles)=>roles.Select(role=>policy.LevelRoles.GetValueOrDefault(role)).DefaultIfEmpty(0).Max();
-    public static AccessDecision Evaluate(FeaturePolicy policy,Feature feature,IReadOnlyCollection<ulong> roles)
+    public static bool IsAdmin(IGuildUser? member)=>member?.GuildPermissions.ManageGuild==true;
+    public static bool ShowButton(AccessDecision decision,bool admin)=>decision.Allowed||admin;
+    public static AccessDecision Evaluate(FeaturePolicy policy,Feature feature,IGuildUser member)=>Evaluate(policy,feature,member.RoleIds,IsAdmin(member));
+    public static AccessDecision Evaluate(FeaturePolicy policy,Feature feature,IReadOnlyCollection<ulong> roles,bool admin=false)
     {
-        if(feature==Feature.BookClub)return policy.ClubRoleId==0?new(false,"Administrator musi skonfigurować rolę klubu."):roles.Contains(policy.ClubRoleId)?new(true,""):new(false,"Wymagana rola klubu książki.");
         var threshold=policy.Threshold(feature);
-        return threshold<0?new(false,"Funkcja wyłączona."):Level(policy,roles)>=threshold?new(true,""):new(false,$"Wymagany poziom dostępu: {threshold}.");
+        if(threshold==-1)return new(false,"Funkcja wyłączona dla wszystkich.");
+        if(admin)return new(true,"");
+        if(feature==Feature.BookClub)return policy.ClubRoleId==0?new(false,"Administrator musi skonfigurować rolę klubu."):roles.Contains(policy.ClubRoleId)?new(true,""):new(false,"Wymagana rola klubu książki.");
+        return threshold<0?new(false,"Funkcja dostępna tylko dla administracji."):Level(policy,roles)>=threshold?new(true,""):new(false,$"Wymagany poziom dostępu: {threshold}.");
     }
-    public static void Require(FeaturePolicy policy,Feature feature,IReadOnlyCollection<ulong> roles)
-    {var decision=Evaluate(policy,feature,roles);if(!decision.Allowed)throw new ArgumentException(decision.Message);}
+    public static void Require(FeaturePolicy policy,Feature feature,IGuildUser member)=>Require(policy,feature,member.RoleIds,IsAdmin(member));
+    public static void Require(FeaturePolicy policy,Feature feature,IReadOnlyCollection<ulong> roles,bool admin=false)
+    {var decision=Evaluate(policy,feature,roles,admin);if(!decision.Allowed)throw new ArgumentException(decision.Message);}
     public static string Label(Feature f)=>f switch{
         Feature.Library=>"Biblioteczka",Feature.ReaderProfile=>"Profile czytelnicze",Feature.Reminders=>"Przypomnienia",Feature.BookClub=>"Klub książki",Feature.BuddyRead=>"Buddy Read",Feature.Bingo=>"Bingo",Feature.Challenges=>"Wyzwania",Feature.LiteraryContests=>"Konkursy literackie",Feature.CommunityStatistics=>"Statystyki Oazy",Feature.RandomTbr=>"Losuj z TBR",_=>f.ToString()};
     public static Feature? Command(string key)=>key switch{

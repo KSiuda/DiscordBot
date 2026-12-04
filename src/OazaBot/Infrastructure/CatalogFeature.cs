@@ -22,7 +22,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
         yield return new SlashCommandBuilder().WithName("eksport-biblioteczki").WithDescription("Pobierz własną biblioteczkę jako CSV");
     }
     private bool Authorized(SocketInteraction i)=>i.GuildId==settings.GuildId&&i.User is SocketGuildUser;
-    private void Require(SocketInteraction i,Feature feature)=>FeatureAccessService.Require(store.ReadAccess(),feature,((IGuildUser)i.User).RoleIds);
+    private void Require(SocketInteraction i,Feature feature)=>FeatureAccessService.Require(store.ReadAccess(),feature,(IGuildUser)i.User);
     private static string Id(string key,string action)=>"catalog:"+key+":"+action;
     private static string Clip(string s,int n)=>BookIdentity.Clip(s,n);
     private static Embed Card(CatalogBook b)

@@ -135,7 +135,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     }
     private async Task Guard(GuildRuntime g,SocketInteraction i,Feature? feature,Func<Task> next)
     {
-        if(feature is {} f){var decision=FeatureAccessService.Evaluate(g.Store.ReadAccess(),f,(i.User as IGuildUser)?.RoleIds??Array.Empty<ulong>());if(!decision.Allowed){await i.RespondAsync(decision.Message,ephemeral:true,allowedMentions:AllowedMentions.None);return;}}
+        if(feature is {} f){var decision=FeatureAccessService.Evaluate(g.Store.ReadAccess(),f,(i.User as IGuildUser)?.RoleIds??Array.Empty<ulong>(),FeatureAccessService.IsAdmin(i.User as IGuildUser));if(!decision.Allowed){await i.RespondAsync(decision.Message,ephemeral:true,allowedMentions:AllowedMentions.None);return;}}
         await next();
     }
     private async Task HandleCommandAsync(GuildRuntime g,SocketSlashCommand command)

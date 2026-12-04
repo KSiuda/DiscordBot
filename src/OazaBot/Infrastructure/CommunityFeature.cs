@@ -383,7 +383,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             if(p[0]=="remdm"){
                 if(!int.TryParse(p[1],out var id)||p[2] is not ("done" or "15" or "60" or "1440"))throw new ArgumentException("Nieprawidłowa operacja.");
                 await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
-                if(p[2]!="done"){var reminderMember=await client.Rest.GetGuildUserAsync(settings.GuildId,owner);if(reminderMember is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");FeatureAccessService.Require(store.ReadAccess(),Feature.Reminders,((IGuildUser)reminderMember).RoleIds);}
+                if(p[2]!="done"){var reminderMember=await client.Rest.GetGuildUserAsync(settings.GuildId,owner);if(reminderMember is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");FeatureAccessService.Require(store.ReadAccess(),Feature.Reminders,(IGuildUser)reminderMember);}
                 var result=await store.ChangeAsync(d=>{
                     var item=d.ReminderDeliveries.FirstOrDefault(x=>x.Id==id&&x.Owner==owner&&x.Expires>DateTimeOffset.UtcNow);
                     if(item is null)throw new ArgumentException("Przypomnienie zostało już obsłużone lub wygasło.");
@@ -401,7 +401,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
             var member=guild is null?null:await client.Rest.GetGuildUserAsync(settings.GuildId,owner);
             if(member is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");
-            FeatureAccessService.Require(store.ReadAccess(),Feature.BookClub,((IGuildUser)member).RoleIds);
+            FeatureAccessService.Require(store.ReadAccess(),Feature.BookClub,(IGuildUser)member);
             var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out var proposal)&&await store.ChangeAsync(d=>d.ClubSubscribers.Contains(owner)&&d.RoundId==p[1]&&CommunityRules.Vote(d,owner,proposal));
             await component.FollowupAsync(ok?"✓ Zapisano Twój głos.":"Głosowanie nie jest już dostępne.",ephemeral:true);
         }catch(Exception ex){
@@ -413,7 +413,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     private async Task NotifyClubAsync(DateTimeOffset now,CancellationToken ct)
     {
         var snapshot=store.Read(d=>d);
-        if(store.ReadAccess().ClubRoleId==0||!snapshot.VotingOpen||snapshot.Proposals.Count==0||(snapshot.VotingDeadline is {} end&&end<=now))return;
+        if(store.ReadAccess().Threshold(Feature.BookClub)==-1||!snapshot.VotingOpen||snapshot.Proposals.Count==0||(snapshot.VotingDeadline is {} end&&end<=now))return;
         var guild=client.GetGuild(settings.GuildId);if(guild is null)return;
         if(snapshot.ClubSubscribers.Any(id=>snapshot.ClubNotified.GetValueOrDefault(id)!=snapshot.RoundId&&(!snapshot.ClubPending.TryGetValue(id,out var job)||job.RoundId!=snapshot.RoundId)))
             await store.ChangeAsync(d=>{
@@ -427,7 +427,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             if(!store.Read(d=>d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>DateTimeOffset.UtcNow)&&d.RoundId==job.RoundId&&d.ClubSubscribers.Contains(job.Owner)&&d.ClubPending.GetValueOrDefault(job.Owner)==job))return;
             bool sent=false;bool memberMissing=false;
             try{
-                if(await client.Rest.GetGuildUserAsync(settings.GuildId,job.Owner) is not {} member||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.BookClub,((IGuildUser)member).RoleIds).Allowed){memberMissing=true;}
+                if(await client.Rest.GetGuildUserAsync(settings.GuildId,job.Owner) is not {} member||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.BookClub,(IGuildUser)member).Allowed){memberMissing=true;}
                 else{
                     var buttons=new ComponentBuilder();int row=0;
                     foreach(var group in snapshot.Proposals.Chunk(25)){
@@ -478,11 +478,13 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                         if (!store.Read(d=>d.Reminders.Any(r=>r==reminder&&!r.Paused))) return;
                         try
                         {
+                            var currentPolicy=store.ReadAccess();
+                            if(currentPolicy.Threshold(Feature.Reminders)==-1)return;
+                            var guild=client.GetGuild(settings.GuildId)??throw new InvalidOperationException("Guild unavailable.");
+                            IGuildUser? user=reminder.Channel!=0||currentPolicy.Threshold(Feature.Reminders)!=0?await client.Rest.GetGuildUserAsync(settings.GuildId,reminder.Owner):await ((IGuild)guild).GetUserAsync(reminder.Owner,CacheMode.AllowDownload);
+                            if(user is null||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,user).Allowed||reminder.Channel!=0&&!FeatureAccessService.IsAdmin(user)){await store.ChangeAsync(d=>{var i=d.Reminders.FindIndex(r=>r==reminder);if(i>=0)d.Reminders[i]=reminder with{Paused=true};return true;});return;}
                             if (reminder.Channel == 0)
                             {
-                                var guild=client.GetGuild(settings.GuildId)??throw new InvalidOperationException("Guild unavailable.");
-                                IGuildUser? user=reminderPolicy.Threshold(Feature.Reminders)>0?await client.Rest.GetGuildUserAsync(settings.GuildId,reminder.Owner):await ((IGuild)guild).GetUserAsync(reminder.Owner,CacheMode.AllowDownload);
-                                if(user is null||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,user.RoleIds).Allowed){await store.ChangeAsync(d=>{var i=d.Reminders.FindIndex(r=>r==reminder);if(i>=0)d.Reminders[i]=reminder with{Paused=true};return true;});return;}
                                 var deliveryId=await store.ChangeAsync(d=>{var id=d.NextId++;d.ReminderDeliveries.Add(new ReminderDelivery(id,reminder.Owner,reminder.Text,now.AddDays(7)));return id;});
                                 try{
                                     var buttons=new ComponentBuilder()
