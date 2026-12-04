@@ -38,11 +38,17 @@ public static class GoodreadsCsv
     {
         int added=0,duplicates=0,limit=0;
         var own=data.Books.Where(x=>x.Owner==owner).ToList();
+        var external=new HashSet<(string,string)>();var isbns=new HashSet<string>();
+        var titles=new HashSet<(string,string)>();var noIsbnTitles=new HashSet<(string,string)>();
+        static (string,string) TitleKey(Book x)=>(BookIdentity.Normalize(x.Title),BookIdentity.Normalize(x.Author));
+        void Index(Book x){if(!string.IsNullOrEmpty(x.Source)&&!string.IsNullOrEmpty(x.ExternalId))external.Add((x.Source,x.ExternalId));var title=TitleKey(x);titles.Add(title);if(BookIdentity.Isbn(x.Isbn) is {} isbn)isbns.Add(isbn);else noIsbnTitles.Add(title);}
+        foreach(var x in own)Index(x);
         foreach(var book in batch.Books){
             if(book.Owner!=owner)throw new ArgumentException("Nieprawidłowy właściciel importu.");
-            if(own.Any(x=>BookIdentity.Same(x,book))){duplicates++;continue;}
+            var isbn=BookIdentity.Isbn(book.Isbn);var title=TitleKey(book);
+            if((!string.IsNullOrEmpty(book.Source)&&!string.IsNullOrEmpty(book.ExternalId)&&external.Contains((book.Source,book.ExternalId)))||(isbn is null?titles.Contains(title):isbns.Contains(isbn)||noIsbnTitles.Contains(title))){duplicates++;continue;}
             if(own.Count>=5000){limit++;continue;}
-            var entry=book with{Id=data.NextId++};data.Books.Add(entry);own.Add(entry);added++;
+            var entry=book with{Id=data.NextId++};data.Books.Add(entry);own.Add(entry);Index(entry);added++;
         }
         return (added,duplicates,limit);
     }
