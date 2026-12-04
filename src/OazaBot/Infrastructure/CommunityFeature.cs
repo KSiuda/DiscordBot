@@ -241,7 +241,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     (b.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||b.Author.Contains(query,StringComparison.OrdinalIgnoreCase))).OrderByDescending(b=>b.Id).ToArray();
                     return $"📚 {books.Length} wpisów • strona {page}/{Math.Max(1,(books.Length+9)/10)}\n"+string.Join("\n",books.Skip((page-1)*10).Take(10).Select(BookLine));});
             case "usun":return (await library.ChangeAsync(user.Id,d=>d.Books.RemoveAll(b=>b.Id==Int(sub,"id")&&b.Owner==user.Id)))>0?"Usunięto.":"Nie znaleziono.";
-            case "szczegoly":return await library.ReadAsync(user.Id,d=>{var b=d.Books.FirstOrDefault(b=>b.Owner==user.Id&&b.Id==Int(sub,"id"));return b is null?"Nie znaleziono.":BookLine(b)+(b.Status=="przeczytana"?$"\nUkończono: {(b.Finished==DateTimeOffset.MinValue?"brak daty":b.Finished.ToString("yyyy-MM-dd"))}":"")+(b.Note.Length>0?$"\nNotatka: {b.Note}":"");});
+            case "szczegoly":{var b=await library.GetAsync(user.Id,Int(sub,"id"));return b is null?"Nie znaleziono.":BookLine(b)+(b.Status=="przeczytana"?$"\nUkończono: {(b.Finished==DateTimeOffset.MinValue?"brak daty":b.Finished.ToString("yyyy-MM-dd"))}":"")+(b.Note.Length>0?$"\nNotatka: {b.Note}":"");}
             case "cel":
                 var goalYear=Year(sub);var goal=Range(sub,"ksiazki",1,5000);
                 await store.ChangeAsync(d=>d.ReadingGoals[CommunityRules.GoalKey(user.Id,goalYear)]=goal);return $"Cel {goalYear}: {goal} książek.";
