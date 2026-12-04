@@ -5,21 +5,25 @@ namespace OazaBot.Infrastructure;
 
 // Every action is checked against the current guild, user and permissions.
 // No session state is required: component IDs encode the owner and action.
-public sealed class PanelFeature(BotSettings settings, CommunityFeature community, CommunityStore store, ILogger<PanelFeature> logger)
+public sealed partial class PanelFeature(BotSettings settings, CommunityFeature community, CommunityStore store, ChannelStore channels, CatalogFeature catalogUi, ILogger<PanelFeature> logger)
 {
     private sealed record Field(string Id,string Label,bool Required=true,int Max=100);
     private sealed record Action(string Module,string Id,string Label,Field[] Fields,bool Admin=false);
     private static Field F(string id,string label,bool required=true,int max=100)=>new(id,label,required,max);
     private static readonly Action[] Actions=[
-        new("books","dodaj","Dodaj książkę",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("strony","Liczba stron"),F("status","planowana / czytana / przeczytana",false),F("data","Data ukończenia RRRR-MM-DD",false)]),
-        new("books","lista","Moje książki",[F("status","Status (opcjonalnie)",false),F("szukaj","Tytuł lub autor",false),F("strona","Strona wyników",false)]),
+        new("books","dodaj","Dodaj ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("strony","Liczba stron"),F("status","planowana / czytana / przeczytana",false),F("data","Data ukończenia RRRR-MM-DD",false)]),
+        new("books","lista","Przeglądaj książki",[F("status","Status (opcjonalnie)",false),F("szukaj","Tytuł lub autor",false),F("strona","Strona wyników",false)]),
         new("books","postep","Zapisz postęp",[F("id","ID książki"),F("strony","Przeczytane strony")]),
         new("books","status","Zmień status",[F("id","ID książki"),F("status","Nowy status"),F("data","Data ukończenia",false)]),
         new("books","ocena","Oceń książkę",[F("id","ID książki"),F("ocena","Ocena 1–10"),F("notatka","Notatka",false,1000)]),
         new("books","szczegoly","Szczegóły",[F("id","ID książki")]),
         new("books","usun","Usuń książkę",[F("id","ID książki do usunięcia")]),
         new("books","cel","Ustaw cel",[F("ksiazki","Liczba książek"),F("rok","Rok",false)]),
-        new("books","statystyki","Statystyki",[]),
+        new("books","statystyki","Statystyki",[F("rok","Rok",false)]),
+        new("books","strony","Uzupełnij liczbę stron",[F("id","Książka"),F("strony","Liczba stron")]),
+        new("books","szukaj","Znajdź w katalogu",[F("query","Tytuł, autor lub ISBN",true,180)]),
+        new("books","import","Import Goodreads",[]),
+        new("books","export","Eksport CSV",[]),
         new("reminders","dodaj","Za określony czas",[F("minuty","Za jaki czas"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
         new("reminders","termin","Na konkretną datę",[F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
         new("reminders","termin-dowolny","Inny termin (dokładna data)",[F("data","Data i godzina"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
@@ -29,8 +33,11 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
         new("reminders","termin-grupowy","Przypomnienie grupowe",[F("kanal","Kanał"),F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)],true),
         new("reminders","termin-grupowy-dowolny","Grupowe — inny termin",[F("kanal","Kanał"),F("data","Data i godzina"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)],true),
         new("reminders","lista-grupowa","Przypomnienia grupowe",[],true),
-        new("club","proponuj","Zaproponuj książkę",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120)]),
+        new("club","proponuj","Dodaj propozycję ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120)]),
         new("club","lista","Propozycje i wyniki",[]),
+        new("club","szukaj","Zaproponuj z katalogu",[F("query","Tytuł, autor lub ISBN",true,180)]),
+        new("club","unvote","Wycofaj głos",[]),
+        new("club","subscribe","Powiadomienia klubowe",[]),
         new("club","wycofaj","Wycofaj propozycję",[F("id","ID propozycji")]),
         new("club","historia","Historia",[]),
         new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
@@ -43,7 +50,12 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
         new("daily","lista","Lista pytań",[],true),
         new("daily","usun","Usuń pytanie",[F("numer","Numer pytania")],true),
         new("daily","ustaw","Ustaw publikację",[F("kanal","Kanał"),F("godzina","Godzina publikacji")],true),
-        new("daily","wylacz","Wyłącz publikację",[],true)
+        new("daily","wylacz","Wyłącz publikację",[],true),
+        new("daily","edytuj","Edytuj pytanie",[F("numer","Pytanie"),F("tekst","Nowa treść",true,500)],true),
+        new("daily","teraz","Opublikuj teraz",[],true),
+        new("threads","enable","Włącz na kanale",[F("kanal","Kanał")],true),
+        new("threads","disable","Wyłącz na kanale",[F("kanal","Kanał")],true),
+        new("threads","settings","Konfiguruj kanał",[F("kanal","Kanał")],true)
     ];
     private static readonly Dictionary<string,string> Routes=new(){{"oaza","home"},{"biblioteczka","books"},{"przypomnienia","reminders"},{"klub","club"},{"administracja","admin"},{"pomoc","help"}};
     public static bool IsCommand(string name)=>Routes.ContainsKey(name);
@@ -61,22 +73,26 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
         var b=new ComponentBuilder();string title,description;
         if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
-            description=route=="admin"?"Wybierz moduł. Automatyczne wątki: /autothread.":route=="help"?"Wybierz moduł, następnie operację. Formularze są prywatne. Zamknij panel, gdy skończysz.":"Twój osobisty asystent czytelniczy.";
+            description=route=="admin"?AdminSummary():route=="help"?"Wybierz moduł, następnie operację. Formularze są prywatne. Zamknij panel, gdy skończysz.":HomeSummary(user);
             if(route=="home"){
                 b.WithButton("Biblioteczka",Id(user.Id,"nav","books"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0).WithButton("Klub książki",Id(user.Id,"nav","club"),row:0);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
+                b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1);
                 b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0).WithButton("Klub",Id(user.Id,"nav","club"),row:0).WithButton("Przypomnienia",Id(user.Id,"nav","reminders"),row:0);
             }
         }else{
-            title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki",_=>"❓ Pytanie dnia"};
+            title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=store.Read(d=>{var own=d.Books.Where(x=>x.Owner==user.Id).ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
-            if(route=="books")description+="\nWyszukaj: /szukaj-ksiazki • Import: /import-goodreads • Eksport: /eksport-biblioteczki";
-            if(route=="club")description+="\nPropozycje z katalogu: /szukaj-ksiazki (cel: klub)";
+            if(route=="books")description+="\nWybierz półkę lub wyszukaj książkę.";
+            if(route=="club")description=ClubSummary(user);
+            if(route=="reminders")description=ReminderSummary(user);
+            if(route=="daily")description=DailySummary();
+            if(route=="threads")description=ThreadSummary();
             var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz operację");
-            foreach(var a in Actions.Where(a=>a.Module==route&&(!a.Admin||Admin(user))))menu.AddOption(a.Label,a.Id);
+            foreach(var a in Actions.Where(a=>a.Module==route&&(!a.Admin||Admin(user))&&Visible(a,user)))menu.AddOption(a.Label,a.Id);
             b.WithSelectMenu(menu,row:0);
             if(route=="club"){
                 var d=store.Read(d=>d);
@@ -90,6 +106,7 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
                 }
             }
         }
+        if(route is "daily" or "threads")b.WithButton("Wstecz",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3).WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
         return (EmbedFor(title,result is null?description:description+"\n\n"+result),b.Build());
     }
@@ -100,7 +117,7 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
     }
     private static string[] Parse(string id)=>id.Split(':');
     private static bool Owner(string[] parts,SocketGuildUser user)=>parts.Length==4&&parts[0]=="panel"&&parts[1]==user.Id.ToString();
-    private static bool AllowedRoute(string route,SocketGuildUser user)=>Routes.ContainsValue(route)||route=="daily" ? (route is not ("admin" or "daily")||Admin(user)):false;
+    private static bool AllowedRoute(string route,SocketGuildUser user)=>Routes.ContainsValue(route)||route is "daily" or "threads" ? (route is not ("admin" or "daily" or "threads")||Admin(user)):false;
     public async Task OpenAsync(SocketSlashCommand command)
     {
         try{
@@ -114,6 +131,7 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
         try{
             var p=Parse(component.Data.CustomId);
             if(!Authorized(component,out var user)||!Owner(p,user)){await component.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            if(await HandleUxAsync(component,user,p))return;
             if(p[2]=="close"){await component.DeferAsync();await component.DeleteOriginalResponseAsync();return;}
             if(p[2]=="nav"&&AllowedRoute(p[3],user)){
                 var (e,c)=Render(user,p[3]);await component.UpdateAsync(m=>{m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
@@ -128,6 +146,7 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
             if(p[2]!="action")throw new ArgumentException("Nieznana operacja.");
             var action=Actions.SingleOrDefault(a=>a.Module==p[3]&&a.Id==component.Data.Values.SingleOrDefault());
             if(action is null||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
+            if(await StartUxAsync(component,user,action))return;
             if(action.Fields.Length>0){
                 var modal=new ModalBuilder().WithTitle(action.Label).WithCustomId(Id(user.Id,"modal",action.Module+"."+action.Id));
                 foreach(var field in action.Fields)BuildField(modal,action,field);
@@ -144,6 +163,7 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
         try{
             var p=Parse(modal.Data.CustomId);
             if(!Authorized(modal,out var user)||!Owner(p,user)||p[2]!="modal")throw new ArgumentException("Brak dostępu.");
+            if(await HandleUxModalAsync(modal,user,p[3]))return;
             var action=Actions.SingleOrDefault(a=>a.Module+"."+a.Id==p[3]);
             if(action is null||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
             var values=modal.Data.Components.Select(c=>(c.CustomId,Value:c.Values?.SingleOrDefault()??c.Value)).Where(c=>!string.IsNullOrWhiteSpace(c.Value)).ToDictionary(c=>c.CustomId,c=>(object?)c.Value!.Trim());
@@ -177,6 +197,7 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
             var choices=new List<(string,string)>{("Chcę przeczytać","planowana"),("Czytam","czytana"),("Przeczytana","przeczytana"),("Porzucona","porzucona")};
             Choice(modal,"Status książki","status",choices,field.Required);return;
         }
+        if(field.Id=="rok"){var year=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year;Choice(modal,"Rok","rok",Enumerable.Range(0,20).Select(n=>((year-n).ToString(),(year-n).ToString())),field.Required);return;}
         if(field.Id=="ocena"){Choice(modal,"Ocena","ocena",Enumerable.Range(1,10).Reverse().Select(n=>($"{n}/10",n.ToString())));return;}
         if(field.Id=="minuty"&&action.Module=="reminders"&&action.Id=="dodaj"){
             Choice(modal,"Za jaki czas","minuty",[("5 minut","5"),("15 minut","15"),("30 minut","30"),("Godzinę","60"),("2 godziny","120"),("3 godziny","180"),("6 godzin","360"),("12 godzin","720"),("Dobę","1440"),("Tydzień","10080")]);return;
@@ -206,7 +227,7 @@ public sealed class PanelFeature(BotSettings settings, CommunityFeature communit
     private async Task Error(SocketInteraction interaction,Exception ex)
     {
         logger.LogWarning(ex,"Panel action failed");
-        var message=ex is ArgumentException or FormatException or OverflowException?Clip(ex.Message,1000):"Nie udało się wykonać operacji.";
+        var message=ex is ArgumentException or FormatException or OverflowException or InvalidOperationException?Clip(ex.Message,1000):"Nie udało się wykonać operacji.";
         try{if(interaction.HasResponded)await interaction.FollowupAsync(message,ephemeral:true,allowedMentions:AllowedMentions.None);else await interaction.RespondAsync(message,ephemeral:true,allowedMentions:AllowedMentions.None);}
         catch(Exception replyError){logger.LogWarning(replyError,"Panel error response failed");}
     }
