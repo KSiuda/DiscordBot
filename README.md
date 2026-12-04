@@ -113,3 +113,7 @@ Testy automatyczne obejmują reguły danych, nie renderowanie formularzy przez k
 ## 0.4 Stability & Performance (development)
 
 See [stability and migration runbook](docs/stability-performance.md) for architecture, configuration, CI load scenarios and remaining production acceptance gates. JSON stays the default until explicit migration.
+
+## Production Foundations (0.5 technical iteration)
+
+See [production foundations runbook](docs/production-foundations.md) for owner-scoped libraries, PostgreSQL v2 migration, explicit multi-guild allowlist, backup restore and load/soak testing. JSON remains compatible for a single guild. Multi-guild requires PostgreSQL.
