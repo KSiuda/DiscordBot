@@ -4,6 +4,7 @@ namespace OazaBot.Infrastructure;
 
 public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int ArchiveMinutes = 1440, string Welcome = "");
 public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null);
+public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires);
 public sealed record DailySettings(ulong Channel, string Time, string LastDate = "");
 public sealed record Book(int Id, ulong Owner, string Title, string Author, int Pages, DateTimeOffset Finished, string Status = "przeczytana", int Progress = 0, int? Rating = null, string Note = "", string? Isbn = null, string? CoverUrl = null, string? Source = null, string? ExternalId = null, string? SourceUrl = null, int? OriginalRating = null);
 public sealed record Proposal(int Id, ulong Owner, string Title, string Author, string? Isbn = null, string? CoverUrl = null, string? SourceUrl = null);
@@ -12,6 +13,7 @@ public sealed class CommunityData
 {
     public Dictionary<ulong, ThreadSettings> Threads { get; set; } = [];
     public List<Reminder> Reminders { get; set; } = [];
+    public List<ReminderDelivery> ReminderDeliveries { get; set; } = [];
     public DailySettings? Daily { get; set; }
     public List<string> Questions { get; set; } = [];
     public int NextQuestion { get; set; }
@@ -19,6 +21,7 @@ public sealed class CommunityData
     public List<Proposal> Proposals { get; set; } = [];
     public Dictionary<ulong, int> Votes { get; set; } = [];
     public HashSet<ulong> ClubSubscribers { get; set; } = [];
+    public Dictionary<ulong,string> ClubNotified { get; set; } = [];
     public bool VotingOpen { get; set; }
     public string RoundId { get; set; } = Guid.NewGuid().ToString("N");
     public string RoundName { get; set; } = "Klub książki";
