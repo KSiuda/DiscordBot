@@ -69,7 +69,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
                 db.Database.ExecuteSqlInterpolated($"INSERT INTO oazabot_library_owners_v2(scope,owner,next_id) SELECT scope,owner,MAX(id)+1 FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book' GROUP BY scope,owner");
                 db.Database.ExecuteSqlInterpolated($"INSERT INTO oazabot_library_v2(scope,owner,id,payload) SELECT scope,owner,id,payload FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book'");
                 db.Database.ExecuteSqlInterpolated($"DELETE FROM oazabot_items_v1 WHERE scope={_scope} AND kind='book'");
-                db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});db.SaveChanges();
+                db.Items.Add(new ItemRow{Scope=_scope,Kind="library-v2",Id=0,Owner="",Payload="{}"});state.Revision++;db.States.Update(state);db.SaveChanges();
             }
         }
         var result=Decode<CommunityData>(state.Payload);
