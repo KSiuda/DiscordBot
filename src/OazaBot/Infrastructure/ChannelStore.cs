@@ -21,7 +21,7 @@ public sealed class ChannelStore
     public async Task<bool> SetAsync(ulong channelId, bool enabled, CancellationToken ct = default)
     {
         if (channelId == 0) throw new ArgumentOutOfRangeException(nameof(channelId));
-        if(_shared is not null)return _shared.Change(d=>enabled?d.EnabledChannels.Add(channelId):d.EnabledChannels.Remove(channelId));
+        if(_shared is not null)return await _shared.ChangeAsync(d=>enabled?d.EnabledChannels.Add(channelId):d.EnabledChannels.Remove(channelId),ct);
         await _gate.WaitAsync(ct);
         try
         {
