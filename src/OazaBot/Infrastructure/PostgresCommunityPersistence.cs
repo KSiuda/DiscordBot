@@ -16,7 +16,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     private bool _initialized;
     private StorageContext Context()=>new(_options);
     private static string Encode<T>(T value)=>JsonSerializer.Serialize(value);
-    private static T Decode<T>(string value)=>JsonSerializer.Deserialize<T>(value)??throw new InvalidDataException("Invalid PostgreSQL payload.");
+    private static T Decode<T>(string value) where T:class=>JsonSerializer.Deserialize<T>(value)??throw new InvalidDataException("Invalid PostgreSQL payload.");
 
     public CommunityData Load(string legacyPath,bool importLegacy)
     {
@@ -41,7 +41,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
                 : new CommunityData();
             Validate(initial);
             db.States.Add(new StateRow{Scope=_scope,Revision=1,Payload=Core(initial)});
-            db.Items.AddRange(Rows(initial));db.SaveChanges();tx.Commit();
+            db.SaveChanges();db.Items.AddRange(Rows(initial));db.SaveChanges();tx.Commit();
             _revision=1;_initialized=true;return initial;
         }
         var result=Decode<CommunityData>(state.Payload);
