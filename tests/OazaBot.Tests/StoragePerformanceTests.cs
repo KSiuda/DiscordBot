@@ -27,7 +27,7 @@ public sealed class StoragePerformanceTests(ITestOutputHelper output)
         if(string.IsNullOrWhiteSpace(connection)){output.WriteLine("PostgreSQL integration scenarios require OAZA_TEST_POSTGRES.");return;}
         var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-1);
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
-        var path=Path.Combine(dir,"legacy.json");
+        var path=Path.Combine(dir,"legacy.json");var channelPath=Path.Combine(dir,"channels.json");
         try{
             var legacy=new CommunityData{VotingOpen=true};
             // Entire community represented, with 25,000 book entries. All data is synthetic.
@@ -36,12 +36,12 @@ public sealed class StoragePerformanceTests(ITestOutputHelper output)
             legacy.Proposals.Add(new Proposal(legacy.NextId++,1,"First","Author"));
             legacy.Proposals.Add(new Proposal(legacy.NextId++,1,"Second","Author"));
             CommunityRules.AddReminder(legacy,1,0,DateTimeOffset.UtcNow.AddDays(1),"Test");
-            File.WriteAllText(path,JsonSerializer.Serialize(legacy));
+            File.WriteAllText(path,JsonSerializer.Serialize(legacy));File.WriteAllText(channelPath,"[123,456]");
             Assert.Throws<InvalidOperationException>(()=>new CommunityStore(path,new PostgresCommunityPersistence(connection,guild)));
             var migration=Stopwatch.StartNew();
-            var store=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild),true);
+            var store=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild),true,channelPath);
             output.WriteLine($"migration: 25,000 books, {migration.Elapsed.TotalMilliseconds:F0} ms");
-            Assert.Equal(25000,store.Read(d=>d.Books.Count));Assert.Single(store.Read(d=>d.Reminders));Assert.True(store.Probe());
+            Assert.Equal(25000,store.Read(d=>d.Books.Count));Assert.Single(store.Read(d=>d.Reminders));Assert.True(store.Probe());var channels=new ChannelStore(channelPath,store);Assert.Equal(new ulong[]{123,456},channels.List());Assert.True(await channels.SetAsync(789,true));
             var stale=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild));
             var proposal=legacy.Proposals[0].Id;
             foreach(var size in new[]{10,50,100,250}){
@@ -59,7 +59,7 @@ public sealed class StoragePerformanceTests(ITestOutputHelper output)
             Assert.Throws<DbUpdateConcurrencyException>(()=>stale.Change(d=>d.Votes.ClearAndReturn()));
             Assert.False(stale.Probe());
             var reopened=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild));
-            Assert.Equal(250,reopened.Read(d=>d.Votes.Count));Assert.Equal(25000,reopened.Read(d=>d.Books.Count));
+            Assert.Equal(new ulong[]{123,456,789},new ChannelStore(channelPath,reopened).List());Assert.Equal(250,reopened.Read(d=>d.Votes.Count));Assert.Equal(25000,reopened.Read(d=>d.Books.Count));
             Assert.Equal(legacy.Books[0],reopened.Read(d=>d.Books[0]));Assert.Single(reopened.Read(d=>d.Reminders));
             var other=new CommunityStore(Path.Combine(dir,"empty.json"),new PostgresCommunityPersistence(connection,guild+1));
             Assert.Empty(other.Read(d=>d.Books));Assert.Empty(other.Read(d=>d.Votes));
