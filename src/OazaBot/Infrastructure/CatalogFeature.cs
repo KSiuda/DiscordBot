@@ -159,7 +159,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             if(action.Length!=2||!int.TryParse(action[1],out var index)||index<0||index>=session.Books.Length)throw new ArgumentException("Nieprawidłowa operacja.");
             var book=session.Books[index];var owner=component.User.Id;
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
-            var message=session.Mode=="klub"&&action[0]=="club"?store.Change(d=>{
+            var message=session.Mode=="klub"&&action[0]=="club"?await store.ChangeAsync(d=>{
                     if(d.VotingOpen||d.Proposals.Count>=30||d.Proposals.Count(x=>x.Owner==owner)>=5)throw new ArgumentException("Lista zamknięta lub limit propozycji.");
                     if(d.Proposals.Any(x=>BookIdentity.Normalize(x.Title)==BookIdentity.Normalize(book.Title)&&BookIdentity.Normalize(x.Author)==BookIdentity.Normalize(book.Author)))return "Ta książka już jest na liście.";
                     d.Proposals.Add(new(d.NextId++,owner,book.Title,book.Author,book.Isbn,book.CoverUrl,book.SourceUrl));return "Dodano propozycję.";
