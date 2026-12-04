@@ -60,7 +60,9 @@ public sealed class DiscordBotService(
     }
     private Task OnSelectAsync(SocketMessageComponent component)
     {
-        if(component.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))
+        if(component.Data.CustomId.StartsWith("remdm:",StringComparison.Ordinal)||component.Data.CustomId.StartsWith("clubdm:",StringComparison.Ordinal))
+            _=Task.Run(()=>community.HandleDmAsync(component));
+        else if(component.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))
             _=Task.Run(()=>community.HandleVoteMenuAsync(component));
         else if(component.Data.CustomId.StartsWith("catalog:",StringComparison.Ordinal)) _=Task.Run(()=>catalog.HandleComponentAsync(component));
         else if(component.Data.CustomId.StartsWith("panel:",StringComparison.Ordinal)) _=Task.Run(()=>panels.HandleComponentAsync(component));
