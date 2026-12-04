@@ -77,13 +77,29 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private async Task StatsMenu(SocketInteraction i,SocketGuildUser u){
         var p=store.ReadSocial(d=>SocialRules.Profile(d.Social,u.Id));
-        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"profile"),row:2));
+        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"profile"),row:2));
+    }
+    private readonly SemaphoreSlim _aggregateGate=new(1,1);
+    private readonly Dictionary<string,(ReadingTotals Value,DateTimeOffset Until)> _aggregateCache=new();
+    private async Task<ReadingTotals> SharedTotals(HashSet<ulong> owners,DateOnly start,DateOnly end){
+        var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join(",",owners.Order()))));
+        var key=$"{start:yyyy-MM-dd}/{end:yyyy-MM-dd}/{hash}";
+        if(!await _aggregateGate.WaitAsync(TimeSpan.FromSeconds(3)))throw new ArgumentException("Statystyki są chwilowo zajęte. Spróbuj ponownie.");
+        try{
+            var now=DateTimeOffset.UtcNow;
+            if(_aggregateCache.TryGetValue(key,out var hit)&&hit.Until>now)return hit.Value;
+            foreach(var k in _aggregateCache.Where(x=>x.Value.Until<=now).Select(x=>x.Key).ToArray())_aggregateCache.Remove(k);
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var totals=await library.TotalsAsync(owners,start,end,timeout.Token);
+            if(_aggregateCache.Count>=64)_aggregateCache.Clear();
+            _aggregateCache[key]=(totals,DateTimeOffset.UtcNow.AddSeconds(30));return totals;
+        }finally{_aggregateGate.Release();}
     }
     private async Task Stats(SocketInteraction i,SocketGuildUser u,string period){
         var today=Today;var month=new DateOnly(today.Year,today.Month,1);
         var (start,end)=period switch{"month"=>(month,today),"previous"=>(month.AddMonths(-1),month.AddDays(-1)),"year"=>(new DateOnly(today.Year,1,1),today),"lastyear"=>(new DateOnly(today.Year-1,1,1),new DateOnly(today.Year-1,12,31)),_=>throw new ArgumentException("Nieznany okres.")};
         var owners=store.ReadSocial(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
-        var totals=owners.Count>=5?await library.TotalsAsync(owners,start,end):new ReadingTotals(0,0,0);
+        var totals=owners.Count>=5?await SharedTotals(owners,start,end):new ReadingTotals(0,0,0);
         if(!store.ReadSocial(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet().SetEquals(owners)))throw new ArgumentException("Zgody się zmieniły. Odśwież panel.");
         await Show(i,"📊 Oaza • "+Day(start)+" – "+Day(end),totals.Readers<5?"Za mało aktywnych uczestników, aby pokazać wyniki.":$"Uczestnicy z ukończonymi książkami: **{totals.Readers}**\nKsiążki: **{totals.Books}**\nStrony: **{totals.Pages}**",Back(u,"stats"));
     }
