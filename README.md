@@ -1,3 +1,11 @@
+# OazaBot 🌴
+
+Bot społeczności czytelniczej Oazy. .NET 10, Discord.Net, PostgreSQL (lub JSON dla jednego serwera).
+
+**Zacznij tutaj:** [Instrukcja użytkownika](docs/user-guide.md) · [Instrukcja administracji](docs/admin-guide.md) · [Panel operatora](docs/operator-dashboard.md)
+
+> Poniżej historyczny opis techniczny i instrukcje wcześniejszych wersji. Aktualne zasady dostępu i konfiguracji są w dokumentacji powyżej.
+
 # OazaBot v0.2.0
 
 Bot Discorda dla Oazy Czytelników. .NET 10 + Discord.Net. Jeden serwer, jedna instancja, konfiguracja JSON. Nie zapisuje treści wiadomości ani nie wymaga Message Content Intent.

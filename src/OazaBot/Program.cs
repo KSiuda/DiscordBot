@@ -37,7 +37,9 @@ builder.Services.AddSingleton<GuildRuntimeRegistry>();
 builder.Services.AddSingleton<InteractionDispatcher>();
 builder.Services.AddHostedService<DiscordBotService>();
 builder.Services.AddHostedService<StorageBackupService>();
+OperatorDashboard.Configure(builder.Services);
 var app = builder.Build();
+OperatorDashboard.Map(app);
 app.MapGet("/", () => Results.Text("OazaBot"));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
 app.MapGet("/health/ready", async (DiscordSocketClient client, GuildRuntimeRegistry registry,CancellationToken ct) =>
