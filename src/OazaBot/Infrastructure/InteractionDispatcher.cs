@@ -11,6 +11,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
     private readonly Dictionary<ulong,long> _seen=new();
     private readonly SemaphoreSlim _normal=new(128,128),_external=new(16,16);
     private long _nextCleanup;
+    private bool _stopping;
     private static readonly Meter Meter=new("OazaBot.Interactions","0.4");
     private static readonly Counter<long> Accepted=Meter.CreateCounter<long>("oaza.interaction.accepted");
     private static readonly Counter<long> Rejected=Meter.CreateCounter<long>("oaza.interaction.rejected");
@@ -32,18 +33,19 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
                 _nextCleanup=now+15_000;
             }
             if(_seen.ContainsKey(interaction.Id))return Task.CompletedTask;
-            if(_seen.Count>=50_000)rejection="Bot jest chwilowo zajęty. Spróbuj ponownie.";
+            if(_stopping)rejection="Bot jest chwilowo restartowany. Spróbuj ponownie.";
+            else if(_seen.Count>=50_000)rejection="Bot jest chwilowo zajęty. Spróbuj ponownie.";
             else{
                 _seen[interaction.Id]=now;
                 var state=_users.GetValueOrDefault(owner);
                 if(state.Window==0||now-state.Window>=10_000)state=(state.Active,0,now);
                 if(state.Active>=2||state.Count>=15)rejection="Za dużo operacji naraz. Spróbuj za kilka sekund.";
                 else if(!slots.Wait(0))rejection="Bot jest chwilowo zajęty. Spróbuj ponownie za kilka sekund.";
-                else _users[owner]=(state.Active+1,state.Count+1,state.Window);
+                else{_users[owner]=(state.Active+1,state.Count+1,state.Window);Interlocked.Increment(ref _active);}
             }
         }
         if(rejection is not null){Interlocked.Increment(ref _rejected);Rejected.Add(1);return RejectAsync(interaction,rejection);}
-        InteractionTelemetry.Start(interaction);Interlocked.Increment(ref _accepted);Accepted.Add(1);Interlocked.Increment(ref _active);
+        InteractionTelemetry.Start(interaction);Interlocked.Increment(ref _accepted);Accepted.Add(1);
         // Bounded by admission above. The gateway callback returns without waiting for application work.
         _=Task.Run(async()=>{
             var start=Stopwatch.GetTimestamp();
@@ -60,6 +62,13 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
             }
         });
         return Task.CompletedTask;
+    }
+    public async Task DrainAsync(TimeSpan timeout)
+    {
+        lock(_gate)_stopping=true;
+        var start=Stopwatch.GetTimestamp();
+        while(Volatile.Read(ref _active)>0&&Stopwatch.GetElapsedTime(start)<timeout)await Task.Delay(50);
+        if(Volatile.Read(ref _active)>0)logger.LogWarning("Interaction drain timed out with {Active} operations",Volatile.Read(ref _active));
     }
     private async Task RejectAsync(SocketInteraction interaction,string message)
     {
