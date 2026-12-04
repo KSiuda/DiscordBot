@@ -8,12 +8,28 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: oaza_test
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: oaza_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U oaza_test -d oaza_test'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      OAZA_TEST_POSTGRES: Host=localhost;Port=5432;Database=oaza_test;Username=oaza_test;Password=local_ci_only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj -c Release
+      - run: dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj -c Release --logger "console;verbosity=detailed"
       - run: dotnet publish src/OazaBot/OazaBot.csproj -c Release -o publish
       - uses: actions/upload-artifact@v4
         with:
