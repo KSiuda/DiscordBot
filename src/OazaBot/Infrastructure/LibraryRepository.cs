@@ -21,6 +21,12 @@ public sealed class LibraryRepository(CommunityStore store,PostgresLibraryReposi
     }
     public Task<Book?> GetAsync(ulong owner,int id,CancellationToken ct=default)=>postgres is null?Task.FromResult(store.Read(d=>d.Books.FirstOrDefault(b=>b.Owner==owner&&b.Id==id))):postgres.GetAsync(owner,id,ct);
     public Task<ReadingTotals> TotalsAsync(HashSet<ulong> owners,DateOnly start,DateOnly end,CancellationToken ct=default)=>owners.Count==0?Task.FromResult(new ReadingTotals(0,0,0)):postgres is null?Task.FromResult(store.Read(d=>SocialRules.Totals(d.Books,owners,start,end))):postgres.TotalsAsync(owners,start,end,ct);
+    public Task<ReadingTrendBucket[]> TrendsAsync(HashSet<ulong> owners,DateOnly start,DateOnly end,CancellationToken ct=default)
+    {
+        ReadingTrendRules.ValidatePeriod(start,end);
+        if(owners.Count<ReadingTrendRules.MinimumReaders)return Task.FromResult(Array.Empty<ReadingTrendBucket>());
+        return postgres is null?Task.FromResult(store.Read(d=>ReadingTrendRules.Build(d.Books,owners,start,end))):postgres.TrendsAsync(owners,start,end,ct);
+    }
     public Task<SharedReading[]> SharedReadingsAsync(HashSet<ulong> owners,CancellationToken ct=default)
     {
         if(owners.Count>CommonReadingRules.BatchSize+1||owners.Contains(0))throw new ArgumentException("Nieprawidłowy zakres porównania.");
@@ -104,6 +110,42 @@ public sealed class PostgresLibraryRepository(string connectionString,ulong guil
             """,("scope",_scope),("owners",owners.Select(Owner).ToArray()),("start",start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)),("end",end.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)));
         await using var reader=await cmd.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);
         return new(checked((int)reader.GetInt64(0)),reader.GetInt64(1),reader.GetInt64(2));
+    }
+    public async Task<ReadingTrendBucket[]> TrendsAsync(HashSet<ulong> owners,DateOnly start,DateOnly end,CancellationToken ct=default)
+    {
+        ReadingTrendRules.ValidatePeriod(start,end);
+        if(owners.Count<ReadingTrendRules.MinimumReaders)return [];
+        await using var db=new NpgsqlConnection(connectionString);await db.OpenAsync(ct);
+        // Return only aggregate buckets that satisfy the distinct-reader threshold.
+        await using var cmd=Command(db,null,"""
+            WITH selected AS MATERIALIZED (
+                SELECT owner,substring(b->>'Finished',1,7) AS month,
+                    lower(btrim(b->>'Title')) AS title,lower(btrim(b->>'Author')) AS author
+                FROM (SELECT owner,payload::jsonb AS b FROM oazabot_library_v2 WHERE scope=@scope AND owner=ANY(@owners)) s
+                WHERE b->>'Status'='przeczytana' AND substring(b->>'Finished',1,10) BETWEEN @start AND @end
+                    AND substring(b->>'Finished',1,10)<>'0001-01-01'
+            ), months AS (
+                SELECT 'month'::text AS kind,month AS label,NULL::text AS author,count(DISTINCT owner) AS readers,count(*) AS books
+                FROM selected GROUP BY month HAVING count(DISTINCT owner)>=5
+            ), titles AS (
+                SELECT 'book'::text AS kind,title AS label,author,count(DISTINCT owner) AS readers,count(*) AS books
+                FROM selected WHERE title<>'' AND author<>'' GROUP BY title,author HAVING count(DISTINCT owner)>=5
+                ORDER BY readers DESC,title,author LIMIT 10
+            ), authors AS (
+                SELECT 'author'::text AS kind,author AS label,NULL::text AS author,count(DISTINCT owner) AS readers,count(*) AS books
+                FROM selected WHERE author<>'' GROUP BY author HAVING count(DISTINCT owner)>=5
+                ORDER BY readers DESC,label LIMIT 10
+            )
+            SELECT * FROM months UNION ALL SELECT * FROM titles UNION ALL SELECT * FROM authors
+            """,("scope",_scope),("owners",owners.Select(Owner).ToArray()),
+                ("start",start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)),("end",end.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)));
+        await using var reader=await cmd.ExecuteReaderAsync(ct);var result=new List<ReadingTrendBucket>();
+        while(await reader.ReadAsync(ct)){
+            var count=reader.GetInt64(3);
+            if(count<ReadingTrendRules.MinimumReaders)continue;
+            result.Add(new(reader.GetString(0),reader.GetString(1),reader.IsDBNull(2)?null:reader.GetString(2),count,reader.GetInt64(4)));
+        }
+        return result.ToArray();
     }
     public async Task<SharedReading[]> SharedReadingsAsync(HashSet<ulong> owners,CancellationToken ct=default)
     {

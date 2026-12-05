@@ -83,6 +83,17 @@ public sealed partial class SocialFeature
                 case "challengeselect":await ChallengeDetail(c,u,Num(v));break;
                 case "challengejoin":case "challengeleave":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{if(a[0]=="challengejoin")SocialRules.JoinChallenge(d.Social,id,u.Id,Today);else{var ch=SocialRules.Challenge(d.Social,id,u.Id);if(!ch.Group)throw new ArgumentException("To prywatne wyzwanie.");d.Social.ChallengeMembers.RemoveAll(x=>x.Challenge==id&&x.User==u.Id);}return true;});await ChallengeDetail(c,u,id);break;}
                 case "stat":await Stats(c,u,a[1]);break;
+                case "trendsmenu":await ReadingTrendsMenu(c,u);break;
+                case "trends":await ReadingTrends(c,u,a[1]);break;
+                case "trendconsent":{
+                    if(a.Length!=2||a[1] is not ("0" or "1"))throw new ArgumentException("Nieprawidłowa zgoda.");
+                    await store.ChangeSocialAsync(d=>{
+                        var p=SocialRules.Profile(d.Social,u.Id);
+                        if(a[1]=="1"&&(!d.Integrations.Club.ReadingTrends||!p.ShareStats||!FeatureAccessService.Evaluate(d.Access,Feature.CommunityStatistics,(IGuildUser)u).Allowed))
+                            throw new ArgumentException("Najpierw włącz udział w statystykach.");
+                        SocialRules.SetProfile(d.Social,u.Id,p with{ShareReadingTrends=a[1]=="1"});return true;});
+                    if(store.ReadIntegrations().Club.ReadingTrends&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.CommunityStatistics,(IGuildUser)u).Allowed)await ReadingTrendsMenu(c,u);
+                    else await ProfileSettings(c,u);break;}
                 case "reroll":await Tbr(c,u,Num(a[1]));break;
                 case "startbook":await library.ChangeAsync(u.Id,d=>{int k=d.Books.FindIndex(x=>x.Id==Num(a[1])&&x.Status=="planowana");if(k<0)throw new ArgumentException("Książka nie jest już na TBR.");d.Books[k]=d.Books[k] with{Status="czytana",Progress=0};return true;});await Show(c,"📚 Miłego czytania!","Książka przeniesiona na półkę Czytam.",Back(u));break;
                 case "unwatch":RequireAdmin(u);await store.ChangeAuditedAsync(u.Id,"Wyłączono ogłoszenia konkursów","konkursy",d=>{d.Social.ContestWatch=null;return true;},social:true);await Contests(c,u,"all",0);break;

@@ -83,10 +83,11 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         if(store.ReadIntegrations().Club.ReaderDirectory&&canProfile)buttons.WithButton("Katalog czytelników",Id(u,"directory.0"),row:2);
         if(store.ReadIntegrations().Club.ReaderCards&&canProfile)buttons.WithButton("Moja wizytówka",Id(u,"profile"),row:2);
         if(p.ListInDirectory)buttons.WithButton("Opuść katalog",Id(u,"directoryconsent.0"),row:2);
+        if(p.ShareReadingTrends)buttons.WithButton("Wycofaj zgodę na trendy",Id(u,"trendconsent.0"),row:3);
         if(p.ShareCommonReadings)buttons.WithButton("Wycofaj zgodę na wspólne lektury",Id(u,"commonconsent.0"),row:3);
         else if(store.ReadIntegrations().Club.CommonReadingDiscovery&&canProfile)buttons.WithButton("Wspólne lektury",Id(u,"common.0"),row:3);
         buttons.WithButton("Prywatność i moje dane",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:2);
-        await Show(i,"👤 Widoczność profilu",$"Przycisk Zobacz profil czytelnika pozwala obejrzeć udostępniony profil innej osoby.\n\nProfil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\nKatalog czytelników: **{On(p.ListInDirectory)}**\nWspólne lektury: **{On(p.ShareCommonReadings)}**\n\nUdostępniony profil obejmuje opis oraz, jeśli włączono wizytówki, dobrowolnie wpisane zainteresowania i ulubione książki.\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",buttons);
+        await Show(i,"👤 Widoczność profilu",$"Przycisk Zobacz profil czytelnika pozwala obejrzeć udostępniony profil innej osoby.\n\nProfil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\nKatalog czytelników: **{On(p.ListInDirectory)}**\nWspólne lektury: **{On(p.ShareCommonReadings)}**\nTrendy czytelnicze: **{On(p.ShareReadingTrends)}**\n\nUdostępniony profil obejmuje opis oraz, jeśli włączono wizytówki, dobrowolnie wpisane zainteresowania i ulubione książki.\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",buttons);
     }
     private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page,bool directory=false){
         if(directory&&(!store.ReadIntegrations().Club.ReaderDirectory||!ReaderCardRules.Listed(store.ReadProfile(owner))))throw new ArgumentException("Czytelnik nie jest już dostępny w katalogu.");
@@ -105,7 +106,10 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private async Task StatsMenu(SocketInteraction i,SocketGuildUser u){
         var p=store.ReadProfile(u.Id);
-        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"privacysettings"),row:2));
+        var b=Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"privacysettings"),row:2);
+        if(store.ReadIntegrations().Club.ReadingTrends)b.WithButton("Trendy czytelnicze",Id(u,"trendsmenu"),row:2);
+        if(p.ShareReadingTrends)b.WithButton("Wycofaj zgodę na trendy",Id(u,"trendconsent.0"),row:3);
+        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),b);
     }
     private readonly SemaphoreSlim _aggregateGate=new(1,1);
     private readonly Dictionary<string,(ReadingTotals Value,DateTimeOffset Until)> _aggregateCache=new();
