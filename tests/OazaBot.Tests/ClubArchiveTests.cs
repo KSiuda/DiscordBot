@@ -114,4 +114,24 @@ public sealed class ClubArchiveTests
         var op=FeatureAccessService.PanelAccess(id);
         Assert.True(op.Known);Assert.True(op.AdminOnly);Assert.Equal(Feature.BookClub,op.Feature);
     }
+
+    [Theory]
+    [InlineData("otworz",true,"clubround")]
+    [InlineData("lista",false,"clubround")]
+    [InlineData("karta-miesiaca",true,"clubmeeting")]
+    [InlineData("terminy-admin",true,"clubmeeting")]
+    [InlineData("archiwum",false,"clubarchive")]
+    [InlineData("archiwum-dodaj",true,"clubarchive")]
+    [InlineData("odzyskaj-wydarzenie",true,"clubrecovery")]
+    [InlineData("archiwum-zwolnij",true,"clubrecovery")]
+    public void OrganizerActionsAreGrouped(string action,bool admin,string section)
+    {
+        Assert.Equal(section,ClubPanelSections.ForAction(action));
+        Assert.True(ClubPanelSections.Allows(section,action,admin));
+        Assert.False(ClubPanelSections.Allows("club",action,admin));
+        var access=FeatureAccessService.PanelAccess("panel:123:nav:"+section);
+        Assert.True(access.Known);Assert.True(access.AdminOnly);
+        Assert.Equal(Feature.BookClub,access.Feature);
+        Assert.False(ClubPanelSections.Allows(section,"subscribe",false));
+    }
 }
