@@ -40,12 +40,14 @@ builder.Services.AddSingleton<BackupDiagnostics>();
 builder.Services.AddHostedService<DiscordBotService>();
 builder.Services.AddHostedService<StorageBackupService>();
 OperatorDashboard.Configure(builder.Services);
-var privateRoot=PrivateStoragePaths.ExistingPrivateRoot(builder.Environment.ContentRootPath);
+string? privateRoot=null;
+try{privateRoot=PrivateStoragePaths.ExistingPrivateRoot(builder.Environment.ContentRootPath);}catch(IOException){}catch(UnauthorizedAccessException){}
 if(privateRoot is not null){
     try{
-        var keys=Path.Combine(privateRoot,"keys");Directory.CreateDirectory(keys);
+        var keys=PrivateStoragePaths.BackupDirectory(builder.Environment.ContentRootPath,Path.Combine(privateRoot,"keys"))!;Directory.CreateDirectory(keys);
         builder.Services.AddDataProtection().SetApplicationName("OazaBot").PersistKeysToFileSystem(new DirectoryInfo(keys));
-    }catch(IOException){/* Default ephemeral/provider-managed keys remain available. */}
+    }catch(ArgumentException){}
+    catch(IOException){/* Default ephemeral/provider-managed keys remain available. */}
     catch(UnauthorizedAccessException){}
 }
 var app = builder.Build();
