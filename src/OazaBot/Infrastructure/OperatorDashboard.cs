@@ -120,6 +120,42 @@ public static class OperatorDashboard
             }catch(ArgumentException e){return Html("Nie wykonano","<p>"+E(e.Message)+"</p><a href=\"/admin/privacy\">Wstecz</a>");}
             catch(Exception){return Results.Problem("Nie potwierdzono zakończenia usunięcia. Ponów operację lub sprawdź stan magazynu.");}
         }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme}).RequireRateLimiting("operator-login");
+        app.MapGet(Root+"/integrations",(HttpContext c,IAntiforgery csrf,GuildRuntimeRegistry registry,DiscordSocketClient client)=>{
+            var body=new StringBuilder("<h1>Integracje z serwerem</h1><p>Powiąż bota z istniejącymi kanałami, forami i rolami. Sama konfiguracja niczego nie publikuje ani nie zmienia na Discordzie. Weryfikacja obejmuje podstawowe uprawnienia do kanału.</p>");
+            foreach(var g in registry.All){
+                var guild=client.GetGuild(g.Settings.GuildId);
+                if(guild is null){body.Append("<section><p>Serwer niedostępny.</p></section>");continue;}
+                var settings=g.Store.ReadIntegrations();
+                body.Append("<h2>").Append(E(guild.Name)).Append("</h2><div class=\"grid\">");
+                foreach(var definition in ServerIntegrationRules.Definitions){
+                    var id=settings.Get(definition.Slot);
+                    var status=ServerIntegrationService.Inspect(guild,definition.Slot,id);
+                    body.Append("<section><h2>").Append(E(definition.Label)).Append("</h2><p>").Append(E(status.Description)).Append("</p><form method=\"post\" action=\"/admin/integrations\">").Append(Token(c,csrf))
+                        .Append("<input type=\"hidden\" name=\"guild\" value=\"").Append(E(guild.Id)).Append("\"><input type=\"hidden\" name=\"slot\" value=\"").Append(E(definition.Slot)).Append("\"><label>Powiązanie <select name=\"target\" required style=\"max-width:100%\">");
+                    body.Append("<option value=\"0\"").Append(id==0?" selected":"").Append(">Nie skonfigurowano</option>");
+                    if(id!=0&&!status.Exists)body.Append("<option selected disabled>Nieprawidłowe ID: ").Append(E(id)).Append("</option>");
+                    foreach(var option in ServerIntegrationService.Options(guild,definition.Slot))
+                        body.Append("<option value=\"").Append(E(option.Id)).Append("\"").Append(option.Id==id?" selected":"").Append(">").Append(E(option.Name)).Append(" (").Append(E(option.Id)).Append(")</option>");
+                    body.Append("</select></label><p><button type=\"submit\">Zapisz</button></p></form></section>");
+                }
+                body.Append("</div>");
+            }
+            return Html("Integracje",body.Append("<p><a class=\"button\" href=\"/admin\">Wstecz</a></p>").ToString());
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme}).RequireRateLimiting("operator-read");
+        app.MapPost(Root+"/integrations",async (HttpContext c,IAntiforgery csrf,GuildRuntimeRegistry registry,DiscordSocketClient client)=>{
+            if(!c.Request.HasFormContentType||c.Request.ContentLength is >4096)return Results.BadRequest();
+            if(c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is {IsReadOnly:false} limit)limit.MaxRequestBodySize=4096;
+            c.Features.Set<Microsoft.AspNetCore.Http.Features.IFormFeature>(new Microsoft.AspNetCore.Http.Features.FormFeature(c.Request,new Microsoft.AspNetCore.Http.Features.FormOptions{ValueCountLimit=5,ValueLengthLimit=256,KeyLengthLimit=128,MultipartBodyLengthLimit=4096,BufferBodyLengthLimit=4096}));
+            try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
+            var form=await c.Request.ReadFormAsync(c.RequestAborted);
+            if(!ulong.TryParse(form["guild"],out var id)||registry.Find(id) is not {} g||client.GetGuild(id) is not {} guild||
+                !ServerIntegrationRules.TrySlot(form["slot"].ToString(),out var slot)||!ulong.TryParse(form["target"],out var target))return Results.BadRequest("Nieprawidłowe powiązanie.");
+            try{
+                // Operator authentication is independent of Discord identity; actor 0 denotes the system operator.
+                await ServerIntegrationService.SetAsync(g.Store,guild,slot,target,0);
+                return Results.Redirect(Root+"/integrations");
+            }catch(ArgumentException e){return Html("Nie zapisano","<p>"+E(e.Message)+"</p><a class=\"button\" href=\"/admin/integrations\">Wstecz</a>");}
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme}).RequireRateLimiting("operator-read");
         app.MapGet(Root,async (HttpContext c,IAntiforgery csrf,DiscordSocketClient client,GuildRuntimeRegistry registry,InteractionDispatcher dispatcher,IConfiguration config,BackupDiagnostics backups)=>{
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted);timeout.CancelAfter(TimeSpan.FromSeconds(4));
             bool ready=false;try{ready=await registry.ReadyAsync(client,timeout.Token);}catch(OperationCanceledException){}
@@ -129,7 +165,7 @@ public static class OperatorDashboard
             string D(string name,object? v)=>"<dt>"+E(name)+"</dt><dd>"+E(v)+"</dd>";
             string Card(string name,string value)=>"<section><h2>"+E(name)+"</h2><strong class=\"big\">"+E(value)+"</strong></section>";
             var body=new StringBuilder("<header><div><h1>🌴 OazaBot</h1><p>Stan aplikacji · "+E(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"))+"</p></div><form method=\"post\" action=\"/admin/logout\">"+Token(c,csrf)+"<button>Wyloguj</button></form></header>");
-            body.Append("<a class=\"button\" href=\"/admin\">Odśwież</a> <a class=\"button\" href=\"/admin/privacy\">Zarządzanie danymi</a><div class=\"grid\">");
+            body.Append("<a class=\"button\" href=\"/admin\">Odśwież</a> <a class=\"button\" href=\"/admin/privacy\">Zarządzanie danymi</a> <a class=\"button\" href=\"/admin/integrations\">Integracje z serwerem</a><div class=\"grid\">");
             body.Append(Card("Gotowość",ready?"Gotowy":"Niegotowy")).Append(Card("Discord",client.ConnectionState.ToString())).Append(Card("Serwery",$"{registry.All.Count}/{registry.ConfiguredCount}")).Append(Card("RAM",(process.WorkingSet64/1048576)+" MiB")).Append("</div>");
             body.Append("<section><h2>Proces i interakcje</h2><dl>").Append(D("Czas od uruchomienia",(DateTimeOffset.UtcNow-Started).ToString(@"d\.hh\:mm\:ss"))).Append(D("Magazyn",config["Storage:Provider"]??"Json")).Append(D("CPU łącznie (s)",Math.Round(process.TotalProcessorTime.TotalSeconds,1))).Append(D("Aktywne",M(metrics,"active"))).Append(D("Przyjęte",M(metrics,"accepted"))).Append(D("Odrzucone",M(metrics,"rejected"))).Append(D("Błędy dispatchera",M(metrics,"failed"))).Append(D("ACK p95 (ms)",M(ack,"p95Ms"))).Append(D("ACK p99 (ms)",M(ack,"p99Ms"))).Append(D("Próbki ACK",M(ack,"samples"))).Append("</dl><p>Liczniki od restartu; nie obejmują wszystkich błędów biznesowych.</p></section>");
             body.Append("<section><h2>Magazyn i kopie</h2><dl>").Append(D("Inicjalizacja",registry.Initialized?"gotowa":"oczekuje / ponawia")).Append(D("Kopie lokalne",backups.Mode)).Append("</dl><p>Stan lokalnych plików nie potwierdza odtworzenia ani kopii dostawcy hostingu.</p></section>");
