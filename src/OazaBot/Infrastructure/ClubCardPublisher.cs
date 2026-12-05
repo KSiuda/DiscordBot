@@ -57,7 +57,7 @@ public sealed class ClubCardPublisher(CommunityStore store,ulong guildId)
     private static bool Owned(SocketGuild guild,IUserMessage message)=>ClubCardRules.IsOwned(guild.CurrentUser.Id,message.Author.Id,message.Embeds.Select(x=>x.Footer?.Text),guild.Id);
     private static async Task<IUserMessage?> Fetch(SocketTextChannel channel,ulong id)
     {
-        try{return await channel.GetMessageAsync(id,CacheMode.AllowDownload) as IUserMessage;}
+        try{return await ((IMessageChannel)channel).GetMessageAsync(id,CacheMode.AllowDownload) as IUserMessage;}
         catch(Discord.Net.HttpException ex) when(ex.HttpCode==HttpStatusCode.NotFound){return null;}
     }
     public async Task<string> PublishAsync(SocketGuild guild,SocketGuildUser? actor=null,CancellationToken ct=default)
