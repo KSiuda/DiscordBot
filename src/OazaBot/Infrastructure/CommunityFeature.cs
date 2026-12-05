@@ -298,11 +298,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         {
             case "lista": return store.Read(d => {var hidden=d.VotingOpen&&d.HideLiveResults&&!user.GuildPermissions.ManageGuild;return ClubLifecycle.Label(ClubLifecycle.Phase(d))+"\n"+string.Join("\n",(hidden?d.Proposals.OrderBy(p=>p.Id):d.Proposals.OrderByDescending(p=>d.Votes.Values.Count(v=>v==p.Id))).Select(p=>$"#{p.Id} {p.Title} — {p.Author}"+(hidden?"":$": {d.Votes.Values.Count(v=>v==p.Id)} gł.")));});
             case "proponuj":
-                return await store.ChangeAsync(d => { ClubLifecycle.RequireCollecting(d);
+                return await store.ChangeAsync(d => {
                     var title = Text(sub,"tytul",180); var author = Text(sub,"autor",120);
-                    if (d.Proposals.Count >= 30 || d.Proposals.Count(p=>p.Owner==user.Id)>=5) throw new ArgumentException("Limit propozycji.");
-                    if (d.Proposals.Any(p=>string.Equals(p.Title,title,StringComparison.OrdinalIgnoreCase) && string.Equals(p.Author,author,StringComparison.OrdinalIgnoreCase)))
-                        throw new ArgumentException("Ta książka już jest na liście.");
+                    ClubLifecycle.RequireProposal(d,user.Id,title,author);
                     int id=d.NextId++; d.Proposals.Add(new Proposal(id,user.Id,title,author)); return $"Dodano propozycję #{id}."; });
             case "glosuj": return await store.ChangeAsync(d=>CommunityRules.Vote(d,user.Id,Int(sub,"id"))) ? "Zapisano Twój głos." : "Głosowanie zamknięte lub brak propozycji.";
             case "otworz":
