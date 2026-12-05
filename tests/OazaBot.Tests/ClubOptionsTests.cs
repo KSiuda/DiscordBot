@@ -8,7 +8,7 @@ public sealed class ClubOptionsTests
     {
         var s=new ClubOptions();
         Assert.False(s.CandidateCards);Assert.False(s.MeetingPoll);Assert.False(s.MonthlyCard);
-        Assert.False(s.AutoRefreshCard);Assert.False(s.WinnerCooldown);Assert.False(s.LinkedDiscovery);
+        Assert.False(s.AutoRefreshCard);Assert.False(s.WinnerCooldown);Assert.False(s.LinkedDiscovery);Assert.False(s.NativeVoiceEvent);
         Assert.True(s.ClubDm);Assert.Equal(5,s.ProposalLimit);
         Assert.False(s.CanPublish(false));Assert.False(s.CanPublish(true));
         s=s.Set(ClubOption.AutoRefreshCard,"1");
