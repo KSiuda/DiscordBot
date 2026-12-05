@@ -31,10 +31,10 @@ public static class ClubLifecycle
     {
         RequireCollecting(d);
         if(owner==0)throw new ArgumentException("Nieprawidłowy uczestnik.");
-        if(d.CurrentClubBook?.Owner==owner)
+        if(d.Integrations.Club.WinnerCooldown&&d.CurrentClubBook?.Owner==owner)
             throw new ArgumentException("Twoja propozycja została poprzednią lekturą klubu. W tej rundzie odpoczywasz od proponowania.");
-        if(d.Proposals.Any(p=>p.Owner==owner))
-            throw new ArgumentException("W tej rundzie możesz zgłosić jedną książkę. Najpierw wycofaj poprzednią propozycję.");
+        if(d.Integrations.Club.ProposalLimit>0&&d.Proposals.Count(p=>p.Owner==owner)>=d.Integrations.Club.ProposalLimit)
+            throw new ArgumentException($"Limit propozycji na osobę: {d.Integrations.Club.ProposalLimit}. Najpierw wycofaj wcześniejszą propozycję.");
         if(d.Proposals.Count>=30)throw new ArgumentException("Limit 30 propozycji w rundzie.");
         if(d.Proposals.Any(p=>BookIdentity.Normalize(p.Title)==BookIdentity.Normalize(title)&&BookIdentity.Normalize(p.Author)==BookIdentity.Normalize(author)))
             throw new ArgumentException("Ta książka już jest na liście.");
