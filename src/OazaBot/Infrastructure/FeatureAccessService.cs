@@ -101,10 +101,20 @@ public static class FeatureAccessService
             _=>default};
     }
     public static Feature? PanelComponent(string id)=>PanelAccess(id).Feature;
-    public static AccessDecision Authorize(FeaturePolicy policy,OperationAccess operation,IReadOnlyCollection<ulong> roles,bool admin)
+    // Delegation is deliberately confined to BookClub operations. Existing module access
+    // remains necessary; the organizer role is not a replacement for the club membership role.
+    public static bool CanManageClub(FeaturePolicy policy,IReadOnlyCollection<ulong> roles,bool admin,ulong organizerRole)
+        =>Evaluate(policy,Feature.BookClub,roles,admin).Allowed&&(admin||organizerRole!=0&&roles.Contains(organizerRole));
+    public static bool CanManageClub(CommunityStore store,IGuildUser member)
+        =>CanManageClub(store.ReadAccess(),member.RoleIds,IsAdmin(member),store.ReadIntegrations().Get(IntegrationSlot.ClubOrganizerRole));
+    // Legacy operations targeting arbitrary channels/events remain server-admin-only until
+    // their new configured-channel publishers are implemented.
+    public static bool ClubActionRequiresServerAdmin(string action)=>action is "karta" or "wyniki" or "dyskusja" or "wydarzenie";
+    public static AccessDecision Authorize(FeaturePolicy policy,OperationAccess operation,IReadOnlyCollection<ulong> roles,bool admin,ulong clubOrganizerRole=0)
     {
         if(!operation.Known)return new(false,"Nieznana operacja. Otwórz aktualny panel.");
-        if(operation.AdminOnly&&!admin)return new(false,"Brak uprawnień administracyjnych.");
+        if(operation.AdminOnly&&!admin&&!(operation.Feature==Feature.BookClub&&CanManageClub(policy,roles,false,clubOrganizerRole)))
+            return new(false,"Brak uprawnień administracyjnych.");
         return operation.Feature is {} f?Evaluate(policy,f,roles,admin):new(true,"");
     }
     public static Feature? SocialAction(string[] a)
