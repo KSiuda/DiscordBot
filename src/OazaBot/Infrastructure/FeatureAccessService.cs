@@ -88,7 +88,7 @@ public static class FeatureAccessService
         return a[0] switch{
             "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>new(true,Feature.Library),
             "reminders" or "reminder" or "remdetail" or "remedit" or "remdelay" or "rempause" or "remremove"=>new(true,Feature.Reminders),
-            "proposal" or "candidate" or "candidatevote" or "meetingvote" or "meetingclear"=>new(true,Feature.BookClub),
+            "proposal" or "archive" or "candidate" or "candidatevote" or "meetingvote" or "meetingclear"=>new(true,Feature.BookClub),
             "meetingchoose" or "meetingcancel" or "meetingcancelok"=>new(true,Feature.BookClub,true),
             "current" or "modlist" or "modproposal" or "roundnone"=>new(true,Feature.BookClub,true),
             "questions" or "question" or "qedit" or "qremove" or "thread" or "threadedit" or "threadsave"=>new(true,null,true),
