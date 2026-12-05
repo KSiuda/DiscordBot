@@ -43,6 +43,7 @@ public sealed class ProductionFoundationTests
             var first=await library.ChangeAsync(17,d=>{var id=d.NextId++;d.Books.Add(new Book(id,17,"One","Author",200,DateTimeOffset.UtcNow));return id;});
             var deleted=await library.ChangeAsync(17,d=>{var id=d.NextId++;d.Books.Add(new Book(id,17,"Deleted","Author",100,DateTimeOffset.UtcNow));return id;});
             await library.ChangeAsync(17,d=>d.Books.RemoveAll(b=>b.Id==deleted));
+            await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,17,new(true,true,true,"bio"));var board=SocialRules.CreateBoard(d,"Bingo",string.Join("\n",Enumerable.Range(1,9).Select(i=>"Category "+i)),new(2026,1,1),new(2027,12,31));d.Social.BingoEntries.Add(new(board,17,0,first,"One","Author",null));return true;});
             var backup=await store.ExportAsync(guild,channels);
             // Exercise the real on-disk JSON format used by the backup worker.
             var file=Path.Combine(dir,"backup.json");
@@ -57,6 +58,7 @@ public sealed class ProductionFoundationTests
             var restored=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));
             var restoredLib=new PostgresLibraryRepository(connection,guild);
             Assert.Equal("One",await restoredLib.ReadAsync(17,d=>d.Books.Single().Title));
+            Assert.True(restored.ReadProfile(17).ShareStats);Assert.Single(restored.Read(d=>d.Social.BingoEntries,includeSocial:true));
             Assert.Single(restored.Read(d=>d.Reminders));Assert.Equal(50,restored.Read(d=>d.ReadingGoals["17:2026"]));
             Assert.Equal("Custom",restored.Read(d=>d.Threads[123].Template));
             Assert.Equal(new ulong[]{123},new ChannelStore(path,restored).List());

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Discord;
 using Discord.WebSocket;
 using OazaBot.Infrastructure;
@@ -35,17 +36,27 @@ builder.Services.AddSingleton<ContestCatalog>();
 builder.Services.AddSingleton<BingoGraphic>();
 builder.Services.AddSingleton<GuildRuntimeRegistry>();
 builder.Services.AddSingleton<InteractionDispatcher>();
+builder.Services.AddSingleton<BackupDiagnostics>();
 builder.Services.AddHostedService<DiscordBotService>();
 builder.Services.AddHostedService<StorageBackupService>();
 OperatorDashboard.Configure(builder.Services);
+var privateRoot=PrivateStoragePaths.ExistingPrivateRoot(builder.Environment.ContentRootPath);
+if(privateRoot is not null){
+    try{
+        var keys=Path.Combine(privateRoot,"keys");Directory.CreateDirectory(keys);
+        builder.Services.AddDataProtection().SetApplicationName("OazaBot").PersistKeysToFileSystem(new DirectoryInfo(keys));
+    }catch(IOException){/* Default ephemeral/provider-managed keys remain available. */}
+    catch(UnauthorizedAccessException){}
+}
 var app = builder.Build();
 OperatorDashboard.Map(app);
 app.MapGet("/", () => Results.Text("OazaBot"));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
-app.MapGet("/health/ready", async (DiscordSocketClient client, GuildRuntimeRegistry registry,CancellationToken ct) =>
-    await registry.ReadyAsync(client,ct)
-        ? Results.Ok(new { status = "ready" })
-        : Results.Json(new { status = "not-ready" }, statusCode: 503));
+app.MapGet("/health/ready", async (DiscordSocketClient client, GuildRuntimeRegistry registry,CancellationToken ct) =>{
+    using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(4));
+    bool ready=false;try{ready=await registry.ReadyAsync(client,timeout.Token);}catch(OperationCanceledException){}
+    return ready?Results.Ok(new {status="ready"}):Results.Json(new {status="not-ready"},statusCode:503);
+});
 // Detailed counters are disabled unless an operator configures a secret.
 app.MapGet("/health/metrics",(HttpContext context,InteractionDispatcher dispatcher,IConfiguration config)=>{
     var secret=config["Monitoring:Key"];
