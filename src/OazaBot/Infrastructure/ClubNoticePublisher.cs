@@ -75,7 +75,7 @@ public sealed class ClubNoticePublisher(CommunityStore store,ulong guildId)
             var s=d.Integrations;
             if(d.CurrentClubBook is not {} book||d.Meeting is not {} meeting||meeting.BookId!=book.Id)return "Najpierw utwórz wydarzenie dla aktualnej lektury.";
             if(!ClubNoticeRules.Enabled(s.Club,kind))return "Funkcja jest wyłączona.";
-            if(ClubNoticeRules.Published(s,meeting.EventId,kind) is {} existing)return $"Wiadomość została już opublikowana: https://discord.com/channels/{guildId}/{existing.ChannelId}/{existing.MessageId}";
+            if(ClubNoticeRules.Published(s,meeting.EventId,kind) is not null)return "Wiadomość została już opublikowana dla tego wydarzenia.";
             if(s.PendingClubNotice is not null)return "Poprzednia publikacja wymaga odzyskania przez administratora.";
             var channelId=s.Get(IntegrationSlot.ClubAnnouncements);
             var p=new ClubNoticeReservation(Guid.NewGuid().ToString("N"),guildId,channelId,book.Id,meeting.EventId,meeting.Start,kind);
@@ -88,7 +88,8 @@ public sealed class ClubNoticePublisher(CommunityStore store,ulong guildId)
             catch(Discord.Net.HttpException ex) when(ex.HttpCode==HttpStatusCode.NotFound){evt=null;}
             if(evt is null||evt.GuildId!=guildId||evt.StartTime!=meeting.Start||evt.Status!=GuildScheduledEventStatus.Scheduled)
                 return "Wydarzenie na Discordzie jest niedostępne lub zmieniło termin/status.";
-            if(actor is not null&&evt.ChannelId is ulong eventChannel&&guild.GetChannel(eventChannel) is {} vc&&!actor.GetPermissions(vc).ViewChannel)
+            if(evt.ChannelId is ulong eventChannel&&eventChannel!=0&&
+                (guild.GetChannel(eventChannel) is not {} vc||!guild.CurrentUser.GetPermissions(vc).ViewChannel||actor is not null&&!actor.GetPermissions(vc).ViewChannel))
                 return "Brak dostępu do kanału spotkania.";
             var reserved=await store.ChangeAsync(x=>(actor is null||FeatureAccessService.CanManageClub(x.Access,((IGuildUser)actor).RoleIds,FeatureAccessService.IsAdmin(actor),x.Integrations.Get(IntegrationSlot.ClubOrganizerRole)))&&ClubNoticeRules.Reserve(x,p,DateTimeOffset.UtcNow),ct);
             if(!reserved)return "Stan klubu zmienił się. Publikacja nie została rozpoczęta.";
