@@ -45,7 +45,11 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("club","visibility","Widoczność wyników",[],true),
         new("club","current","Ustaw aktualną lekturę",[],true),
         new("club","wycofaj","Wycofaj propozycję",[F("id","ID propozycji")]),
-        new("club","historia","Historia",[]),
+        new("club","historia","Historia głosowań",[]),
+        new("club","archiwum","Archiwum lektur",[]),
+        new("club","archiwum-odzyskaj","Odzyskaj kartę archiwalną",[F("wiadomosc","ID wiadomości bota",true,20)],true),
+        new("club","archiwum-zwolnij","Zwolnij rezerwację archiwum",[F("potwierdz","Po sprawdzeniu kanału wpisz USUŃ",true,4)],true),
+        new("club","archiwum-dodaj","Dodaj starszą lekturę do archiwum",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("miesiac","Miesiąc (RRRR-MM)",true,7),F("okladka","Adres HTTPS okładki (opcjonalnie)",false,500)],true),
         new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
         new("club","karta","Opublikuj głosowanie",[F("kanal","Kanał")],true),
         new("club","karta-miesiaca","Opublikuj / odśwież książkę miesiąca",[],true),
@@ -132,18 +136,28 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1).WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
                 b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminderadmin",0,"Przypomnienia grupowe");
             }
+        }else if(route=="clubadmin"){
+            title="⚙️ Zarządzanie klubem";description=ClubSummary(user,true)+"\n\nCo chcesz teraz zrobić?";
+            b.WithButton("Rundy i głosowania",Id(user.Id,"nav","clubround"),row:0)
+                .WithButton("Lektura i spotkania",Id(user.Id,"nav","clubmeeting"),row:0)
+                .WithButton("Archiwum i historia",Id(user.Id,"nav","clubarchive"),row:1);
+            if(Admin(user))b.WithButton("Odzyskiwanie publikacji",Id(user.Id,"nav","clubrecovery"),row:1);
         }else{
-            title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia prywatne","reminderadmin"=>"🔔 Przypomnienia grupowe","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
+            title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia prywatne","reminderadmin"=>"🔔 Przypomnienia grupowe","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","clubround"=>"🗳️ Rundy i głosowania","clubmeeting"=>"📅 Lektura i spotkania","clubarchive"=>"📚 Archiwum i historia","clubrecovery"=>"🔧 Odzyskiwanie publikacji","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=await library.ReadAsync(user.Id,d=>{var own=d.Books.ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
             if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,(IGuildUser)user);if(FeatureAccessService.ShowButton(decision,Admin(user)))b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
-            if(route is "club" or "clubadmin")description=ClubSummary(user,route=="clubadmin");
+            if(route=="club"||ClubPanelSections.IsSection(route))description=ClubSummary(user,route!="club");
             if(route is "reminders" or "reminderadmin")description=ReminderSummary(user,route=="reminderadmin");
             if(route=="daily")description=DailySummary();
             if(route=="threads")description=ThreadSummary();
             var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz operację");
-            foreach(var a in Actions.Where(a=>a.Module==Module(route)&&(route=="clubadmin"?a.Admin||a.Id is "lista" or "historia":route is "club" or "reminders"?!a.Admin:route=="reminderadmin"?a.Admin:!a.Admin||Admin(user))&&(!a.Admin||CanExecuteAdminAction(a,user))&&Visible(a,user)))menu.AddOption(a.Label,a.Id);
-            b.WithSelectMenu(menu,row:0);
+            var available=Actions.Where(a=>a.Module==Module(route)&&
+                (ClubPanelSections.IsSection(route)?ClubPanelSections.Allows(route,a.Id,a.Admin):route is "club" or "reminders"?!a.Admin:route=="reminderadmin"?a.Admin:!a.Admin||Admin(user))&&
+                (!a.Admin||CanExecuteAdminAction(a,user))&&Visible(a,user)).ToArray();
+            foreach(var a in available)menu.AddOption(a.Label,a.Id);
+            if(available.Length>0)b.WithSelectMenu(menu,row:0);
+            else description+="\n\nBrak dostępnych operacji w tej sekcji. Wróć do panelu organizatora.";
             if(route=="club"){
                 var d=store.Read(d=>d);
                 if(d.VotingOpen && d.Proposals.Count>0 && (d.VotingDeadline is null||d.VotingDeadline>DateTimeOffset.UtcNow)){
@@ -157,11 +171,16 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             }
         }
         if(route=="club"&&ClubAdmin(user))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
+        if(ClubPanelSections.IsSection(route))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
         if(route=="clubadmin")b.WithButton("Panel uczestnika",Id(user.Id,"nav","club"),ButtonStyle.Secondary,row:3);
         if(Admin(user)&&route is ("daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations" or "cluboptions"))b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         if(route!="home")b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
         b.WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
-        return (EmbedFor(title,result is null?description:description+"\n\n"+result),PanelRows.Build(b));
+        var body=result is null?description:description+"\n\n"+result;
+        var embed=EmbedFor(title,body);
+        if(route=="club"&&store.Read(d=>CatalogJson.SafeCover(d.CurrentClubBook?.CoverUrl)) is {} cover)
+            embed=new EmbedBuilder().WithTitle(title).WithDescription(Clip(body,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").WithThumbnailUrl(cover).Build();
+        return (embed,PanelRows.Build(b));
     }
     private void AddAccessButton(ComponentBuilder b,SocketGuildUser u,Feature feature,string route,int row,string? label=null)
     {
@@ -176,10 +195,11 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     }
     private static string[] Parse(string id)=>id.Split(':');
     private static bool Owner(string[] parts,SocketGuildUser user)=>parts.Length==4&&parts[0]=="panel"&&parts[1]==user.Id.ToString();
-    private static string Module(string route)=>route switch{"clubadmin"=>"club","reminderadmin"=>"reminders",_=>route};
-    private static bool ActionMatchesRoute(Action action,string route)=>route switch{"reminderadmin"=>action.Admin,"reminders"=>!action.Admin,_=>true};
+    private static string Module(string route)=>route switch{"clubadmin" or "clubround" or "clubmeeting" or "clubarchive" or "clubrecovery"=>"club","reminderadmin"=>"reminders",_=>route};
+    private static bool ActionMatchesRoute(Action action,string route)=>ClubPanelSections.IsSection(route)?ClubPanelSections.Allows(route,action.Id,action.Admin):route switch{"reminderadmin"=>action.Admin,"reminders"=>!action.Admin,_=>true};
     private bool AllowedRoute(string route,SocketGuildUser user)=>route switch{
-        "clubadmin"=>ClubAdmin(user),
+        "clubadmin" or "clubround" or "clubmeeting" or "clubarchive"=>ClubAdmin(user),
+        "clubrecovery"=>ClubAdmin(user)&&Admin(user),
         "admin" or "daily" or "threads" or "reminderadmin" or "integrations" or "cluboptions"=>Admin(user),
         _=>Routes.ContainsValue(route)
     };

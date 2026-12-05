@@ -29,10 +29,34 @@ public sealed partial class PanelFeature
     private string AdminSummary(SocketGuildUser user){var policy=store.ReadAccess();var roles=((IGuildUser)user).RoleIds;return store.Read(d=>$"Włączone kanały Auto Threads: {channels.List().Length}\nPytanie dnia: {(d.Daily is null?"wyłączone":$"<#{d.Daily.Channel}> • {d.Daily.Time}")}"+(FeatureAccessService.Evaluate(policy,Feature.BookClub,(IGuildUser)user).Allowed?$"\nGłosowanie: {(d.VotingOpen?"otwarte":"zamknięte")}":"")+(FeatureAccessService.Evaluate(policy,Feature.Reminders,(IGuildUser)user).Allowed?$"\nPrzypomnienia grupowe: {d.Reminders.Count(r=>r.Channel!=0)}":""));}
     private string ThreadSummary()=>channels.List().Length==0?"Nie skonfigurowano jeszcze kanałów.":"Aktywne kanały:\n"+string.Join("\n",channels.List().Take(50).Select(x=>$"• <#{x}>"));
     private string DailySummary()=>store.Read(d=>$"Publikacja: {(d.Daily is null?"wyłączona":$"<#{d.Daily.Channel}> • {d.Daily.Time} (czas polski)")}\nPula: {d.Questions.Count} pytań"+(d.Questions.Count>0?$"\n\n**Następne pytanie**\n{d.Questions[d.NextQuestion%d.Questions.Count]}":""));
-    private string ClubSummary(SocketGuildUser user,bool management)=>store.Read(d=>$"**{d.RoundName}** • {ClubLifecycle.Label(ClubLifecycle.Phase(d))}\nPropozycje: {d.Proposals.Count} • Głosy: {d.Votes.Count}"+
-        (d.VotingDeadline is {} end?$"\nKoniec: <t:{end.ToUnixTimeSeconds()}:F>":"")+
-        (d.Votes.TryGetValue(user.Id,out int vote)?$"\nTwój głos: {d.Proposals.FirstOrDefault(x=>x.Id==vote)?.Title??"—"}":"")+
-        $"\nPowiadomienia DM: {(d.Integrations.Club.ClubDm?(d.ClubSubscribers.Contains(user.Id)?"włączone":"wyłączone"):"wyłączone na serwerze")}"+(d.CurrentClubBook is {} book?$"\nAktualna lektura: {Clip(book.Title,120)}":"")+(d.Meeting is {} meeting&&meeting.BookId==d.CurrentClubBook?.Id?$"\nSpotkanie: <t:{meeting.Start.ToUnixTimeSeconds()}:F> • https://discord.com/events/{user.Guild.Id}/{meeting.EventId}":"")+(d.ClubDiscussionChannel!=0&&user.Guild.GetTextChannel(d.ClubDiscussionChannel) is {} channel&&user.GetPermissions(channel).ViewChannel?$"\nDyskusja: <#{channel.Id}>":"")+(d.Integrations.Club.MeetingPoll&&ClubMeetingPollRules.Current(d)?.Open==true?"\n🗓️ Trwa ankieta terminów.":d.Integrations.Club.MeetingPoll&&ClubMeetingPollRules.SelectedDate(d) is {} selected&&d.Meeting?.BookId!=d.CurrentClubBook?.Id?$"\n🗓️ Wybrany termin: <t:{selected.ToUnixTimeSeconds()}:F>":"")+(management?$"\nWyniki w trakcie: {(d.HideLiveResults?"ukryte":"widoczne")}":""));
+    private string ClubSummary(SocketGuildUser user,bool management)=>store.Read(d=>{
+        var lines=new List<string>();
+        var phase=ClubLifecycle.Phase(d);
+        if(d.CurrentClubBook is {} book){
+            lines.Add("**📖 Aktualna lektura**");
+            lines.Add(Clip(book.Title,180)+" — "+Clip(book.Author,120));
+            if(d.Meeting is {} m&&m.BookId==book.Id)
+                lines.Add($"Spotkanie: <t:{m.Start.ToUnixTimeSeconds()}:F> • [Wydarzenie Discorda](https://discord.com/events/{user.Guild.Id}/{m.EventId})");
+            else if(d.Integrations.Club.MeetingPoll){
+                if(ClubMeetingPollRules.Current(d)?.Open==true)lines.Add("🗓️ Trwa ankieta terminów — wybierz swoją dostępność.");
+                else if(ClubMeetingPollRules.SelectedDate(d) is {} selected)lines.Add($"Spotkanie: <t:{selected.ToUnixTimeSeconds()}:F>");
+            }
+            var mapped=d.Integrations.Get(IntegrationSlot.ClubDiscussion);
+            var discussion=mapped!=0?mapped:d.ClubDiscussionChannel;
+            if(discussion!=0&&user.Guild.GetTextChannel(discussion) is {} channel&&user.GetPermissions(channel).ViewChannel)
+                lines.Add($"Dyskusja: <#{channel.Id}>");
+        }else lines.Add("Nie wybrano jeszcze aktualnej lektury.");
+        lines.Add("");
+        lines.Add("**🗳️ "+Clip(d.RoundName,100)+" — "+ClubLifecycle.Label(phase)+"**");
+        lines.Add($"Propozycje: {d.Proposals.Count} • Oddane głosy: {d.Votes.Count}");
+        if(d.VotingOpen&&d.VotingDeadline is {} end)lines.Add($"Koniec głosowania: <t:{end.ToUnixTimeSeconds()}:R>");
+        if(d.Votes.TryGetValue(user.Id,out int vote))lines.Add("Twój głos: "+Clip(d.Proposals.FirstOrDefault(x=>x.Id==vote)?.Title??"—",180));
+        lines.Add("");
+        lines.Add("Powiadomienia DM: "+(d.Integrations.Club.ClubDm?(d.ClubSubscribers.Contains(user.Id)?"włączone":"wyłączone"):"wyłączone na serwerze"));
+        if(d.Integrations.Club.ReadingArchive)lines.Add($"Archiwum: {d.ReadingArchive.Count} lektur");
+        if(management)lines.Add("Widoczność wyników w trakcie: "+(d.HideLiveResults?"ukryte":"widoczne"));
+        return string.Join("\n",lines);
+    });
     private static string ReminderRoute(Reminder r)=>r.Channel==0?"reminders":"reminderadmin";
     private string ReminderSummary(SocketGuildUser user,bool group)=>store.Read(d=>{
         var own=d.Reminders.Where(r=>group?r.Channel!=0:r.Owner==user.Id&&r.Channel==0).OrderBy(r=>r.Due).ToArray();
@@ -57,6 +81,8 @@ public sealed partial class PanelFeature
             "ankieta-termin"=>d.Integrations.PendingClubEvent is null&&d.Integrations.Club.MeetingPoll&&d.CurrentClubBook is {} book&&d.Meeting?.BookId!=book.Id&&ClubMeetingPollRules.Current(d)?.Open!=true,
             "ogloszenie-spotkania"=>d.Integrations.Club.MeetingAnnouncements&&d.Integrations.Get(IntegrationSlot.ClubAnnouncements)!=0&&d.Meeting is {} notice&&notice.BookId==d.CurrentClubBook?.Id&&notice.Start>DateTimeOffset.UtcNow&&d.Integrations.PendingClubNotice is null,
             "odzyskaj-ogloszenie" or "zwolnij-ogloszenie"=>d.Integrations.PendingClubNotice is not null,
+            "archiwum-odzyskaj" or "archiwum-zwolnij"=>d.Integrations.PendingArchiveCard is not null,
+            "archiwum" or "archiwum-dodaj"=>d.Integrations.Club.ReadingArchive,
             "karta-miesiaca"=>d.Integrations.Club.MonthlyCard&&d.CurrentClubBook is not null&&d.Integrations.Get(IntegrationSlot.ClubCurrentBook)!=0&&d.Integrations.PendingClubCardChannel==0,
             "odzyskaj-karte" or "zwolnij-karte"=>d.Integrations.PendingClubCardChannel!=0,
             "wyniki"=>ClubLifecycle.Phase(d) is ClubPhase.Results or ClubPhase.Reading || d.VotingOpen&&!d.HideLiveResults,
@@ -88,6 +114,7 @@ public sealed partial class PanelFeature
             if(action.Id is "termin" or "termin-grupowy"){await Calendar(component,user,action.Id=="termin"?"reminder":"group",Today);return true;}
         }
         if(action.Module=="club"){
+            if(action.Id=="archiwum"){await ArchiveCard(component,user,0);return true;}
             if(action.Id=="lista"&&store.ReadIntegrations().Club.CandidateCards){await CandidateCard(component,user,store.Read(d=>d.RoundId),0);return true;}
             if(action.Id=="terminy"||action.Id=="terminy-admin"){await MeetingPollView(component,user,action.Id=="terminy-admin");return true;}
             if(action.Id=="visibility"){if(!ClubAdmin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hiddenValue=await store.ChangeAsync(d=>{d.HideLiveResults=!d.HideLiveResults;CommunityStore.RecordAdmin(d,user.Id,"Ustawiono widoczność wyników",d.HideLiveResults?"ukryte":"widoczne");return d.HideLiveResults;});await Result(component,user,"clubadmin",hiddenValue?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
@@ -273,7 +300,7 @@ public sealed partial class PanelFeature
     private async Task<bool> HandleUxAsync(SocketMessageComponent c,SocketGuildUser u,string[] p)
     {
         if(p[2]!="ux")return false;
-        var a=p[3].Split('.');if(await HandleClubV2Async(c,u,a))return true;
+        var a=p[3].Split('.');if(await HandleArchiveAsync(c,u,a))return true;if(await HandleClubV2Async(c,u,a))return true;
         var value=c.Data.Values?.SingleOrDefault()??"";
         switch(a[0]){
             case "shelf":await BookList(c,u,value,0);break;
@@ -362,6 +389,7 @@ public sealed partial class PanelFeature
         string route,result;
         await InteractionTelemetry.ObserveAsync(m,m.DeferAsync());
         switch(a[0]){
+            case "archiveedit":await EditArchiveModalAsync(m,u,a,Get);return true;
             case "book":route="books";values["id"]=int.Parse(a[1]);if(a[2]=="ocena"&&!values.ContainsKey("notatka"))values["notatka"]="";result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=await RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
             case "librarysearch":{
                 var q=Get("query");if(q.Length==0)throw new ArgumentException("Wpisz tytuł lub autora.");foreach(var item in _librarySearches)if(item.Value.Expires<=DateTimeOffset.UtcNow||item.Value.Owner==u.Id)_librarySearches.TryRemove(item.Key,out _);
