@@ -25,12 +25,12 @@ public sealed class GuildRuntime
     {
         Settings=settings;Store=store;Library=library;Channels=channels;
         Access=new(settings,store,logs.CreateLogger<AccessPanel>());
-        Privacy=new(settings,store,library,logs.CreateLogger<PrivacyFeature>());
         Community=new(client,settings,store,library,channels,logs.CreateLogger<CommunityFeature>(),operations,ledger);
         Catalog=new(settings,catalog,store,library,factory,logs.CreateLogger<CatalogFeature>());
         Panels=new(settings,Community,store,library,channels,Catalog,logs.CreateLogger<PanelFeature>());
         Social=new(settings,store,library,contests,graphics,logs.CreateLogger<SocialFeature>());
         Erasure=new(settings.GuildId,store,operations,ledger,owner=>{Catalog.InvalidateOwner(owner);Panels.InvalidateOwner(owner);Social.InvalidateTotals();});
+        Privacy=new(settings,store,library,logs.CreateLogger<PrivacyFeature>(),Erasure);
         AutoThreads=new(channels,store,settings,logs.CreateLogger<AutoThreadFeature>());
     }
 }

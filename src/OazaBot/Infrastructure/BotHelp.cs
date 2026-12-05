@@ -22,7 +22,7 @@ public static class BotHelp
             if(decision.Allowed)sections.Add(description);
             else if(admin)sections.Add("🔒 "+FeatureAccessService.Label(feature)+" — "+decision.Message);
         }
-        sections.Add("**Prywatność i pomoc**\n/moje-dane — prywatny eksport JSON. Zgody zmienisz w ustawieniach prywatności społeczności. Jeśli DM nie przychodzą, sprawdź ustawienia Discorda. W razie problemu skontaktuj się z administracją.");
+        sections.Add("**Prywatność i pomoc**\n/prywatnosc — eksport i usuwanie własnych danych. /moje-dane — szybki eksport JSON. Zgody zmienisz w ustawieniach prywatności społeczności. Jeśli DM nie przychodzą, sprawdź ustawienia Discorda. W razie problemu skontaktuj się z administracją.");
         if(admin)sections.Add("**Administracja**\n/administracja — wątki, pytanie dnia i klub. /uprawnienia — dostęp według ról oraz historia zmian. Nowe moduły są domyślnie dostępne tylko administracji.");
         return string.Join("\n\n",sections);
     }

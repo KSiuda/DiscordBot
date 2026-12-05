@@ -83,6 +83,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
                 b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
+                b.WithButton("Prywatność",$"privacy:{user.Id}:home",ButtonStyle.Secondary,row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="help"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);

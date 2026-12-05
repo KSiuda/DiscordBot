@@ -52,7 +52,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
                 var items=new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
                 var lines=new List<string>();
                 int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
-                buttons.WithButton("Prywatność i usuwanie danych",Id(u,"privacysettings"),ButtonStyle.Secondary,row:3);
+                buttons.WithButton("Prywatność i usuwanie danych",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
                 await Show(i,"🌴 Społeczność Oazy","Wybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);break;}
             case "profile":await Profile(i,u);break;
             case "buddy":await Buddies(i,u,0);break;
@@ -73,7 +73,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         PermissionButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki","privacy.library."+(p.ShareLibrary?"0":"1"),p.ShareLibrary||p.ShareProfile&&canProfile,0);
         PermissionButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk","privacy.stats."+(p.ShareStats?"0":"1"),p.ShareStats||canStats,1);
         PermissionButton("Edytuj opis","bio",canProfile,1);PermissionButton("Zobacz profil czytelnika","reader",canProfile,1);
-        buttons.WithButton("Usuń moje dane społecznościowe",Id(u,"erase"),ButtonStyle.Danger,row:2);
+        buttons.WithButton("Prywatność i moje dane",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:2);
         await Show(i,"👤 Mój profil",$"Przycisk Zobacz profil czytelnika pozwala obejrzeć udostępniony profil innej osoby.\n\nProfil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",buttons);
     }
     private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page){
