@@ -87,7 +87,10 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action","integrations")).WithPlaceholder("Wybierz powiązanie do edycji");
             foreach(var x in ServerIntegrationRules.Definitions)menu.AddOption(x.Label,x.Slot.ToString());
             b.WithSelectMenu(menu,row:0);
+            description+=$"\n\nPowiązane posty książkowe: {settings.BookPosts.Count}.";
             b.WithButton("Sprawdź uprawnienia",Id(user.Id,"nav","integrations"),row:1);
+            b.WithButton("Powiąż post z książką",Id(user.Id,"nav","integrationlink"),row:2);
+            b.WithButton("Usuń powiązanie",Id(user.Id,"nav","integrationunlink"),row:2);
         }else if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
             description=route=="admin"?AdminSummary(user):route=="help"?BotHelp.Build(store.ReadAccess(),((IGuildUser)user).RoleIds,Admin(user)):await HomeSummary(user);
@@ -165,6 +168,18 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             var p=Parse(component.Data.CustomId);
             if(!Authorized(component,out var user)||!Owner(p,user)){await component.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            if(p[2]=="nav"&&p[3] is "integrationlink" or "integrationunlink"){
+                if(!Admin(user))throw new ArgumentException("Brak dostępu.");
+                var link=p[3]=="integrationlink";
+                var modal=new ModalBuilder().WithTitle(link?"Powiąż post z książką":"Usuń powiązanie postu").WithCustomId(Id(user.Id,"modal",link?"integrations.link":"integrations.unlink"));
+                modal.AddTextInput("Odnośnik do postu","url",maxLength:200);
+                if(link){
+                    modal.AddTextInput("Tytuł książki","title",maxLength:180);
+                    modal.AddTextInput("Autor","author",maxLength:120);
+                    modal.AddTextInput("ISBN (opcjonalnie)","isbn",required:false,maxLength:30);
+                }
+                await component.RespondWithModalAsync(modal.Build());return;
+            }
             if(p[2]=="action"&&p[3]=="integrations"){
                 if(!Admin(user)||!ServerIntegrationRules.TrySlot(component.Data.Values.SingleOrDefault(),out var slot))throw new ArgumentException("Brak dostępu lub nieznane powiązanie.");
                 var definition=ServerIntegrationRules.Definition(slot);
@@ -209,6 +224,21 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             var p=Parse(modal.Data.CustomId);
             if(!Authorized(modal,out var user)||!Owner(p,user)||p[2]!="modal")throw new ArgumentException("Brak dostępu.");
+            if(p[3] is "integrations.link" or "integrations.unlink"){
+                if(!Admin(user))throw new ArgumentException("Brak dostępu.");
+                string Get(string key)=>modal.Data.Components.SingleOrDefault(x=>x.CustomId==key)?.Value??"";
+                await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
+                string message;
+                if(p[3]=="integrations.link"){
+                    await ConnectedContentService.LinkAsync(store,user,Get("url"),ConnectedBook.Create(Get("title"),Get("author"),Get("isbn")));
+                    message="Powiązano post. Żadna wiadomość na forum nie została zmieniona.";
+                }else{
+                    var removed=await ConnectedContentService.UnlinkAsync(store,user,Get("url"));
+                    message=removed?"Usunięto powiązanie, nie post.":"Nie znaleziono powiązania.";
+                }
+                var (e,c)=await Render(user,"integrations",message);
+                await modal.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
+            }
             if(p[3].StartsWith("integrations.",StringComparison.Ordinal)){
                 if(!Admin(user)||!ServerIntegrationRules.TrySlot(p[3]["integrations.".Length..],out var slot))throw new ArgumentException("Brak dostępu lub nieznane powiązanie.");
                 var target=modal.Data.Components.SingleOrDefault(x=>x.CustomId=="target")?.Values?.SingleOrDefault();
