@@ -121,12 +121,13 @@ public sealed class CommunityStore
         var snapshot=Volatile.Read(ref _data);
         return !snapshot.PersonalDataCutoffs.TryGetValue(owner,out var cutoff)||PersonalOperationGate.IsAfterCutoff(originSnowflake,cutoff);
     }
-    public Task<int> ErasePersonalDataAsync(ulong owner,PersonalDataCategories categories,CancellationToken ct=default)
+    public DateTimeOffset PersonalCutoff(ulong owner)=>Volatile.Read(ref _data).PersonalDataCutoffs.GetValueOrDefault(owner);
+    public Task<int> ErasePersonalDataAsync(ulong owner,PersonalDataCategories categories,CancellationToken ct=default,DateTimeOffset? cutoff=null)
     {
         PersonalDataRules.Validate(owner,categories);
         return ChangeCoreAsync(d=>{
             var removed=PersonalDataRules.Erase(d,owner,categories);
-            d.PersonalDataCutoffs[owner]=DateTimeOffset.UtcNow;
+            d.PersonalDataCutoffs[owner]=cutoff??DateTimeOffset.UtcNow;
             return removed;
         },true,ct,categories.HasFlag(PersonalDataCategories.Library)?owner:null);
     }
