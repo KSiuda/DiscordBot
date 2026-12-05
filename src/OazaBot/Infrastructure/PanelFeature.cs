@@ -101,12 +101,20 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         var b=PanelRows.Create();string title,description;
         if(route=="cluboptions"){
             title="⚙️ Opcjonalne funkcje";
-            var settings=store.ReadIntegrations().Club;
-            description="Zmieniaj każdą funkcję osobno. Wyłączenie zatrzymuje jej działanie, ale zachowuje ustawienia i dotychczasowe dane.\n\n"+string.Join("\n",ClubOptions.Definitions.Select(x=>$"**{x.Label}** — {settings.Label(x)}"));
-            var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action","cluboptions")).WithPlaceholder("Wybierz ustawienie");
-            foreach(var x in ClubOptions.Definitions)menu.AddOption(x.Label,x.Option.ToString(),settings.Label(x));
+            description="Wybierz kategorię. Każde ustawienie jest niezależne; wyłączenie zachowuje dane i konfigurację.\n\n"+
+                string.Join("\n",OptionSections.All.Select(x=>$"• **{x.Label}** — {x.Options.Length} ustawień"));
+            int row=0;foreach(var section in OptionSections.All)b.WithButton(section.Label,Id(user.Id,"nav",section.Route),row:row++/2);
+            b.WithButton("Integracje",Id(user.Id,"nav","integrations"),ButtonStyle.Secondary,row:2);
+        }else if(OptionSections.IsSection(route)){
+            var section=OptionSections.Get(route);var settings=store.ReadIntegrations().Club;
+            title="⚙️ "+section.Label;
+            var definitions=ClubOptions.Definitions.Where(x=>section.Options.Contains(x.Option)).ToArray();
+            description=string.Join("\n",definitions.Select(x=>$"**{x.Label}** — {settings.Label(x)}"));
+            var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz ustawienie");
+            foreach(var x in definitions)menu.AddOption(x.Label,x.Option.ToString(),settings.Label(x));
             b.WithSelectMenu(menu,row:0);
-            b.WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
+            b.WithButton("Wszystkie kategorie",Id(user.Id,"nav","cluboptions"),ButtonStyle.Secondary,row:1);
+            b.WithButton("Integracje",Id(user.Id,"nav","integrations"),ButtonStyle.Secondary,row:1);
         }else if(route=="integrations"){
             title="🔗 Integracje z serwerem";
             var settings=store.ReadIntegrations();
@@ -129,13 +137,13 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             description=route=="admin"?AdminSummary(user):route=="help"?BotHelp.Build(store.ReadAccess(),((IGuildUser)user).RoleIds,Admin(user)):await HomeSummary(user);
             if(route=="home"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
-                b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
+                b.WithButton(store.ReadIntegrations().Club.CommunityDiscoveryHome?"Odkrywaj Oazę":"Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
                 b.WithButton("Prywatność",$"privacy:{user.Id}:home",ButtonStyle.Secondary,row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="help"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
-                b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
+                b.WithButton(store.ReadIntegrations().Club.CommunityDiscoveryHome?"Odkrywaj Oazę":"Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
                 b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1).WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
                 b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminderadmin",0,"Przypomnienia grupowe");
@@ -150,7 +158,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia prywatne","reminderadmin"=>"🔔 Przypomnienia grupowe","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","clubround"=>"🗳️ Rundy i głosowania","clubmeeting"=>"📅 Lektura i spotkania","clubarchive"=>"📚 Archiwum i historia","clubrecovery"=>"🔧 Odzyskiwanie publikacji","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=await library.ReadAsync(user.Id,d=>{var own=d.Books.ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
-            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,(IGuildUser)user);if(FeatureAccessService.ShowButton(decision,Admin(user)))b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
+            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";if(store.ReadIntegrations().Club.CommunityDiscoveryHome)b.WithButton("Odkrywaj Oazę",$"social:{user.Id}:home",row:1);var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,(IGuildUser)user);if(FeatureAccessService.ShowButton(decision,Admin(user)))b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
             if(route=="club"||ClubPanelSections.IsSection(route))description=ClubSummary(user,route!="club");
             if(route is "reminders" or "reminderadmin")description=ReminderSummary(user,route=="reminderadmin");
             if(route=="daily")description=DailySummary();
@@ -177,7 +185,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         if(route=="club"&&ClubAdmin(user))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
         if(ClubPanelSections.IsSection(route))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
         if(route=="clubadmin")b.WithButton("Panel uczestnika",Id(user.Id,"nav","club"),ButtonStyle.Secondary,row:3);
-        if(Admin(user)&&route is ("daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations" or "cluboptions"))b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
+        if(Admin(user)&&(OptionSections.IsSection(route)||route is ("daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations" or "cluboptions")))b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         if(route!="home")b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
         b.WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
         var body=result is null?description:description+"\n\n"+result;
@@ -202,6 +210,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private static string Module(string route)=>route switch{"clubadmin" or "clubround" or "clubmeeting" or "clubarchive" or "clubrecovery"=>"club","reminderadmin"=>"reminders",_=>route};
     private static bool ActionMatchesRoute(Action action,string route)=>ClubPanelSections.IsSection(route)?ClubPanelSections.Allows(route,action.Id,action.Admin):route switch{"reminderadmin"=>action.Admin,"reminders"=>!action.Admin,_=>true};
     private bool AllowedRoute(string route,SocketGuildUser user)=>route switch{
+        var r when OptionSections.IsSection(r)=>Admin(user),
         "clubadmin" or "clubround" or "clubmeeting" or "clubarchive"=>ClubAdmin(user),
         "clubrecovery"=>ClubAdmin(user)&&Admin(user),
         "admin" or "daily" or "threads" or "reminderadmin" or "integrations" or "cluboptions"=>Admin(user),
@@ -239,8 +248,8 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 }
                 await component.RespondWithModalAsync(modal.Build());return;
             }
-            if(p[2]=="action"&&p[3]=="cluboptions"){
-                if(!Admin(user)||!ClubOptions.TryOption(component.Data.Values.SingleOrDefault(),out var option))throw new ArgumentException("Brak dostępu lub nieznana opcja.");
+            if(p[2]=="action"&&(p[3]=="cluboptions"||OptionSections.IsSection(p[3]))){
+                if(!Admin(user)||!ClubOptions.TryOption(component.Data.Values.SingleOrDefault(),out var option)||!OptionSections.Allows(p[3],option))throw new ArgumentException("Brak dostępu lub nieznana opcja.");
                 var definition=ClubOptions.Definitions.Single(x=>x.Option==option);
                 var modal=new ModalBuilder().WithTitle(Clip(definition.Label,45)).WithCustomId(Id(user.Id,"modal","cluboptions."+option));
                 var current=store.ReadIntegrations().Club.Value(option);
@@ -300,7 +309,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 var value=field?.Values?.SingleOrDefault()??field?.Value??"";
                 await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
                 await ClubOptions.ChangeAsync(store,user.Id,option,value.Trim());
-                var (e,c)=await Render(user,"cluboptions","Zapisano ustawienie.");
+                var (e,c)=await Render(user,OptionSections.RouteFor(option),"Zapisano ustawienie.");
                 await Finish(modal,e,c);return;
             }
             if(p[3]=="integrations.postcard"){

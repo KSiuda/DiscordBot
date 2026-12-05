@@ -11,6 +11,13 @@ public sealed partial class SocialFeature
             if(a[0]=="close"){await Ack(c);await c.DeleteOriginalResponseAsync();return;}
             Require(u,a);
             switch(a[0]){
+                case "cardedit":{
+                    if(!CanEditCard(u))throw new ArgumentException("Wizytówki są wyłączone.");
+                    var p=store.ReadProfile(u.Id);
+                    await c.RespondWithModalAsync(Modal(u,"cardedit","Wizytówka (widoczność jak profil)")
+                        .AddTextInput("O mnie","bio",TextInputStyle.Paragraph,value:p.Bio.Length==0?null:p.Bio,maxLength:300,required:false)
+                        .AddTextInput("Gatunki i zainteresowania","interests",value:p.Interests.Length==0?null:p.Interests,maxLength:200,required:false)
+                        .AddTextInput("Ulubione książki (maks. 5, po jednej w linii)","favorites",TextInputStyle.Paragraph,value:p.Favorites.Length==0?null:p.Favorites,maxLength:504,required:false).Build());return;}
                 case "bio":{var bio=store.ReadProfile(u.Id).Bio;await c.RespondWithModalAsync(Modal(u,"bio","Opis profilu").AddTextInput("O mnie","bio",TextInputStyle.Paragraph,value:bio.Length==0?null:bio,maxLength:300,required:false).Build());return;}
                 case "reader":await c.RespondWithModalAsync(Modal(u,"reader","Wybierz czytelnika").AddSelectMenu("Czytelnik","user",type:ComponentType.UserSelect).Build());return;
                 case "pickbook" when a[1]=="buddy":await c.RespondWithModalAsync(Modal(u,"buddycreate."+Num(v),"Publiczna wspólna lektura").AddSelectMenu("Kanał dyskusji","channel",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]).Build());return;
@@ -25,10 +32,33 @@ public sealed partial class SocialFeature
             }
             await Ack(c);
             switch(a[0]){
-                case "privacysettings":await Profile(c,u);break;
-                case "home":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
+                case "privacysettings":await ProfileSettings(c,u);break;
+                case "home":case "tools":case "activities":case "writers":case "places":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
                 case "privacy":await store.ChangeSocialAsync(d=>{var p=SocialRules.Profile(d.Social,u.Id);SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=a[2]=="1"},"library"=>p with{ShareLibrary=p.ShareProfile&&a[2]=="1"},"stats"=>p with{ShareStats=a[2]=="1"},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});await Profile(c,u);break;
                 case "readerpage":await Reader(c,u,UserId(a[1]),Num(a[2]));break;
+                case "common":await CommonReadings(c,u,Num(a[1]));break;
+                case "commonreader":await CommonReader(c,u,UserId(v),0);break;
+                case "commonpage":await CommonReader(c,u,UserId(a[1]),Num(a[2]));break;
+                case "commonconsent":{
+                    if(a.Length!=2||a[1] is not ("0" or "1"))throw new ArgumentException("Nieprawidłowa zgoda.");
+                    await store.ChangeSocialAsync(d=>{
+                        var p=SocialRules.Profile(d.Social,u.Id);
+                        if(a[1]=="1"&&(!d.Integrations.Club.CommonReadingDiscovery||!p.ShareProfile||!p.ShareLibrary||!FeatureAccessService.Evaluate(d.Access,Feature.ReaderProfile,(IGuildUser)u).Allowed||!FeatureAccessService.Evaluate(d.Access,Feature.Library,(IGuildUser)u).Allowed))throw new ArgumentException("Najpierw udostępnij profil i półki oraz sprawdź dostęp.");
+                        SocialRules.SetProfile(d.Social,u.Id,p with{ShareCommonReadings=a[1]=="1"});return true;});
+                    if(store.ReadIntegrations().Club.CommonReadingDiscovery&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.ReaderProfile,(IGuildUser)u).Allowed)await CommonReadings(c,u,0);
+                    else await ProfileSettings(c,u);break;}
+                case "directory":await ReaderDirectory(c,u,Num(a[1]));break;
+                case "directoryread":await OpenDirectoryReader(c,u,UserId(v));break;
+                case "directorypage":if(!DirectoryAvailable(u,UserId(a[1])))throw new ArgumentException("Czytelnik niedostępny.");await Reader(c,u,UserId(a[1]),Num(a[2]),true);break;
+                case "directoryconsent":{
+                    if(a.Length!=2||a[1] is not ("0" or "1"))throw new ArgumentException("Nieprawidłowa zgoda.");
+                    await store.ChangeSocialAsync(d=>{
+                        var p=SocialRules.Profile(d.Social,u.Id);
+                        if(a[1]=="1"&&(!d.Integrations.Club.ReaderDirectory||!p.ShareProfile||!FeatureAccessService.Evaluate(d.Access,Feature.ReaderProfile,(IGuildUser)u).Allowed))
+                            throw new ArgumentException("Najpierw udostępnij profil i sprawdź ustawienia katalogu.");
+                        SocialRules.SetProfile(d.Social,u.Id,p with{ListInDirectory=a[1]=="1"});return true;});
+                    if(store.ReadIntegrations().Club.ReaderDirectory&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.ReaderProfile,(IGuildUser)u).Allowed)await ReaderDirectory(c,u,0);
+                    else await ProfileSettings(c,u);break;}
                 case "erase":case "eraseyes":await Show(c,"Prywatność","Usuwanie danych przeniesiono do /prywatnosc.",Back(u,"profile").WithButton("Moje dane",$"privacy:{u.Id}:home"));break;
                 case "buddypage":await Buddies(c,u,Num(a[1]));break;
                 case "buddycreate":await PickBook(c,u,"buddy",0,0,0);break;
@@ -53,6 +83,17 @@ public sealed partial class SocialFeature
                 case "challengeselect":await ChallengeDetail(c,u,Num(v));break;
                 case "challengejoin":case "challengeleave":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{if(a[0]=="challengejoin")SocialRules.JoinChallenge(d.Social,id,u.Id,Today);else{var ch=SocialRules.Challenge(d.Social,id,u.Id);if(!ch.Group)throw new ArgumentException("To prywatne wyzwanie.");d.Social.ChallengeMembers.RemoveAll(x=>x.Challenge==id&&x.User==u.Id);}return true;});await ChallengeDetail(c,u,id);break;}
                 case "stat":await Stats(c,u,a[1]);break;
+                case "trendsmenu":await ReadingTrendsMenu(c,u);break;
+                case "trends":await ReadingTrends(c,u,a[1]);break;
+                case "trendconsent":{
+                    if(a.Length!=2||a[1] is not ("0" or "1"))throw new ArgumentException("Nieprawidłowa zgoda.");
+                    await store.ChangeSocialAsync(d=>{
+                        var p=SocialRules.Profile(d.Social,u.Id);
+                        if(a[1]=="1"&&(!d.Integrations.Club.ReadingTrends||!p.ShareStats||!FeatureAccessService.Evaluate(d.Access,Feature.CommunityStatistics,(IGuildUser)u).Allowed))
+                            throw new ArgumentException("Najpierw włącz udział w statystykach.");
+                        SocialRules.SetProfile(d.Social,u.Id,p with{ShareReadingTrends=a[1]=="1"});return true;});
+                    if(store.ReadIntegrations().Club.ReadingTrends&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.CommunityStatistics,(IGuildUser)u).Allowed)await ReadingTrendsMenu(c,u);
+                    else await ProfileSettings(c,u);break;}
                 case "reroll":await Tbr(c,u,Num(a[1]));break;
                 case "startbook":await library.ChangeAsync(u.Id,d=>{int k=d.Books.FindIndex(x=>x.Id==Num(a[1])&&x.Status=="planowana");if(k<0)throw new ArgumentException("Książka nie jest już na TBR.");d.Books[k]=d.Books[k] with{Status="czytana",Progress=0};return true;});await Show(c,"📚 Miłego czytania!","Książka przeniesiona na półkę Czytam.",Back(u));break;
                 case "unwatch":RequireAdmin(u);await store.ChangeAuditedAsync(u.Id,"Wyłączono ogłoszenia konkursów","konkursy",d=>{d.Social.ContestWatch=null;return true;},social:true);await Contests(c,u,"all",0);break;
@@ -72,6 +113,11 @@ public sealed partial class SocialFeature
             var a=p[2].Split('.');Require(u,a);string Get(string k)=>m.Data.Components.FirstOrDefault(c=>c.CustomId==k) is {} c?(c.Values?.SingleOrDefault()??c.Value??"").Trim():"";
             await Ack(m);
             switch(a[0]){
+                case "cardedit":
+                    await store.ChangeSocialAsync(d=>{
+                        if(!d.Integrations.Club.ReaderCards||!FeatureAccessService.Evaluate(d.Access,Feature.ReaderProfile,(IGuildUser)u).Allowed)throw new ArgumentException("Wizytówki są wyłączone.");
+                        SocialRules.SetProfile(d.Social,u.Id,ReaderCardRules.Edit(SocialRules.Profile(d.Social,u.Id),Get("bio"),Get("interests"),Get("favorites")));return true;});
+                    await Profile(m,u);break;
                 case "bio":await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,u.Id,SocialRules.Profile(d.Social,u.Id) with{Bio=Get("bio")});return true;});await Profile(m,u);break;
                 case "reader":await Reader(m,u,UserId(Get("user")),0);break;
                 case "watch":await ConfigureContestWatch(m,u,UserId(Get("channel")),Get("filter"));break;

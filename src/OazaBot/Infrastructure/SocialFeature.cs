@@ -47,13 +47,11 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     {
         Require(u,[key]);
         switch(key){
-            case "home":{
-                var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var buttons=PanelRows.Create().WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
-                var items=new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
-                var lines=new List<string>();
-                int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
-                buttons.WithButton("Prywatność i usuwanie danych",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
-                await Show(i,"🌴 Społeczność Oazy","Wybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);break;}
+            case "home":await DiscoveryHome(i,u);break;
+            case "tools":await LegacySocialHome(i,u);break;
+            case "activities":await ActivityTools(i,u,false);break;
+            case "writers":await ActivityTools(i,u,true);break;
+            case "places":await DiscoveryPlaces(i,u);break;
             case "profile":await Profile(i,u);break;
             case "buddy":await Buddies(i,u,0);break;
             case "bingo":await Boards(i,u,0);break;
@@ -64,7 +62,40 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
             default:throw new ArgumentException("Nieznany panel.");
         }
     }
-    private async Task Profile(SocketInteraction i,SocketGuildUser u){
+    private async Task LegacySocialHome(SocketInteraction i,SocketGuildUser u){
+                var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var buttons=PanelRows.Create().WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
+                var modern=store.ReadIntegrations().Club.CommunityDiscoveryHome;
+                var items=modern?new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.CommunityStatistics,"stats")}:
+                    new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
+                var lines=new List<string>();
+                int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
+                if(modern){
+                    if(new[]{Feature.BuddyRead,Feature.Bingo,Feature.Challenges}.Any(f=>FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,f,(IGuildUser)u),Admin(u))))buttons.WithButton("Aktywności czytelnicze",Id(u,"activities"),row:1);
+                    if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.LiteraryContests,(IGuildUser)u),Admin(u)))buttons.WithButton("Dla piszących",Id(u,"writers"),row:1);
+                    if(FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)u).Allowed)buttons.WithButton("Biblioteczka",$"panel:{u.Id}:nav:books",row:2);
+                    else if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u),Admin(u)))buttons.WithButton("Losuj z TBR",Id(u,"tbr"),disabled:!FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u).Allowed,row:2);
+                }
+                if(store.ReadIntegrations().Club.CommunityPlaceLinks)buttons.WithButton("Miejsca na Oazie",Id(u,"places"),row:3);
+                if(store.ReadIntegrations().Club.CommunityDiscoveryHome)buttons.WithButton("Wróć do odkrywania",Id(u,"home"),row:3);
+                buttons.WithButton("Prywatność i usuwanie danych",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
+                await Show(i,store.ReadIntegrations().Club.CommunityDiscoveryHome?"📚 Narzędzia czytelnicze":"🌴 Społeczność Oazy","Wybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);
+    }
+    private async Task ActivityTools(SocketInteraction i,SocketGuildUser u,bool writers)
+    {
+        var policy=store.ReadAccess();var b=Back(u,"tools");var lines=new List<string>();
+        var items=writers?new (Feature Feature,string Route)[]{(Feature.LiteraryContests,"contest")}:
+            new (Feature Feature,string Route)[]{(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge")};
+        foreach(var item in items){
+            var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);
+            if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;
+            b.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:0);
+            if(!access.Allowed)lines.Add(FeatureAccessService.Label(item.Feature)+": "+access.Message);
+        }
+        if(lines.Count==0&&!items.Any(x=>FeatureAccessService.Evaluate(policy,x.Feature,(IGuildUser)u).Allowed))lines.Add("Brak dostępnych narzędzi.");
+        await Show(i,writers?"✍️ Dla piszących":"📚 Aktywności czytelnicze",(writers?"Konkursy i terminy zgłoszeń.":"Wspólne lektury, plansze i wyzwania.")+"\n"+string.Join("\n",lines),b);
+    }
+    private Task Profile(SocketInteraction i,SocketGuildUser u)=>ReaderCardHome(i,u);
+    private async Task ProfileSettings(SocketInteraction i,SocketGuildUser u){
         var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var canProfile=FeatureAccessService.Evaluate(policy,Feature.ReaderProfile,(IGuildUser)u).Allowed;var canStats=FeatureAccessService.Evaluate(policy,Feature.CommunityStatistics,(IGuildUser)u).Allowed;
         var p=store.ReadProfile(u.Id);
         var buttons=Back(u);
@@ -73,25 +104,36 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         PermissionButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki","privacy.library."+(p.ShareLibrary?"0":"1"),p.ShareLibrary||p.ShareProfile&&canProfile,0);
         PermissionButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk","privacy.stats."+(p.ShareStats?"0":"1"),p.ShareStats||canStats,1);
         PermissionButton("Edytuj opis","bio",canProfile,1);PermissionButton("Zobacz profil czytelnika","reader",canProfile,1);
+        if(store.ReadIntegrations().Club.ReaderDirectory&&canProfile)buttons.WithButton("Katalog czytelników",Id(u,"directory.0"),row:2);
+        if(store.ReadIntegrations().Club.ReaderCards&&canProfile)buttons.WithButton("Moja wizytówka",Id(u,"profile"),row:2);
+        if(p.ListInDirectory)buttons.WithButton("Opuść katalog",Id(u,"directoryconsent.0"),row:2);
+        if(p.ShareReadingTrends)buttons.WithButton("Wycofaj zgodę na trendy",Id(u,"trendconsent.0"),row:3);
+        if(p.ShareCommonReadings)buttons.WithButton("Wycofaj zgodę na wspólne lektury",Id(u,"commonconsent.0"),row:3);
+        else if(store.ReadIntegrations().Club.CommonReadingDiscovery&&canProfile)buttons.WithButton("Wspólne lektury",Id(u,"common.0"),row:3);
         buttons.WithButton("Prywatność i moje dane",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:2);
-        await Show(i,"👤 Mój profil",$"Przycisk Zobacz profil czytelnika pozwala obejrzeć udostępniony profil innej osoby.\n\nProfil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",buttons);
+        await Show(i,"👤 Widoczność profilu",$"Przycisk Zobacz profil czytelnika pozwala obejrzeć udostępniony profil innej osoby.\n\nProfil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\nKatalog czytelników: **{On(p.ListInDirectory)}**\nWspólne lektury: **{On(p.ShareCommonReadings)}**\nTrendy czytelnicze: **{On(p.ShareReadingTrends)}**\n\nUdostępniony profil obejmuje opis oraz, jeśli włączono wizytówki, dobrowolnie wpisane zainteresowania i ulubione książki.\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",buttons);
     }
-    private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page){
+    private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page,bool directory=false){
+        if(directory&&(!store.ReadIntegrations().Club.ReaderDirectory||!ReaderCardRules.Listed(store.ReadProfile(owner))))throw new ArgumentException("Czytelnik nie jest już dostępny w katalogu.");
         if(owner==u.Id){await Profile(i,u);return;}
         var p=store.ReadProfile(owner);
         if(!p.ShareProfile){await Show(i,"👤 Profil czytelnika","Ten czytelnik nie udostępnia swojego profilu. Wybierz inną osobę.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
         var target=await ((IGuild)u.Guild).GetUserAsync(owner,CacheMode.AllowDownload);if(target is null||target.IsBot){await Show(i,"👤 Profil czytelnika","Czytelnik nie jest dostępny na tym serwerze.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
         var books=p.ShareLibrary?await library.ReadAsync(owner,d=>d.Books.OrderByDescending(x=>x.Id).ToArray()):[];
         var current=store.ReadProfile(owner);
+        if(directory&&(!store.ReadIntegrations().Club.ReaderDirectory||!DirectoryAvailable(u,owner)||!ReaderCardRules.Listed(current)))throw new ArgumentException("Czytelnik nie jest już dostępny w katalogu.");
         if(!current.ShareProfile){await Show(i,"👤 Profil czytelnika","Ten czytelnik nie udostępnia już swojego profilu.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
         if(!current.ShareLibrary)books=[];
-        var b=Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0);if(books.Length>12)page=Page(b,u,"readerpage."+owner,page,books.Length,12);else page=0;
-        var body=Safe(current.Bio)+(current.ShareLibrary?$"\n\nUdostępnione książki: {books.Length}\n"+string.Join("\n",books.Skip(page*12).Take(12).Select(x=>$"• {Safe(Clip(x.Title,100))} — {Safe(Clip(x.Author,70))} ({x.Status})")):"\n\nBiblioteczka prywatna.");
+        var b=Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0);if(directory)b.WithButton("Katalog",Id(u,"directory.0"),row:0);if(books.Length>12)page=Page(b,u,(directory?"directorypage.":"readerpage.")+owner,page,books.Length,12);else page=0;
+        var body=(store.ReadIntegrations().Club.ReaderCards?ReaderCardBody(current):Safe(current.Bio))+(current.ShareLibrary?$"\n\nUdostępnione książki: {books.Length}\n"+string.Join("\n",books.Skip(page*12).Take(12).Select(x=>$"• {Safe(Clip(x.Title,100))} — {Safe(Clip(x.Author,70))} ({x.Status})")):"\n\nBiblioteczka prywatna.");
         await Show(i,"👤 "+target.Username,body,b);
     }
     private async Task StatsMenu(SocketInteraction i,SocketGuildUser u){
         var p=store.ReadProfile(u.Id);
-        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"privacysettings"),row:2));
+        var b=Back(u).WithButton("Ten miesiąc",Id(u,"stat.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"stat.previous"),row:0).WithButton("Ten rok",Id(u,"stat.year"),row:1).WithButton("Poprzedni rok",Id(u,"stat.lastyear"),row:1).WithButton("Ustawienia prywatności",Id(u,"privacysettings"),row:2);
+        if(store.ReadIntegrations().Club.ReadingTrends)b.WithButton("Trendy czytelnicze",Id(u,"trendsmenu"),row:2);
+        if(p.ShareReadingTrends)b.WithButton("Wycofaj zgodę na trendy",Id(u,"trendconsent.0"),row:3);
+        await Show(i,"📊 Statystyki Oazy","Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: "+On(p.ShareStats),b);
     }
     private readonly SemaphoreSlim _aggregateGate=new(1,1);
     private readonly Dictionary<string,(ReadingTotals Value,DateTimeOffset Until)> _aggregateCache=new();

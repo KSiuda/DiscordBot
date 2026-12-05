@@ -71,6 +71,7 @@ public static class FeatureAccessService
         _=>default};
     public static Feature? Command(string key)=>CommandAccess(key).Feature;
     private static OperationAccess PanelRoute(string route)=>route switch{
+        var r when OptionSections.IsSection(r)=>new(true,null,true),
         "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),"reminderadmin"=>new(true,Feature.Reminders,true),
         "club"=>new(true,Feature.BookClub),"clubadmin" or "clubround" or "clubmeeting" or "clubarchive" or "clubrecovery"=>new(true,Feature.BookClub,true),
         "home" or "help"=>new(true,null),"admin" or "daily" or "threads" or "integrations" or "integrationlink" or "integrationunlink" or "integrationpostcard" or "cluboptions"=>new(true,null,true),_=>default};
@@ -122,15 +123,16 @@ public static class FeatureAccessService
     {
         if(a.Length==0)throw new ArgumentException("Nieznana operacja.");
         return a[0] switch{
-            "home" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
+            "home" or "tools" or "activities" or "writers" or "places" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
             "privacy" when a.Length==3&&a[2]=="0"=>null,
             "privacy" when a.Length==3&&a[1]=="stats"=>Feature.CommunityStatistics,
-            "profile" or "bio" or "reader" or "readerpage" or "privacy"=>Feature.ReaderProfile,
+            "directoryconsent" or "commonconsent" or "trendconsent" when a.Length==2&&a[1]=="0"=>null,
+            "profile" or "bio" or "reader" or "readerpage" or "privacy" or "cardedit" or "directory" or "directoryread" or "directorypage" or "directoryconsent" or "common" or "commonreader" or "commonpage" or "commonconsent"=>Feature.ReaderProfile,
             "buddy" or "buddypage" or "buddycreate" or "buddyselect" or "buddyjoin" or "buddyleave" or "buddyprogress" or "progressvalue" or "buddythread"=>Feature.BuddyRead,
             "bingo" or "bingopage" or "boardselect" or "board" or "boardcreate" or "cell" or "clearcell" or "graphic"=>Feature.Bingo,
             "challenge" or "challengepage" or "challengecreate" or "challengeselect" or "challengejoin" or "challengeleave"=>Feature.Challenges,
             "contest" or "contestpage" or "contestfilter" or "contestselect" or "contestrem" or "watch" or "unwatch"=>Feature.LiteraryContests,
-            "stats" or "stat"=>Feature.CommunityStatistics,
+            "stats" or "stat" or "trendsmenu" or "trends" or "trendconsent"=>Feature.CommunityStatistics,
             "tbr" or "reroll" or "startbook"=>Feature.RandomTbr,
             "pick" or "pickbook" or "confirm" or "confirmed" when a.Length>1=>a[1] switch{"buddy"=>Feature.BuddyRead,"board" or "bingo"=>Feature.Bingo,"challenge"=>Feature.Challenges,_=>throw new ArgumentException("Nieznana operacja.")},
             _=>throw new ArgumentException("Nieznana operacja.")};
