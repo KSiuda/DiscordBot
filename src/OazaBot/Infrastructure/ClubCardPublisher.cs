@@ -14,7 +14,7 @@ public static class ClubCardRules
     {
         if(d.CurrentClubBook is not {} book)return null;
         var meeting=d.Meeting is {} m&&m.BookId==book.Id?m:null;
-        return new(book.Id,book.Title,book.Author,CatalogJson.SafeCover(book.CoverUrl),meeting?.EventId??0,meeting?.Start??ClubMeetingPollRules.SelectedDate(d),meeting is null&&ClubMeetingPollRules.Current(d)?.Open==true);
+        return new(book.Id,book.Title,book.Author,CatalogJson.SafeCover(book.CoverUrl),meeting?.EventId??0,meeting?.Start??(d.Integrations.Club.MeetingPoll?ClubMeetingPollRules.SelectedDate(d):null),meeting is null&&d.Integrations.Club.MeetingPoll&&ClubMeetingPollRules.Current(d)?.Open==true);
     }
     public static PublishedCardRef? Current(ServerIntegrations s)=>s.Cards.GetValueOrDefault(StorageKey);
     public static bool Reserve(ServerIntegrations s,ulong guildId,ulong channelId,PublishedCardRef? expected)
@@ -69,7 +69,8 @@ public sealed class ClubCardPublisher(CommunityStore store,ulong guildId)
                 throw new ArgumentException("Brak dostępu do publikacji.");
             var d=store.Read(x=>x);
             if(d.Access.Mode(Feature.BookClub)==AccessMode.Disabled)return "Klub jest wyłączony.";
-            var s=d.Integrations;var channelId=s.Get(IntegrationSlot.ClubCurrentBook);
+            var s=d.Integrations;if(!s.Club.CanPublish(!manual))return "Publikowanie lub automatyczne odświeżanie karty jest wyłączone.";
+            var channelId=s.Get(IntegrationSlot.ClubCurrentBook);
             if(s.PendingClubCardChannel!=0)return "Poprzednia publikacja wymaga sprawdzenia. Użyj odzyskiwania karty.";
             if(channelId==0||guild.GetTextChannel(channelId) is not {} channel||channel.GetType()!=typeof(SocketTextChannel)||!CanPublish(guild,actor,channel))
                 return "Skonfiguruj dostępny kanał książki miesiąca i uprawnienia bota.";
@@ -90,7 +91,7 @@ public sealed class ClubCardPublisher(CommunityStore store,ulong guildId)
                 if(!manual)return ""; // never auto-create after deletion
             }else if(!manual)return "";
             // First creation is always an explicit operation, with a durable reservation.
-            var reserved=await store.ChangeAsync(x=>x.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&
+            var reserved=await store.ChangeAsync(x=>x.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&x.Integrations.Club.CanPublish(false)&&
                 ClubCardRules.Content(x)==book&&FeatureAccessService.CanManageClub(x.Access,((IGuildUser)actor!).RoleIds,FeatureAccessService.IsAdmin(actor),x.Integrations.Get(IntegrationSlot.ClubOrganizerRole))&&
                 ClubCardRules.Reserve(x.Integrations,guildId,channelId,previous),ct);
             if(!reserved)return "Konfiguracja zmieniła się. Spróbuj ponownie.";
@@ -103,7 +104,7 @@ public sealed class ClubCardPublisher(CommunityStore store,ulong guildId)
         }finally{_gate.Release();}
     }
     private bool StillCurrent(PublishedCardRef r,ClubCardContent book,SocketGuildUser? actor)
-        =>store.Read(d=>d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.Integrations.PendingClubCardChannel==0&&
+        =>store.Read(d=>d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.Integrations.Club.CanPublish(actor is null)&&d.Integrations.PendingClubCardChannel==0&&
             d.Integrations.Get(IntegrationSlot.ClubCurrentBook)==r.ChannelId&&ClubCardRules.Current(d.Integrations)==r&&ClubCardRules.Content(d)==book&&
             (actor is null||FeatureAccessService.CanManageClub(d.Access,((IGuildUser)actor).RoleIds,FeatureAccessService.IsAdmin(actor),d.Integrations.Get(IntegrationSlot.ClubOrganizerRole))));
     public async Task<string> RecoverAsync(SocketGuildUser actor,ulong messageId,bool clear,CancellationToken ct=default)
