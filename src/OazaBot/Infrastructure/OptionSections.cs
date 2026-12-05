@@ -8,7 +8,8 @@ public static class OptionSections
         new("optmeeting","Klub: spotkania i powiadomienia",[ClubOption.MeetingPoll,ClubOption.ClubDm,ClubOption.NativeVoiceEvent,ClubOption.MeetingAnnouncements,ClubOption.MeetingReminderMinutes]),
         new("optarchive","Klub: archiwum",[ClubOption.ReadingArchive,ClubOption.AutoArchiveReading,ClubOption.PublishArchive]),
         new("optbooks","Książki i dyskusje",[ClubOption.LinkedDiscovery,ClubOption.AuthorBookLinks,ClubOption.MatchBookEditions,ClubOption.PostLibraryShortcut,ClubOption.ShelfDiscussionDiscovery,ClubOption.ThreadBookCards]),
-        new("optsocial","Społeczność i profile",[ClubOption.CommunityDiscoveryHome,ClubOption.CommunityPlaceLinks,ClubOption.ReaderCards,ClubOption.ReaderDirectory,ClubOption.CommonReadingDiscovery,ClubOption.ReadingTrends])
+        new("optsocial","Społeczność i profile",[ClubOption.CommunityDiscoveryHome,ClubOption.CommunityPlaceLinks,ClubOption.ReaderCards,ClubOption.ReaderDirectory,ClubOption.CommonReadingDiscovery,ClubOption.ReadingTrends]),
+        new("optevents","Wydarzenia czytelnicze",[ClubOption.AdvancedChallenges])
     });
     public static bool IsSection(string route)=>All.Any(x=>x.Route==route);
     public static OptionSection Get(string route)=>All.SingleOrDefault(x=>x.Route==route)??throw new ArgumentException("Nieznana kategoria ustawień.");

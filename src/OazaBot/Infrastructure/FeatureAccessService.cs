@@ -130,7 +130,7 @@ public static class FeatureAccessService
             "profile" or "bio" or "reader" or "readerpage" or "privacy" or "cardedit" or "directory" or "directoryread" or "directorypage" or "directoryconsent" or "common" or "commonreader" or "commonpage" or "commonconsent"=>Feature.ReaderProfile,
             "buddy" or "buddypage" or "buddycreate" or "buddyselect" or "buddyjoin" or "buddyleave" or "buddyprogress" or "progressvalue" or "buddythread"=>Feature.BuddyRead,
             "bingo" or "bingopage" or "boardselect" or "board" or "boardcreate" or "cell" or "clearcell" or "graphic"=>Feature.Bingo,
-            "challenge" or "challengepage" or "challengecreate" or "challengeselect" or "challengejoin" or "challengeleave"=>Feature.Challenges,
+            "challenge" or "challengepage" or "challengefilter" or "challengefilterpage" or "challengeadvanced" or "challengecreate" or "challengeselect" or "challengejoin" or "challengeleave"=>Feature.Challenges,
             "contest" or "contestpage" or "contestfilter" or "contestselect" or "contestrem" or "watch" or "unwatch"=>Feature.LiteraryContests,
             "stats" or "stat" or "trendsmenu" or "trends" or "trendconsent"=>Feature.CommunityStatistics,
             "tbr" or "reroll" or "startbook"=>Feature.RandomTbr,

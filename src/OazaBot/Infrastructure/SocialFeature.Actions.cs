@@ -25,6 +25,7 @@ public sealed partial class SocialFeature
                 case "boardcreate":{
                     RequireAdmin(u);var m=Modal(u,"boardcreate","Kreator bingo").AddTextInput("Nazwa planszy","name",maxLength:100).AddTextInput("9 lub 25 kategorii (po jednej wierszem)","cells",TextInputStyle.Paragraph,maxLength:2100);
                     Choice(m,"Początek","start",new[]{("Dzisiaj","today"),("Jutro","tomorrow"),("Początek miesiąca","month"),("Początek roku","year")});Choice(m,"Czas trwania od startu","days",new[]{("Miesiąc","30"),("Kwartał","90"),("Pół roku","180"),("Rok","365")});await c.RespondWithModalAsync(m.Build());return;}
+                case "challengeadvanced":await OpenAdvancedChallenge(c,u);return;
                 case "challengecreate":{
                     var m=Modal(u,"challengecreate","Nowe wyzwanie").AddTextInput("Nazwa","name",maxLength:100);
                     Choice(m,"Uczestnictwo","group",new[]{("Tylko dla mnie","0"),("Wspólny cel serwera","1")});Choice(m,"Jednostka","unit",new[]{("Książki","books"),("Strony","pages")});
@@ -80,6 +81,8 @@ public sealed partial class SocialFeature
                 case "clearcell":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{SocialRules.Board(d.Social,id);return d.Social.BingoEntries.RemoveAll(e=>e.Board==id&&e.Owner==u.Id&&e.Cell==Num(v));});await BoardDetail(c,u,id);break;}
                 case "graphic":{int id=Num(a[1]);var (board,entries)=store.ReadBingo(id,u.Id);var bytes=await graphics.BuildAsync(board,entries);using var stream=new MemoryStream(bytes);await c.FollowupWithFileAsync(stream,"bingo-oaza.svg",text:"Twoja prywatna plansza SVG (otwórz w przeglądarce).",ephemeral:true,allowedMentions:AllowedMentions.None);await BoardDetail(c,u,id);break;}
                 case "challengepage":await Challenges(c,u,Num(a[1]));break;
+                case "challengefilter":await Challenges(c,u,0,v);break;
+                case "challengefilterpage":await Challenges(c,u,Num(a[2]),a[1]);break;
                 case "challengeselect":await ChallengeDetail(c,u,Num(v));break;
                 case "challengejoin":case "challengeleave":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{if(a[0]=="challengejoin")SocialRules.JoinChallenge(d.Social,id,u.Id,Today);else{var ch=SocialRules.Challenge(d.Social,id,u.Id);if(!ch.Group)throw new ArgumentException("To prywatne wyzwanie.");d.Social.ChallengeMembers.RemoveAll(x=>x.Challenge==id&&x.User==u.Id);}return true;});await ChallengeDetail(c,u,id);break;}
                 case "stat":await Stats(c,u,a[1]);break;
@@ -123,6 +126,7 @@ public sealed partial class SocialFeature
                 case "watch":await ConfigureContestWatch(m,u,UserId(Get("channel")),Get("filter"));break;
                 case "buddycreate":{var book=await library.GetAsync(u.Id,Num(a[1]))??throw new ArgumentException("Książka nie istnieje.");var ch=Channel(u,UserId(Get("channel")),true);var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBuddy(d,u.Id,book,ch.Id));await BuddyDetail(m,u,id);break;}
                 case "boardcreate":{RequireAdmin(u);int days=Num(Get("days"));if(days is not(30 or 90 or 180 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowa plansza.");var start=Get("start") switch{"today"=>Today,"tomorrow"=>Today.AddDays(1),"month"=>new DateOnly(Today.Year,Today.Month,1),"year"=>new DateOnly(Today.Year,1,1),_=>throw new ArgumentException("Nieprawidłowy początek.")};var id=await store.ChangeAuditedAsync(u.Id,"Utworzono bingo","plansza",d=>SocialRules.CreateBoard(d,Get("name"),Get("cells"),start,start.AddDays(days-1)),social:true);await BoardDetail(m,u,id);break;}
+                case "challengeadvanced":await CreateAdvancedChallenge(m,u,Get);break;
                 case "challengecreate":{int days=Num(Get("days"));if(days is not(7 or 30 or 90 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowe wyzwanie.");var id=await store.ChangeSocialAsync(d=>SocialRules.CreateChallenge(d,u.Id,Get("name"),Get("group")=="1",Get("unit")=="pages",Num(Get("target")),Today,Today.AddDays(days-1)));await ChallengeDetail(m,u,id);break;}
                 default:throw new ArgumentException("Nieznany formularz.");
             }

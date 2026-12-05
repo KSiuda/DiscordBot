@@ -72,7 +72,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         if(id.StartsWith("postcard:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>Guard(g,component,new(true,Feature.Library),()=>g.Panels.OpenPublicPostCardAsync(component)));
         if(id.StartsWith("clubvote:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>Guard(g,component,new(true,Feature.BookClub),()=>g.Community.HandleVoteMenuAsync(component)));
         if(id.StartsWith("catalog:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
-        if(id.StartsWith("social:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Social.HandleAsync(component),id.Contains(":graphic.")||id.Contains(":stat.")||id.Contains(":trends.")||id.Contains(":common")||id.Contains(":contest"));
+        if(id.StartsWith("social:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Social.HandleAsync(component),id.Contains(":graphic.")||id.Contains(":stat.")||id.Contains(":trends.")||id.Contains(":common")||id.Contains(":challengeselect")||id.Contains(":challengejoin.")||id.Contains(":challengeleave.")||id.Contains(":contest"));
         if(id.StartsWith("panel:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>Guard(g,component,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleComponentAsync(component)));
         return Task.CompletedTask;
     }

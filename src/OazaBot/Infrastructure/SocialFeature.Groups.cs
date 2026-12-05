@@ -61,18 +61,40 @@ public sealed partial class SocialFeature
         var body=$"{Day(board.Start)} – {Day(board.End)} • {entries.Length}/{board.Categories.Length} • Linie: {SocialRules.Lines(board,entries)}\n\n"+string.Join("\n",board.Categories.Select((x,k)=>$"{(entries.Any(e=>e.Cell==k)?"✓":"□")} {Safe(x)}"+(entries.FirstOrDefault(e=>e.Cell==k) is {} e?$" — {Safe(Clip(e.Title,60))}":"")));
         await Show(i,"🎲 "+board.Name,body,b);
     }
-    private async Task Challenges(SocketInteraction i,SocketGuildUser u,int page){
-        var list=store.ReadSocial(d=>d.Social.Challenges.Where(x=>x.Owner==u.Id||x.Group).OrderByDescending(x=>x.Id).ToArray());var b=Back(u).WithButton("Nowe wyzwanie",Id(u,"challengecreate"),ButtonStyle.Success,row:1);
-        page=Page(b,u,"challengepage",page,list.Length);Select(b,u,"challengeselect","Wybierz wyzwanie",list.Skip(page*20).Take(20).Select(x=>(x.Name,x.Id.ToString(),(string?)(x.Group?"Grupowe":"Osobiste"))));
-        await Show(i,"🏆 Wyzwania","Twórz cele liczby książek lub stron. Postęp jest liczony z ukończonych książek w wybranym okresie. W grupie udostępniasz wyłącznie swój wkład do wspólnej sumy.",b);
+    private async Task Challenges(SocketInteraction i,SocketGuildUser u,int page,string filter="all"){
+        var advanced=store.ReadIntegrations().Club.AdvancedChallenges;
+        if(!advanced&&filter!="all")throw new ArgumentException("Rozbudowane filtry są wyłączone.");
+        var list=store.ReadSocial(d=>ChallengeV2Rules.Filter(d.Social.Challenges,u.Id,filter,Today));
+        var b=Back(u).WithButton("Nowe wyzwanie",Id(u,"challengecreate"),ButtonStyle.Success,row:1);
+        if(advanced){
+            b.WithButton("Własny okres i kryterium",Id(u,"challengeadvanced"),ButtonStyle.Primary,row:1);
+            Select(b,u,"challengefilter","Filtr: "+(filter switch{"active"=>"Aktywne","upcoming"=>"Nadchodzące","ended"=>"Zakończone","mine"=>"Moje",_=>"Wszystkie"}),new[]{("Wszystkie","all",(string?)null),("Aktywne","active",null),("Nadchodzące","upcoming",null),("Zakończone","ended",null),("Utworzone przeze mnie","mine",null)},2);
+        }
+        page=Page(b,u,advanced?"challengefilterpage."+filter:"challengepage",page,list.Length);
+        Select(b,u,"challengeselect","Wybierz wyzwanie",list.Skip(page*20).Take(20).Select(x=>(x.Name,x.Id.ToString(),(string?)((x.Group?"Grupowe":"Osobiste")+" • "+(ChallengeV2Rules.Status(x,Today) switch{"active"=>"aktywne","upcoming"=>"nadchodzące",_=>"zakończone"})))));
+        await Show(i,"🏆 Wyzwania",$"{list.Length} wyzwań • strona {page+1}\nPostęp jest liczony z ukończonych książek w wybranym okresie. W grupie Twój wkład wchodzi do wspólnej sumy."+(advanced?"\nWłasny okres pozwala wybrać dokładne daty; osobiste wyzwania mogą liczyć różnych autorów lub dni z ukończoną książką.":""),b);
     }
     private async Task ChallengeDetail(SocketInteraction i,SocketGuildUser u,int id){
         var (c,members)=store.ReadSocial(d=>{var c=SocialRules.Challenge(d.Social,id,u.Id);return(c,d.Social.ChallengeMembers.Where(m=>m.Challenge==id).Select(m=>m.User).ToHashSet());});
-        var joined=members.Contains(u.Id);var b=Back(u,"challenge");
-        var body=$"{(c.Group?"Grupowe":"Osobiste")} • {Day(c.Start)} – {Day(c.End)}\nCel: {c.Target} {(c.Pages?"stron":"książek")}";
-        if(joined){var totals=c.Group?await SharedTotals(members,c.Start,c.End):await library.TotalsAsync(members,c.Start,c.End);var now=store.ReadSocial(d=>d.Social.ChallengeMembers.Where(m=>m.Challenge==id).Select(m=>m.User).ToHashSet());if(!now.SetEquals(members))throw new ArgumentException("Skład grupy się zmienił. Odśwież panel.");body+=$"\nPostęp: **{(c.Pages?totals.Pages:totals.Books)}/{c.Target}**";if(c.Group)body+=$"\nUczestnicy: {members.Count}";}
+        var joined=members.Contains(u.Id);var b=Back(u,"challenge");var today=Today;
+        var status=ChallengeV2Rules.Status(c,today);
+        var body=$"{(c.Group?"Grupowe":"Osobiste")} • {Day(c.Start)} – {Day(c.End)}\nStan: {(status=="active"?"aktywne":status=="upcoming"?"nadchodzące":"zakończone")}\nCel: {c.Target} {ChallengeV2Rules.Unit(c)}";
+        if(joined){
+            var end=ChallengeV2Rules.EffectiveEnd(c,today);long progress=0;
+            if(end>=c.Start){
+                if(c.Group){
+                    var totals=await SharedTotals(members,c.Start,end);progress=c.Pages?totals.Pages:totals.Books;
+                }else progress=await library.ReadAsync(u.Id,d=>ChallengeV2Rules.PersonalProgress(c,u.Id,d.Books,today));
+            }
+            var valid=store.ReadSocial(d=>d.Social.Challenges.Any(x=>x==c)&&d.Social.ChallengeMembers.Where(m=>m.Challenge==id).Select(m=>m.User).ToHashSet().SetEquals(members));
+            if(!valid)throw new ArgumentException("Wyzwanie lub skład grupy się zmieniły. Odśwież panel.");
+            var filled=(int)Math.Clamp(Math.Floor(10d*progress/c.Target),0,10);
+            body+=$"\nPostęp: **{progress}/{c.Target}**\n"+new string('■',filled)+new string('□',10-filled)+$" {Math.Min(100,Math.Floor(100d*progress/c.Target))}%"+(progress>=c.Target?" • Cel osiągnięty!":"");
+            if(c.Group)body+=$"\nUczestnicy: {members.Count}";
+        }
+        if(c.Metric==ChallengeMetric.CompletionDays)body+="\nDni ukończenia nie oznaczają dni faktycznego czytania.";
         if(c.Group&&joined)b.WithButton("Wycofaj swój wkład",Id(u,"challengeleave."+id),row:0);
-        if(!c.Closed&&Today<=c.End){if(c.Group&&!joined)b.WithButton("Dołącz do wspólnego celu",Id(u,"challengejoin."+id),row:0);if(u.Id==c.Owner||c.Group&&Admin(u))b.WithButton("Zakończ",Id(u,"confirm.challenge."+id),ButtonStyle.Danger,row:0);}
+        if(!c.Closed&&today<=c.End){if(c.Group&&!joined)b.WithButton("Dołącz do wspólnego celu",Id(u,"challengejoin."+id),row:0);if(u.Id==c.Owner||c.Group&&Admin(u))b.WithButton("Zakończ",Id(u,"confirm.challenge."+id),ButtonStyle.Danger,row:0);}
         await Show(i,"🏆 "+c.Name,body,b);
     }
     private readonly SemaphoreSlim _threads=new(1,1);
@@ -89,7 +111,7 @@ public sealed partial class SocialFeature
         await store.ChangeSocialAsync(d=>{
             if(kind=="buddy"){var g=SocialRules.Buddy(d.Social,id);if(g.Owner!=u.Id&&!Admin(u))throw new ArgumentException("Brak uprawnień.");int k=d.Social.Buddies.FindIndex(x=>x.Id==id);d.Social.Buddies[k]=g with{Closed=true};}
             else if(kind=="board"){RequireAdmin(u);var b=SocialRules.Board(d.Social,id);d.Social.Boards[d.Social.Boards.FindIndex(x=>x.Id==id)]=b with{Closed=true};}
-            else if(kind=="challenge"){var c=SocialRules.Challenge(d.Social,id,u.Id);if(c.Owner!=u.Id&&!(c.Group&&Admin(u)))throw new ArgumentException("Brak uprawnień.");d.Social.Challenges[d.Social.Challenges.FindIndex(x=>x.Id==id)]=c with{Closed=true,End=Today<c.End&&Today>=c.Start?Today:c.End};}
+            else if(kind=="challenge"){var c=SocialRules.Challenge(d.Social,id,u.Id);if(c.Owner!=u.Id&&!(c.Group&&Admin(u)))throw new ArgumentException("Brak uprawnień.");d.Social.Challenges[d.Social.Challenges.FindIndex(x=>x.Id==id)]=c with{Closed=true,ClosedOn=Today,End=Today<c.End&&Today>=c.Start?Today:c.End};}
             else throw new ArgumentException("Nieznana operacja.");if(Admin(u))CommunityStore.RecordAdmin(d,u.Id,"Zamknięcie "+kind,id.ToString());return true;});
         await Render(i,u,kind switch{"board"=>"bingo",_=>kind});
     }

@@ -13,8 +13,8 @@
 2. Server Integration (#18) — scalone do main w ramach #17; wdrożenie wymaga potwierdzenia.
 3. Book Club 2.0 (#19, #20) — implementacja scalona do main; próby produkcyjne pozostają.
 4. Connected Books (#21) — implementacja scalona do main; testy na Discordzie pozostają.
-5. Community 2.0 (#22) — panel odkrywania, wizytówki i katalog, wspólne lektury, trendy, kategorie ustawień; wymaga CI, merge i prób na Discordzie.
-6. Reading Events — uzupełnianie istniejących wyzwań, bingo i aktywności.
+5. Community 2.0 (#22) — implementacja scalona do main (CI 262 testy); próby na Discordzie i wdrożenie pozostają.
+6. Reading Events — Wyzwania 2.0 (własne okresy, kryteria i filtry), Bingo 2.0, Pick My Next Read, Czytanki, dziennik i opcjonalna kronika. Zachować istniejące kanały i aktywności.
 7. UX & QA — spójna nawigacja, uprawnienia, testy funkcjonalne i scenariusze awaryjne, migracje, próby na Discordzie i hostingu.
 8. **Documentation & User Experience — obowiązkowa bramka przed 1.0.**
 9. Wydanie OazaBot 1.0 — dopiero po zamknięciu powyższych bramek.
