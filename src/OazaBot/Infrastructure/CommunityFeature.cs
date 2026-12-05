@@ -4,7 +4,7 @@ using System.Globalization;
 namespace OazaBot.Infrastructure;
 
 public sealed class CommunityFeature(DiscordSocketClient client, BotSettings settings, CommunityStore store, LibraryRepository library,
-    ChannelStore channels, ILogger<CommunityFeature> logger)
+    ChannelStore channels, ILogger<CommunityFeature> logger,PersonalOperationGate? operations=null,ErasureLedger? ledger=null)
 {
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
     private static readonly string[] Names = ["przypomnienie", "pytaniednia", "ksiazki", "klub-komendy"];
@@ -429,7 +429,8 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             });
         var pending=store.PendingClub(now,50);
         await Parallel.ForEachAsync(pending,new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=ct},async(job,token)=>{
-            if(!store.ClubJobCurrent(job,DateTimeOffset.UtcNow))return;
+            using var lease=operations?.TryEnter(job.Owner);
+            if(operations is not null&&lease is null||ledger?.HasPending(settings.GuildId,job.Owner,store)==true||!store.ClubJobCurrent(job,DateTimeOffset.UtcNow))return;
             bool sent=false;bool memberMissing=false;
             try{
                 if(await client.Rest.GetGuildUserAsync(settings.GuildId,job.Owner) is not {} member||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.BookClub,(IGuildUser)member).Allowed){memberMissing=true;}
@@ -479,7 +480,8 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     var due=store.DueReminders(now,50);
                     await Parallel.ForEachAsync(due,new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=ct},async(reminder,token)=>
                     {
-                        if (!store.ReminderCurrent(reminder)) return;
+                        using var lease=operations?.TryEnter(reminder.Owner);
+                        if(operations is not null&&lease is null||ledger?.HasPending(settings.GuildId,reminder.Owner,store)==true||!store.ReminderCurrent(reminder))return;
                         try
                         {
                             var currentPolicy=store.ReadAccess();

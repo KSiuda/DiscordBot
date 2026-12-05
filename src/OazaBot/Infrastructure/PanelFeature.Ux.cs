@@ -9,6 +9,7 @@ public sealed partial class PanelFeature
 {
     private sealed record LibrarySearch(ulong Owner,string Query,DateTimeOffset Expires);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string,LibrarySearch> _librarySearches=new();
+    public void InvalidateOwner(ulong owner){foreach(var x in _librarySearches.Where(x=>x.Value.Owner==owner))_librarySearches.TryRemove(x.Key,out _);}
     private static string Uid(SocketGuildUser user,string key)=>Id(user.Id,"ux",key);
     private static string Mid(SocketGuildUser user,string key)=>Id(user.Id,"modal","ux."+key);
     private static int LocalYear=>TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,Warsaw).Year;

@@ -95,9 +95,11 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private readonly SemaphoreSlim _aggregateGate=new(1,1);
     private readonly Dictionary<string,(ReadingTotals Value,DateTimeOffset Until)> _aggregateCache=new();
+    private long _aggregateGeneration;
+    public void InvalidateTotals()=>Interlocked.Increment(ref _aggregateGeneration);
     private async Task<ReadingTotals> SharedTotals(HashSet<ulong> owners,DateOnly start,DateOnly end){
         var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join(",",owners.Order()))));
-        var key=$"{start:yyyy-MM-dd}/{end:yyyy-MM-dd}/{hash}";
+        var key=$"{Volatile.Read(ref _aggregateGeneration)}/{start:yyyy-MM-dd}/{end:yyyy-MM-dd}/{hash}";
         if(!await _aggregateGate.WaitAsync(TimeSpan.FromSeconds(3)))throw new ArgumentException("Statystyki są chwilowo zajęte. Spróbuj ponownie.");
         try{
             var now=DateTimeOffset.UtcNow;

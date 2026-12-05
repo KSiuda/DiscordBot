@@ -81,6 +81,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         return id.StartsWith("panel:",StringComparison.Ordinal)?DispatchScoped(g,modal,()=>Guard(g,modal,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleModalAsync(modal)),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
     }
     private Task DispatchScoped(GuildRuntime g,SocketInteraction i,Func<Task> handler,bool external=false)=>dispatcher.DispatchAsync(i,async()=>{
+        if(g.Erasure.Pending(i.User.Id)){await i.RespondAsync("Usunięcie danych wymaga ponowienia. Skontaktuj się z operatorem.",ephemeral:i.GuildId is not null);return;}
         ulong? origin=i switch{SocketMessageComponent c=>c.Message?.Id,SocketModal m=>m.Message?.Id,_=>i.Id};
         // A public vote card is a new deliberate vote, not an old personal draft.
         if(i is SocketMessageComponent vote&&vote.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))origin=i.Id;
