@@ -6,7 +6,8 @@ public sealed class ServerIntegrationTests
     [Fact]
     public void SlotsAreTypedAndRejectCrossGuildAndEveryoneTargets()
     {
-        Assert.Equal(15,ServerIntegrationRules.Definitions.Select(x=>x.Slot).Distinct().Count());
+        Assert.Equal(Enum.GetValues<IntegrationSlot>().Length,ServerIntegrationRules.Definitions.Select(x=>x.Slot).Distinct().Count());
+        Assert.Equal(IntegrationKind.Text,ServerIntegrationRules.Definition(IntegrationSlot.NextRead).Kind);
         Assert.True(ServerIntegrationRules.TrySlot("ClubMemberRole",out var slot));
         Assert.False(ServerIntegrationRules.TrySlot("999",out _));
         Assert.False(ServerIntegrationRules.TrySlot("0",out _));

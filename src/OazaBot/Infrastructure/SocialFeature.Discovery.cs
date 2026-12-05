@@ -14,6 +14,7 @@ public static class CommunityDiscoveryRules
         (IntegrationSlot.Tbr,"Plany czytelnicze",false),
         (IntegrationSlot.Challenges,"Wyzwania czytelnicze",false),
         (IntegrationSlot.BookJournal,"Dzienniki czytelnicze",false),
+        (IntegrationSlot.NextRead,"Pick My Next Read",false),
         (IntegrationSlot.LiteraryContests,"Konkursy literackie",false),
         (IntegrationSlot.DailyQuestion,"Pytanie dnia",false),
         (IntegrationSlot.ClubAnnouncements,"Ogłoszenia klubu książki",true),

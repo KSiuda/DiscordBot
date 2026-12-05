@@ -155,14 +155,14 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
     {
         if(separateLibrary&&d.Books.Any(x=>x.Id<=0))throw new InvalidDataException("Invalid library IDs.");
         if(separateLibrary&&d.Books.GroupBy(x=>(x.Owner,x.Id)).Any(g=>g.Count()!=1))throw new InvalidDataException("Duplicate owner book IDs.");
-        var ids=(separateLibrary?Enumerable.Empty<int>():d.Books.Select(x=>x.Id)).Concat(d.Reminders.Select(x=>x.Id)).Concat(d.ReminderDeliveries.Select(x=>x.Id)).Concat(d.Proposals.Select(x=>x.Id)).Concat(d.Social.Buddies.Select(x=>x.Id)).Concat(d.Social.Boards.Select(x=>x.Id)).Concat(d.Social.Challenges.Select(x=>x.Id)).ToArray();
+        var ids=(separateLibrary?Enumerable.Empty<int>():d.Books.Select(x=>x.Id)).Concat(d.Reminders.Select(x=>x.Id)).Concat(d.ReminderDeliveries.Select(x=>x.Id)).Concat(d.Proposals.Select(x=>x.Id)).Concat(d.Social.Buddies.Select(x=>x.Id)).Concat(d.Social.Boards.Select(x=>x.Id)).Concat(d.Social.Challenges.Select(x=>x.Id)).Concat(d.Social.NextReadPolls.Select(x=>x.Id)).ToArray();
         if(ids.Any(x=>x<=0)||ids.Distinct().Count()!=ids.Length||d.NextId<=ids.DefaultIfEmpty(0).Max())throw new InvalidDataException("Invalid identifiers in storage; migration stopped.");
     }
     private static string Core(CommunityData data)
     {
         return Encode(data.Snapshot(includeItems:false,includeSocial:false));
     }
-    private static bool HasSocial(SocialData d)=>d.ContestWatch is not null||d.Profiles.Count+d.Buddies.Count+d.BuddyMembers.Count+d.Boards.Count+d.BingoEntries.Count+d.Challenges.Count+d.ChallengeMembers.Count>0;
+    private static bool HasSocial(SocialData d)=>d.ContestWatch is not null||d.Profiles.Count+d.Buddies.Count+d.BuddyMembers.Count+d.Boards.Count+d.BingoEntries.Count+d.Challenges.Count+d.ChallengeMembers.Count+d.NextReadPolls.Count>0;
     private BingoRow Bingo(BingoEntry e)=>new(){Scope=_scope,Board=e.Board,Owner=e.Owner.ToString(CultureInfo.InvariantCulture),Cell=e.Cell,Payload=Encode(e)};
     private async Task SaveSocialAsync(StorageContext db,SocialData old,SocialData next,CancellationToken ct)
     {
