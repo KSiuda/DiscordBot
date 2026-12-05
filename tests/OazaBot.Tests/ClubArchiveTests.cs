@@ -67,4 +67,51 @@ public sealed class ClubArchiveTests
         var admin=FeatureAccessService.PanelAccess("panel:123:modal:clubadmin.archiwum-dodaj");
         Assert.True(admin.Known);Assert.True(admin.AdminOnly);Assert.Equal(Feature.BookClub,admin.Feature);
     }
+
+    [Fact]
+    public void EditsPreserveAggregateHistoryAndRejectStaleControls()
+    {
+        var d=Data();d.Integrations.Club=new(ReadingArchive:true,AutoArchiveReading:true);
+        d.ClubHistory.Add(new("Round",Now,[new(1,10,"Selected","Author")],new(){{1,3}}));
+        Assert.True(ClubArchiveRules.Capture(d,Now));
+        var old=Assert.Single(d.ReadingArchive);
+        var e=ClubArchiveRules.Edit(d,old.Id,old.Revision,"Corrected","Author","2026-11",null);
+        Assert.Equal(old.Id,e.Id);Assert.Equal(old.SourceBookId,e.SourceBookId);
+        Assert.Equal(old.VotesForBook,e.VotesForBook);Assert.Equal(old.Meeting,e.Meeting);
+        Assert.Equal(1,e.Revision);Assert.Throws<ArgumentException>(()=>ClubArchiveRules.Remove(d,old.Id,old.Revision));
+        ClubArchiveRules.Remove(d,e.Id,e.Revision);Assert.Empty(d.ReadingArchive);
+        Assert.Single(d.ClubHistory);
+    }
+    [Fact]
+    public void ArchivePublicationRequiresOptInAndPreservesReferenceAfterRemoval()
+    {
+        var d=Data();d.Integrations.Club=new(ReadingArchive:true);
+        var e=ClubArchiveRules.Import(d,"Old","Author","2020-12",null);
+        d.Integrations.Set(IntegrationSlot.ClubArchive,20);
+        var p=new ArchiveCardReservation(1,20,e.Id,e.Revision,"token");
+        Assert.False(ArchiveCardRules.Reserve(d,p));
+        d.Integrations.Club=d.Integrations.Club with{PublishArchive=true};
+        Assert.True(ArchiveCardRules.Reserve(d,p));
+        Assert.False(ArchiveCardRules.Reserve(d,p));
+        Assert.Throws<ArgumentException>(()=>ClubArchiveRules.Remove(d,e.Id,e.Revision));
+        Assert.Throws<ArgumentException>(()=>ClubArchiveRules.Edit(d,e.Id,e.Revision,"New","Author","2020-12",null));
+        Assert.False(ArchiveCardRules.IsOwned(p,50,51,new[]{p.Marker},true));
+        Assert.False(ArchiveCardRules.IsOwned(p,50,50,new[]{p.Prefix+"other"},true));
+        Assert.True(ArchiveCardRules.IsOwned(p,50,50,new[]{p.Marker},true));
+        Assert.True(ArchiveCardRules.Complete(d,p,123));
+        Assert.False(ArchiveCardRules.Reserve(d,p));
+        ClubArchiveRules.Remove(d,e.Id,e.Revision);
+        Assert.Equal(123UL,ArchiveCardRules.Published(d.Integrations,e.Id)!.MessageId);
+        Assert.Null(d.Integrations.PendingArchiveCard);
+    }
+    [Theory]
+    [InlineData("panel:123:ux:archiveedit.id.0")]
+    [InlineData("panel:123:modal:ux.archiveedit.id.0")]
+    [InlineData("panel:123:ux:archiveremoveok.id.0")]
+    [InlineData("panel:123:ux:archivepublish.id.0")]
+    public void ManagementRoutesRequireClubOrganizer(string id)
+    {
+        var op=FeatureAccessService.PanelAccess(id);
+        Assert.True(op.Known);Assert.True(op.AdminOnly);Assert.Equal(Feature.BookClub,op.Feature);
+    }
 }
