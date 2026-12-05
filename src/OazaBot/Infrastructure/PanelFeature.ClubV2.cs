@@ -9,6 +9,7 @@ public sealed partial class PanelFeature
     private async Task CandidateCard(SocketMessageComponent c,SocketGuildUser u,string round,int page,string? result=null)
     {
         var d=store.Read(x=>x);
+        if(!d.Integrations.Club.CandidateCards)throw new ArgumentException("Karty kandydatów są wyłączone. Wróć do /klub.");
         var b=Back(u,"club");
         if(d.RoundId!=round||d.Proposals.Count==0){
             await Update(c,"📚 Propozycje klubowe","Brak propozycji w tej rundzie. Wróć do aktualnego panelu.",b);return;
@@ -33,7 +34,7 @@ public sealed partial class PanelFeature
     private async Task MeetingPollView(SocketMessageComponent c,SocketGuildUser u,bool manage=false,string? result=null)
     {
         if(manage&&!ClubAdmin(u))throw new ArgumentException("Brak uprawnień.");
-        var d=store.Read(x=>x);var p=ClubMeetingPollRules.Current(d);var b=Back(u,manage?"clubadmin":"club");
+        var d=store.Read(x=>x);if(!d.Integrations.Club.MeetingPoll)throw new ArgumentException("Ankiety terminów są wyłączone.");var p=ClubMeetingPollRules.Current(d);var b=Back(u,manage?"clubadmin":"club");
         if(p is null){await Update(c,"🗓️ Terminy spotkania","Nie ma aktywnej ankiety terminów.",b);return;}
         var now=DateTimeOffset.UtcNow;var counts=p.Counts();
         var own=p.Votes.GetValueOrDefault(u.Id)??Array.Empty<int>();
@@ -68,7 +69,7 @@ public sealed partial class PanelFeature
             case "candidatevote":{
                 if(a.Length!=4)throw new ArgumentException("Otwórz aktualny panel.");
                 await InteractionTelemetry.ObserveAsync(c,c.DeferAsync());
-                var ok=await store.ChangeAsync(d=>d.RoundId==a[1]&&FeatureAccessService.Evaluate(d.Access,Feature.BookClub,(IGuildUser)u).Allowed&&CommunityRules.Vote(d,u.Id,int.Parse(a[2])));
+                var ok=await store.ChangeAsync(d=>d.Integrations.Club.CandidateCards&&d.RoundId==a[1]&&FeatureAccessService.Evaluate(d.Access,Feature.BookClub,(IGuildUser)u).Allowed&&CommunityRules.Vote(d,u.Id,int.Parse(a[2])));
                 await CandidateCard(c,u,a[1],int.Parse(a[3]),ok?"Zapisano głos.":"Głosowanie niedostępne.");return true;}
             case "meetingvote":
             case "meetingclear":{
