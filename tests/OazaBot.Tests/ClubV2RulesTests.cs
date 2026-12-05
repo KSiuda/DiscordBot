@@ -7,6 +7,7 @@ public sealed class ClubV2RulesTests
     public void OneProposalPerMemberAndPreviousWinnerCooldown()
     {
         var d=new CommunityData{CurrentClubBook=new(1,10,"Previous","Author"),Phase=ClubPhase.Collecting};
+        d.Integrations.Club=new(WinnerCooldown:true,ProposalLimit:1);
         Assert.Throws<ArgumentException>(()=>ClubLifecycle.RequireProposal(d,10,"New","Author"));
         ClubLifecycle.RequireProposal(d,20,"First","Author");
         d.Proposals.Add(new(2,20,"First","Author"));
