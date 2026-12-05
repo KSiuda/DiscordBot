@@ -56,6 +56,7 @@ public static class ClubLifecycle
     }
     public static Proposal SelectBook(CommunityData d,int id)
     {
+        if(d.Integrations.PendingClubEvent is not null)throw new ArgumentException("Najpierw odzyskaj lub zwolnij rezerwację wydarzenia.");
         if(Phase(d)!=ClubPhase.Results)throw new ArgumentException("Najpierw zakończ głosowanie.");
         var book=d.Proposals.FirstOrDefault(p=>p.Id==id)??throw new ArgumentException("Propozycja nie istnieje.");
         d.CurrentClubBook=book;d.Meeting=null;d.MeetingPoll=null;d.Phase=ClubPhase.Reading;return book;
