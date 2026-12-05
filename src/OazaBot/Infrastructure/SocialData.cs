@@ -4,7 +4,7 @@ namespace OazaBot.Infrastructure;
 public sealed record ReaderProfile(bool ShareProfile=false,bool ShareLibrary=false,bool ShareStats=false,string Bio="",string Interests="",string Favorites="",bool ListInDirectory=false,bool ShareCommonReadings=false,bool ShareReadingTrends=false);
 public sealed record BuddyGroup(int Id,ulong Owner,string Title,string Author,ulong Channel,ulong Thread=0,bool Closed=false);
 public sealed record BuddyMember(int Group,ulong User,int Progress=0);
-public sealed record BingoBoard(int Id,string Name,string[] Categories,DateOnly Start,DateOnly End,bool Closed=false);
+public sealed record BingoBoard(int Id,string Name,string[] Categories,DateOnly Start,DateOnly End,bool Closed=false,string? Theme=null);
 public sealed record BingoEntry(int Board,ulong Owner,int Cell,int BookId,string Title,string Author,string? Cover);
 public sealed record ReadingChallenge(int Id,ulong Owner,string Name,bool Group,bool Pages,int Target,DateOnly Start,DateOnly End,bool Closed=false,ChallengeMetric? Metric=null,DateOnly? ClosedOn=null);
 public sealed record ChallengeMember(int Challenge,ulong User);
@@ -73,7 +73,7 @@ public static class SocialRules
     public static BingoBoard Board(SocialData d,int id)=>d.Boards.FirstOrDefault(x=>x.Id==id)??throw new ArgumentException("Plansza nie istnieje.");
     public static void Assign(SocialData d,int board,ulong owner,int cell,Book book,DateOnly today){
         var b=Board(d,board);
-        if(b.Closed||today<b.Start||today>b.End||cell<0||cell>=b.Categories.Length||book.Owner!=owner||!FinishedIn(book,b.Start,b.End))throw new ArgumentException("Wybierz książkę ukończoną w okresie tej planszy.");
+        if(b.Closed||today<b.Start||today>b.End||cell<0||cell>=b.Categories.Length||book.Owner!=owner||!FinishedIn(book,b.Start,today<b.End?today:b.End))throw new ArgumentException("Wybierz książkę ukończoną w okresie tej planszy.");
         if(d.BingoEntries.Any(e=>e.Board==board&&e.Owner==owner&&e.Cell!=cell&&(e.BookId==book.Id||BookIdentity.Normalize(e.Title)==BookIdentity.Normalize(book.Title)&&BookIdentity.Normalize(e.Author)==BookIdentity.Normalize(book.Author))))throw new ArgumentException("Jedna książka może zająć tylko jedno pole.");
         if(d.BingoEntries.Count>=100000&&!d.BingoEntries.Any(e=>e.Board==board&&e.Owner==owner&&e.Cell==cell))throw new ArgumentException("Limit wpisów bingo.");
         d.BingoEntries.RemoveAll(e=>e.Board==board&&e.Owner==owner&&e.Cell==cell);

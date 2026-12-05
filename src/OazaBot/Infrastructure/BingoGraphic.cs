@@ -36,7 +36,8 @@ public sealed class BingoGraphic(IHttpClientFactory factory)
     }
     public static byte[] Render(BingoBoard board,IReadOnlyList<BingoEntry> entries,IReadOnlyDictionary<int,string>? covers=null)
     {
-        var n=board.Categories.Length==9?3:5;const int w=210,h=295,pad=14;int width=n*w+2*pad,height=n*h+100;
+        var palette=BingoV2Rules.Palette(board.Theme);
+        var n=board.Categories.Length==9?3:5;const int w=210,h=295,pad=14;int width=n*w+2*pad,height=n*h+116;
         using var buffer=new MemoryStream();
         using(var xml=XmlWriter.Create(buffer,new XmlWriterSettings{Encoding=new UTF8Encoding(false),Indent=false})){
             void Attr(string k,object v)=>xml.WriteAttributeString(k,Convert.ToString(v,System.Globalization.CultureInfo.InvariantCulture));
@@ -48,15 +49,16 @@ public sealed class BingoGraphic(IHttpClientFactory factory)
                 if(row<lines&&line.Length>0)Text(x,y+row*size*6/5,BookIdentity.Clip(line,chars),size,color);
             }
             xml.WriteStartElement("svg","http://www.w3.org/2000/svg");Attr("width",width);Attr("height",height);Attr("viewBox",$"0 0 {width} {height}");
-            Rect(0,0,width,height,"#18232b");Text(20,35,BookIdentity.Clip(board.Name,Math.Max(25,n*12)),26,"#f5d894");
-            Text(20,62,$"Oaza Czytelników • {entries.Count}/{board.Categories.Length} • Linie: {SocialRules.Lines(board,entries)}",17,"#e1e9ed");
+            Rect(0,0,width,height,palette.Background);Text(20,35,BookIdentity.Clip(board.Name,Math.Max(25,n*12)),26,palette.Heading);
+            Text(20,62,$"Oaza Czytelników • {entries.Count}/{board.Categories.Length} • Linie: {SocialRules.Lines(board,entries)}",17,palette.Muted);
+            Text(20,84,$"{board.Start:dd.MM.yyyy} – {board.End:dd.MM.yyyy}",14,palette.Muted);
             for(int i=0;i<board.Categories.Length;i++){
-                int x=pad+i%n*w,y=80+i/n*h;var entry=entries.FirstOrDefault(e=>e.Cell==i);
-                Rect(x,y,w-8,h-8,entry is null?"#33434c":"#3f645e");Wrapped(x+10,y+23,board.Categories[i],22,3,14,"#fff2cb");
-                if(entry is null){Text(x+10,y+145,"Do przeczytania",16,"#c0cdd4");continue;}
+                int x=pad+i%n*w,y=96+i/n*h;var entry=entries.FirstOrDefault(e=>e.Cell==i);
+                Rect(x,y,w-8,h-8,entry is null?palette.Empty:palette.Filled);Wrapped(x+10,y+23,board.Categories[i],22,3,14,palette.Heading);
+                if(entry is null){Text(x+10,y+145,"Do przeczytania",16,palette.Muted);continue;}
                 if(covers?.GetValueOrDefault(i) is {} cover){xml.WriteStartElement("image");Attr("x",x+37);Attr("y",y+68);Attr("width",130);Attr("height",165);Attr("preserveAspectRatio","xMidYMid meet");xml.WriteAttributeString("href",cover);xml.WriteEndElement();}
-                else{Rect(x+48,y+75,106,150,"#d6a34a");Text(x+65,y+150,"✓",38,"#18232b");}
-                Wrapped(x+10,y+249,entry.Title,24,2,14,"#ffffff");Wrapped(x+10,y+280,entry.Author,27,1,12,"#e1e9ed");
+                else{Rect(x+48,y+75,106,150,palette.Accent);Text(x+65,y+150,"✓",38,palette.Background);}
+                Wrapped(x+10,y+249,entry.Title,24,2,14,palette.Text);Wrapped(x+10,y+280,entry.Author,27,1,12,palette.Muted);
             }
             xml.WriteEndElement();
         }
