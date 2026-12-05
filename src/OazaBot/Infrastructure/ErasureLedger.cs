@@ -11,10 +11,11 @@ public sealed class ErasureLedger
     private readonly ConcurrentDictionary<Guid,ErasureIntent> _intents=new();
     private readonly ConcurrentDictionary<(ulong Guild,ulong Owner),DateTimeOffset> _latest=new();
     private readonly object _writeGate=new();
-    public bool Enabled=>_directory is not null;
-    public ErasureLedger(string? directory)
+    private readonly bool _allowNewIntents;
+    public bool Enabled=>_directory is not null&&_allowNewIntents;
+    public ErasureLedger(string? directory,bool allowNewIntents=true)
     {
-        _directory=directory;
+        _directory=directory;_allowNewIntents=allowNewIntents;
         if(directory is null)return;
         Directory.CreateDirectory(directory);
         foreach(var path in Directory.EnumerateFiles(directory,"erase-*.json")){
@@ -25,18 +26,20 @@ public sealed class ErasureLedger
         }
     }
     private void Index(ErasureIntent intent)=>_latest.AddOrUpdate((intent.Guild,intent.Owner),intent.At,(_,old)=>old>intent.At?old:intent.At);
-    public static ErasureLedger FromConfiguration(string root,string? configured)
+    public static ErasureLedger FromConfiguration(string root,string? configured,bool verified=false)
     {
         var privateRoot=PrivateStoragePaths.ExistingPrivateRoot(root);
         var path=string.IsNullOrWhiteSpace(configured)?privateRoot is null?null:Path.Combine(privateRoot,"erasures"):configured;
-        return new ErasureLedger(path is null?null:PrivateStoragePaths.BackupDirectory(root,path));
+        // Explicit operator attestation and directory are required before accepting new requests.
+        // Existing intents are loaded and replayed even with the rollout switch off.
+        return new ErasureLedger(path is null?null:PrivateStoragePaths.BackupDirectory(root,path),verified&&!string.IsNullOrWhiteSpace(configured));
     }
     public ErasureIntent[] ForGuild(ulong guild)=>_intents.Values.Where(x=>x.Guild==guild).OrderBy(x=>x.At).ThenBy(x=>x.Id).ToArray();
     public bool HasPending(ulong guild,ulong owner,CommunityStore store)=>_latest.GetValueOrDefault((guild,owner))>store.PersonalCutoff(owner);
     public ErasureIntent Record(ulong guild,ulong owner,PersonalDataCategories categories,DateTimeOffset after=default)
     {
         PersonalDataRules.Validate(owner,categories);
-        if(_directory is null||guild==0)throw new InvalidOperationException("Rejestr usunięć jest niedostępny.");
+        if(!Enabled||_directory is null||guild==0)throw new InvalidOperationException("Rejestr usunięć jest niedostępny.");
         lock(_writeGate){
             var now=DateTimeOffset.UtcNow;var last=_latest.GetValueOrDefault((guild,owner));if(after>last)last=after;if(now<=last)now=last.AddTicks(1);
             var intent=new ErasureIntent(Guid.NewGuid(),guild,owner,categories,now);
