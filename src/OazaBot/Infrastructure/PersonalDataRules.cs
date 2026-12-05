@@ -32,6 +32,7 @@ public static class PersonalDataRules
         }
         if(Has(PersonalDataCategories.Club)){
             if(d.Votes.Remove(owner))removed++;
+            if(d.MeetingPoll?.Votes.Remove(owner)==true)removed++;
             if(d.ClubSubscribers.Remove(owner))removed++;
             if(d.ClubNotified.Remove(owner))removed++;
             if(d.ClubPending.Remove(owner))removed++;
