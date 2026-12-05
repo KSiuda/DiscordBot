@@ -13,6 +13,7 @@ public static class ClubMeetingPollRules
     public static ClubMeetingPoll? Current(CommunityData d)=>d.MeetingPoll is {} poll&&poll.BookId==d.CurrentClubBook?.Id?poll:null;
     public static ClubMeetingPoll Create(CommunityData d,string dates,TimeZoneInfo zone,DateTimeOffset now)
     {
+        RequireEnabled(d);
         if(d.CurrentClubBook is not {} book)throw new ArgumentException("Najpierw wybierz aktualną lekturę.");
         if(Current(d)?.Open==true)throw new ArgumentException("Najpierw zakończ lub anuluj bieżącą ankietę.");
         if(d.Meeting?.BookId==book.Id)throw new ArgumentException("Spotkanie ma już wydarzenie Discorda.");
@@ -28,8 +29,10 @@ public static class ClubMeetingPollRules
         var poll=new ClubMeetingPoll(Guid.NewGuid().ToString("N"),book.Id,options.Order().ToArray(),new());
         d.MeetingPoll=poll;return poll;
     }
+    private static void RequireEnabled(CommunityData d){if(!d.Integrations.Club.MeetingPoll)throw new ArgumentException("Ankiety terminów są wyłączone.");}
     private static ClubMeetingPoll RequireOpen(CommunityData d,string id)
     {
+        RequireEnabled(d);
         var p=Current(d);
         if(p is null||p.Id!=id||!p.Open)throw new ArgumentException("Ankieta nie jest już aktywna. Otwórz aktualny panel.");
         return p;
