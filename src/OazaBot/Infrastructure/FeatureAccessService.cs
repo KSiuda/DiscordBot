@@ -110,7 +110,7 @@ public static class FeatureAccessService
         =>CanManageClub(store.ReadAccess(),member.RoleIds,IsAdmin(member),store.ReadIntegrations().Get(IntegrationSlot.ClubOrganizerRole));
     // Legacy operations targeting arbitrary channels/events remain server-admin-only until
     // their new configured-channel publishers are implemented.
-    public static bool ClubActionRequiresServerAdmin(string action)=>action is "karta" or "wyniki" or "dyskusja" or "wydarzenie" or "odzyskaj-karte" or "zwolnij-karte" or "odzyskaj-wydarzenie" or "zwolnij-wydarzenie" or "odlacz-wydarzenie";
+    public static bool ClubActionRequiresServerAdmin(string action)=>action is "karta" or "wyniki" or "dyskusja" or "wydarzenie" or "odzyskaj-karte" or "zwolnij-karte" or "odzyskaj-wydarzenie" or "zwolnij-wydarzenie" or "odlacz-wydarzenie" or "odzyskaj-ogloszenie" or "zwolnij-ogloszenie";
     public static AccessDecision Authorize(FeaturePolicy policy,OperationAccess operation,IReadOnlyCollection<ulong> roles,bool admin,ulong clubOrganizerRole=0)
     {
         if(!operation.Known)return new(false,"Nieznana operacja. Otwórz aktualny panel.");
