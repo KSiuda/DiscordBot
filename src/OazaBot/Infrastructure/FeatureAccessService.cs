@@ -72,7 +72,7 @@ public static class FeatureAccessService
     public static Feature? Command(string key)=>CommandAccess(key).Feature;
     private static OperationAccess PanelRoute(string route)=>route switch{
         "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),"reminderadmin"=>new(true,Feature.Reminders,true),
-        "club"=>new(true,Feature.BookClub),"clubadmin"=>new(true,Feature.BookClub,true),
+        "club"=>new(true,Feature.BookClub),"clubadmin" or "clubround" or "clubmeeting" or "clubarchive" or "clubrecovery"=>new(true,Feature.BookClub,true),
         "home" or "help"=>new(true,null),"admin" or "daily" or "threads" or "integrations" or "integrationlink" or "integrationunlink" or "cluboptions"=>new(true,null,true),_=>default};
     public static OperationAccess PanelAccess(string id)
     {
