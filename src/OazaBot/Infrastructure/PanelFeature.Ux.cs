@@ -49,6 +49,8 @@ public sealed partial class PanelFeature
             "reset"=>ClubLifecycle.Phase(d)!=ClubPhase.Voting,
             "current"=>ClubLifecycle.Phase(d)==ClubPhase.Results,
             "wydarzenie"=>d.CurrentClubBook is not null,
+            "karta-miesiaca"=>d.CurrentClubBook is not null&&d.Integrations.Get(IntegrationSlot.ClubCurrentBook)!=0&&d.Integrations.PendingClubCardChannel==0,
+            "odzyskaj-karte" or "zwolnij-karte"=>d.Integrations.PendingClubCardChannel!=0,
             "wyniki"=>ClubLifecycle.Phase(d) is ClubPhase.Results or ClubPhase.Reading || d.VotingOpen&&!d.HideLiveResults,
             _=>true});
         return true;
