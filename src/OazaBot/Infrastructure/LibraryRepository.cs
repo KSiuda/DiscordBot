@@ -21,6 +21,12 @@ public sealed class LibraryRepository(CommunityStore store,PostgresLibraryReposi
     }
     public Task<Book?> GetAsync(ulong owner,int id,CancellationToken ct=default)=>postgres is null?Task.FromResult(store.Read(d=>d.Books.FirstOrDefault(b=>b.Owner==owner&&b.Id==id))):postgres.GetAsync(owner,id,ct);
     public Task<ReadingTotals> TotalsAsync(HashSet<ulong> owners,DateOnly start,DateOnly end,CancellationToken ct=default)=>owners.Count==0?Task.FromResult(new ReadingTotals(0,0,0)):postgres is null?Task.FromResult(store.Read(d=>SocialRules.Totals(d.Books,owners,start,end))):postgres.TotalsAsync(owners,start,end,ct);
+    public Task<SharedReading[]> SharedReadingsAsync(HashSet<ulong> owners,CancellationToken ct=default)
+    {
+        if(owners.Count>CommonReadingRules.BatchSize+1||owners.Contains(0))throw new ArgumentException("Nieprawidłowy zakres porównania.");
+        if(owners.Count==0)return Task.FromResult(Array.Empty<SharedReading>());
+        return postgres is null?Task.FromResult(store.Read(d=>d.Books.Where(b=>owners.Contains(b.Owner)&&CommonReadingRules.ActiveStatus(b.Status)).Select(SharedReading.From).ToArray())):postgres.SharedReadingsAsync(owners,ct);
+    }
     public Task<List<Book>> AllAsync(CancellationToken ct=default)=>postgres is null?Task.FromResult(store.Read(d=>d.Books)):postgres.AllAsync(ct);
 }
 
@@ -98,6 +104,25 @@ public sealed class PostgresLibraryRepository(string connectionString,ulong guil
             """,("scope",_scope),("owners",owners.Select(Owner).ToArray()),("start",start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)),("end",end.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)));
         await using var reader=await cmd.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);
         return new(checked((int)reader.GetInt64(0)),reader.GetInt64(1),reader.GetInt64(2));
+    }
+    public async Task<SharedReading[]> SharedReadingsAsync(HashSet<ulong> owners,CancellationToken ct=default)
+    {
+        if(owners.Count>CommonReadingRules.BatchSize+1||owners.Contains(0))throw new ArgumentException("Nieprawidłowy zakres porównania.");
+        if(owners.Count==0)return [];
+        await using var db=new NpgsqlConnection(connectionString);await db.OpenAsync(ct);
+        await using var cmd=Command(db,null,"""
+            SELECT owner,b->>'Title',b->>'Author',b->>'Isbn',b->>'Status'
+            FROM (SELECT owner,payload::jsonb AS b FROM oazabot_library_v2 WHERE scope=@scope AND owner=ANY(@owners)) s
+            WHERE b->>'Status' IN ('planowana','czytana','przeczytana')
+            ORDER BY owner,b->>'Title'
+            """,("scope",_scope),("owners",owners.Select(Owner).ToArray()));
+        await using var reader=await cmd.ExecuteReaderAsync(ct);var result=new List<SharedReading>();
+        while(await reader.ReadAsync(ct)){
+            var owner=ulong.Parse(reader.GetString(0),CultureInfo.InvariantCulture);
+            if(!owners.Contains(owner))throw new InvalidDataException("Library row owner mismatch.");
+            result.Add(new(owner,reader.GetString(1),reader.GetString(2),reader.IsDBNull(3)?null:reader.GetString(3),reader.GetString(4)));
+        }
+        return result.ToArray();
     }
     public async Task<List<Book>> AllAsync(CancellationToken ct=default)
     {

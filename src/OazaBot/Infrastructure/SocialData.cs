@@ -1,7 +1,7 @@
 using System.Globalization;
 namespace OazaBot.Infrastructure;
 
-public sealed record ReaderProfile(bool ShareProfile=false,bool ShareLibrary=false,bool ShareStats=false,string Bio="",string Interests="",string Favorites="",bool ListInDirectory=false);
+public sealed record ReaderProfile(bool ShareProfile=false,bool ShareLibrary=false,bool ShareStats=false,string Bio="",string Interests="",string Favorites="",bool ListInDirectory=false,bool ShareCommonReadings=false);
 public sealed record BuddyGroup(int Id,ulong Owner,string Title,string Author,ulong Channel,ulong Thread=0,bool Closed=false);
 public sealed record BuddyMember(int Group,ulong User,int Progress=0);
 public sealed record BingoBoard(int Id,string Name,string[] Categories,DateOnly Start,DateOnly End,bool Closed=false);
@@ -40,6 +40,7 @@ public static class SocialRules
         if(profile.Bio.Length>300)throw new ArgumentException("Opis: maksymalnie 300 znaków.");
         profile=profile with{Interests=ReaderCardRules.CleanInterests(profile.Interests),Favorites=ReaderCardRules.CleanFavorites(profile.Favorites)};
         if(!profile.ShareProfile)profile=profile with{ShareLibrary=false,ListInDirectory=false};
+        if(!profile.ShareLibrary)profile=profile with{ShareCommonReadings=false};
         if(!d.Profiles.ContainsKey(owner)&&d.Profiles.Count>=10000)throw new ArgumentException("Limit profili serwera.");
         d.Profiles[owner]=profile;
     }

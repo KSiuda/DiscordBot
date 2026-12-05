@@ -36,6 +36,17 @@ public sealed partial class SocialFeature
                 case "home":case "tools":case "places":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
                 case "privacy":await store.ChangeSocialAsync(d=>{var p=SocialRules.Profile(d.Social,u.Id);SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=a[2]=="1"},"library"=>p with{ShareLibrary=p.ShareProfile&&a[2]=="1"},"stats"=>p with{ShareStats=a[2]=="1"},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});await Profile(c,u);break;
                 case "readerpage":await Reader(c,u,UserId(a[1]),Num(a[2]));break;
+                case "common":await CommonReadings(c,u,Num(a[1]));break;
+                case "commonreader":await CommonReader(c,u,UserId(v),0);break;
+                case "commonpage":await CommonReader(c,u,UserId(a[1]),Num(a[2]));break;
+                case "commonconsent":{
+                    if(a.Length!=2||a[1] is not ("0" or "1"))throw new ArgumentException("Nieprawidłowa zgoda.");
+                    await store.ChangeSocialAsync(d=>{
+                        var p=SocialRules.Profile(d.Social,u.Id);
+                        if(a[1]=="1"&&(!d.Integrations.Club.CommonReadingDiscovery||!p.ShareProfile||!p.ShareLibrary||!FeatureAccessService.Evaluate(d.Access,Feature.ReaderProfile,(IGuildUser)u).Allowed||!FeatureAccessService.Evaluate(d.Access,Feature.Library,(IGuildUser)u).Allowed))throw new ArgumentException("Najpierw udostępnij profil i półki oraz sprawdź dostęp.");
+                        SocialRules.SetProfile(d.Social,u.Id,p with{ShareCommonReadings=a[1]=="1"});return true;});
+                    if(store.ReadIntegrations().Club.CommonReadingDiscovery&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.ReaderProfile,(IGuildUser)u).Allowed)await CommonReadings(c,u,0);
+                    else await ProfileSettings(c,u);break;}
                 case "directory":await ReaderDirectory(c,u,Num(a[1]));break;
                 case "directoryread":await OpenDirectoryReader(c,u,UserId(v));break;
                 case "directorypage":if(!DirectoryAvailable(u,UserId(a[1])))throw new ArgumentException("Czytelnik niedostępny.");await Reader(c,u,UserId(a[1]),Num(a[2]),true);break;
