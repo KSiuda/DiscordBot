@@ -58,7 +58,7 @@ public sealed class ClubEventPublisher(CommunityStore store,ulong guildId)
             if(!Allowed(d))throw new ArgumentException("Brak dostępu lub funkcja jest wyłączona.");
             if(d.CurrentClubBook is not {} book)throw new ArgumentException("Najpierw wybierz aktualną lekturę.");
             if(d.Integrations.PendingClubEvent is not null)throw new ArgumentException("Poprzednie tworzenie wydarzenia wymaga odzyskania przez administratora.");
-            if(d.Meeting?.BookId==book.Id)throw new ArgumentException("Ta lektura ma już wydarzenie. Zmień jego termin na Discordzie albo odłącz je w panelu.");
+            if(d.Meeting?.BookId==book.Id)throw new ArgumentException("Ta lektura ma już wydarzenie. Administrator może odłączyć poprzedni zapis po sprawdzeniu wydarzenia na Discordzie.");
             var start=ClubEventRules.ResolveStart(d,date,zone,DateTimeOffset.UtcNow);
             if(minutes is <15 or >1440)throw new ArgumentException("Czas trwania: 15–1440 minut.");
             name=string.IsNullOrWhiteSpace(name)?BookIdentity.Clip("Klub książki — "+book.Title,100):name.Trim();
@@ -69,11 +69,11 @@ public sealed class ClubEventPublisher(CommunityStore store,ulong guildId)
                 if(channelId==0||guild.GetVoiceChannel(channelId) is not {} channel||channel.GetType()!=typeof(SocketVoiceChannel))
                     throw new ArgumentException("Skonfiguruj istniejący kanał głosowy klubu.");
                 var member=actor.GetPermissions(channel);var bot=guild.CurrentUser.GetPermissions(channel);
-                if(!member.ViewChannel||!member.Connect||!bot.ViewChannel||!bot.Connect||!(bot.CreateEvents||bot.ManageEvents))
+                if(!member.ViewChannel||!member.Connect||!bot.ViewChannel||!bot.Connect||!bot.CreateEvents)
                     throw new ArgumentException("Brak dostępu do kanału lub uprawnień bota do tworzenia wydarzeń.");
             }else{
                 if(string.IsNullOrWhiteSpace(location)||location.Length>100)throw new ArgumentException("Podaj miejsce lub link.");
-                if(!(guild.CurrentUser.GuildPermissions.CreateEvents||guild.CurrentUser.GuildPermissions.ManageEvents))throw new ArgumentException("Bot nie może tworzyć wydarzeń.");
+                if(!guild.CurrentUser.GuildPermissions.CreateEvents)throw new ArgumentException("Bot nie może tworzyć wydarzeń.");
             }
             var p=new ClubEventReservation(Guid.NewGuid().ToString("N"),guildId,book.Id,channelId,start,start.AddMinutes(minutes));
             var reserved=await store.ChangeAsync(x=>Allowed(x)&&ClubEventRules.Reserve(x,p));
