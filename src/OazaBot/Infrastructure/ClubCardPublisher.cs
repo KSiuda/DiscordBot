@@ -78,7 +78,7 @@ public sealed class ClubCardPublisher(CommunityStore store,ulong guildId)
             var previous=ClubCardRules.Current(s);
             if(previous is not null&&previous.GuildId!=guildId)return "Nieprawidłowy zapis karty. Skontaktuj się z administracją.";
             if(previous is {} r&&r.ChannelId==channelId){
-                if(!manual&&_rendered==(r,book))return "";
+                if(!manual&&_rendered is {} rendered&&rendered.Ref==r&&rendered.Content==book)return "";
                 var existing=await Fetch(channel,r.MessageId);
                 if(existing is not null){
                     if(!Owned(guild,existing))return "Zapisana wiadomość nie jest kartą tego bota. Nie została zmieniona.";
@@ -91,7 +91,7 @@ public sealed class ClubCardPublisher(CommunityStore store,ulong guildId)
             }else if(!manual)return "";
             // First creation is always an explicit operation, with a durable reservation.
             var reserved=await store.ChangeAsync(x=>x.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&
-                ClubCardRules.Content(x)==book&&FeatureAccessService.CanManageClub(x.Access,actor!.RoleIds,FeatureAccessService.IsAdmin(actor),x.Integrations.Get(IntegrationSlot.ClubOrganizerRole))&&
+                ClubCardRules.Content(x)==book&&FeatureAccessService.CanManageClub(x.Access,((IGuildUser)actor!).RoleIds,FeatureAccessService.IsAdmin(actor),x.Integrations.Get(IntegrationSlot.ClubOrganizerRole))&&
                 ClubCardRules.Reserve(x.Integrations,guildId,channelId,previous),ct);
             if(!reserved)return "Konfiguracja zmieniła się. Spróbuj ponownie.";
             var sent=await channel.SendMessageAsync(embed:ClubCardRules.Render(guildId,book),allowedMentions:AllowedMentions.None);
@@ -105,7 +105,7 @@ public sealed class ClubCardPublisher(CommunityStore store,ulong guildId)
     private bool StillCurrent(PublishedCardRef r,ClubCardContent book,SocketGuildUser? actor)
         =>store.Read(d=>d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.Integrations.PendingClubCardChannel==0&&
             d.Integrations.Get(IntegrationSlot.ClubCurrentBook)==r.ChannelId&&ClubCardRules.Current(d.Integrations)==r&&ClubCardRules.Content(d)==book&&
-            (actor is null||FeatureAccessService.CanManageClub(d.Access,actor.RoleIds,FeatureAccessService.IsAdmin(actor),d.Integrations.Get(IntegrationSlot.ClubOrganizerRole))));
+            (actor is null||FeatureAccessService.CanManageClub(d.Access,((IGuildUser)actor).RoleIds,FeatureAccessService.IsAdmin(actor),d.Integrations.Get(IntegrationSlot.ClubOrganizerRole))));
     public async Task<string> RecoverAsync(SocketGuildUser actor,ulong messageId,bool clear,CancellationToken ct=default)
     {
         await _gate.WaitAsync(ct);
