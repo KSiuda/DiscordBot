@@ -176,7 +176,11 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         if(Admin(user)&&route is ("daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations" or "cluboptions"))b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         if(route!="home")b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
         b.WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
-        return (EmbedFor(title,result is null?description:description+"\n\n"+result),PanelRows.Build(b));
+        var body=result is null?description:description+"\n\n"+result;
+        var embed=EmbedFor(title,body);
+        if(route=="club"&&store.Read(d=>CatalogJson.SafeCover(d.CurrentClubBook?.CoverUrl)) is {} cover)
+            embed=new EmbedBuilder().WithTitle(title).WithDescription(Clip(body,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").WithThumbnailUrl(cover).Build();
+        return (embed,PanelRows.Build(b));
     }
     private void AddAccessButton(ComponentBuilder b,SocketGuildUser u,Feature feature,string route,int row,string? label=null)
     {
