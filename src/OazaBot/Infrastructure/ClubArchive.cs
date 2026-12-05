@@ -15,14 +15,16 @@ public static class ClubArchiveRules
     {
         if(!d.Integrations.Club.ReadingArchive||!d.Integrations.Club.AutoArchiveReading||d.CurrentClubBook is not {} book)return false;
         if(d.ReadingArchive.Any(x=>x.SourceBookId==book.Id))return false;
-        if(d.ReadingArchive.Count>=Limit)throw new ArgumentException("Archiwum osiągnęło limit. Wyłącz automatyczne archiwizowanie lub uporządkuj wpisy.");
+        if(d.ReadingArchive.Count>=Limit)return false;
         var result=d.ClubHistory.LastOrDefault(x=>x.Proposals.Any(p=>p.Id==book.Id));
         var meeting=d.Meeting is {} m&&m.BookId==book.Id?m:null;
         var chosen=d.Integrations.Club.MeetingPoll?ClubMeetingPollRules.SelectedDate(d):null;
         var date=meeting?.Start??chosen;
         // The meeting date is the best available month, then actual closed round date.
+        var month=Month(date??result?.Closed??now);
+        if(d.ReadingArchive.Any(x=>x.Month==month&&BookIdentity.Normalize(x.Title)==BookIdentity.Normalize(book.Title)&&BookIdentity.Normalize(x.Author)==BookIdentity.Normalize(book.Author)))return false;
         d.ReadingArchive.Add(new(Guid.NewGuid().ToString("N"),book.Id,book.Title,book.Author,CatalogJson.SafeCover(book.CoverUrl),
-            Month(date??result?.Closed??now),date,meeting?.EventId??0,
+            month,date,meeting?.EventId??0,
             result?.Counts.GetValueOrDefault(book.Id),result?.Counts.Values.Sum()));
         return true;
     }
