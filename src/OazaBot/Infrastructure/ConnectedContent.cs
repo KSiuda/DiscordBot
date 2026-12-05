@@ -118,9 +118,18 @@ public static class ConnectedContentService
         if(!CanSee(actor,link))throw new ArgumentException("Brak dostępu do postu.");
         return link;
     }
+    public static BookPostLink? OwnPost(CommunityStore store,SocketGuildUser actor,ulong threadId)
+    {
+        var link=ResolveOwn(store,actor,$"https://discord.com/channels/{actor.Guild.Id}/{threadId}",ConnectedBook.Create("—","—"));
+        return store.Read(d=>{
+            RequireOwn(d,actor,link);
+            return d.Integrations.BookPosts.GetValueOrDefault(threadId);
+        });
+    }
     private static void RequireOwn(CommunityData d,SocketGuildUser actor,BookPostLink link)
     {
         if(!ConnectedContentRules.IsCurrent(d.Integrations,link,actor.Guild.Id)||
+            ServerIntegrationRules.Definitions.Count(x=>ConnectedContentRules.IsBookForum(x.Slot)&&d.Integrations.Get(x.Slot)==link.ForumId)!=1||
             actor.Guild.GetThreadChannel(link.ThreadId) is not {} thread||
             !CanLinkOwn(d.Integrations.Club.AuthorBookLinks,FeatureAccessService.Evaluate(d.Access,Feature.Library,(Discord.IGuildUser)actor).Allowed,actor.Id,thread.OwnerId)||
             !CanSee(actor,link))
