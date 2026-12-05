@@ -327,6 +327,12 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     if(!FeatureAccessService.CanManageClub(d.Access,((IGuildUser)user).RoleIds,FeatureAccessService.IsAdmin(user),d.Integrations.Get(IntegrationSlot.ClubOrganizerRole)))throw new ArgumentException("Brak uprawnień.");
                     ClubMeetingPollRules.Create(d,Text(sub,"terminy",500),Warsaw,DateTimeOffset.UtcNow);return true;});
                 return "Otwarto ankietę. Uczestnicy mogą wybrać terminy w /klub.";
+            case "archiwum-dodaj":
+                ClubAdmin(user);
+                var archived=await store.ChangeAuditedAsync(user.Id,"Dodano starszą lekturę","klub",d=>{
+                    if(!FeatureAccessService.CanManageClub(d.Access,((IGuildUser)user).RoleIds,FeatureAccessService.IsAdmin(user),d.Integrations.Get(IntegrationSlot.ClubOrganizerRole)))throw new ArgumentException("Brak uprawnień.");
+                    return ClubArchiveRules.Import(d,Text(sub,"tytul",180),Text(sub,"autor",120),Text(sub,"miesiac",7),Str(sub,"okladka"));});
+                return $"Dodano do archiwum: {archived.Title}.";
             case "ogloszenie-spotkania":
                 ClubAdmin(user);return await _clubNotices.PublishAsync(user.Guild,user,ClubNoticeKind.Announcement);
             case "odzyskaj-ogloszenie":
