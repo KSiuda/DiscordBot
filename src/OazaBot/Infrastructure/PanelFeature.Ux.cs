@@ -147,6 +147,12 @@ public sealed partial class PanelFeature
         if(x.Status=="przeczytana")b.WithButton("Data ukończenia",Uid(user,"bookdate."+id),row:2);
         var e=new EmbedBuilder().WithTitle(Clip(x.Title,256)).WithDescription($"{x.Author}\n{BookStatusLabel(x.Status)}\n{(x.Pages>0?$"{progressBar} {pct}% • {(x.Status=="przeczytana"?x.Pages:x.Progress)}/{x.Pages} stron":"Nieznana liczba stron")}\nOcena: {(x.Rating is {} rating?$"{rating}/10":"—")}\n"+(x.Status=="przeczytana"?$"Ukończono: {(x.Finished==DateTimeOffset.MinValue?"brak daty":x.Finished.ToString("dd.MM.yyyy"))}\n":"")+Clip(x.Note,1000)+(result is null?"":"\n\n"+Clip(result,200))).WithColor(new Color(0xD6A34A));
         if(CatalogJson.SafeCover(x.CoverUrl) is {} cover)e.WithThumbnailUrl(cover);
+        var connected=ConnectedContentService.FindVisible(store,user,x);
+        if(connected.Length>0){
+            string Label(IntegrationSlot slot)=>slot switch{IntegrationSlot.BuddyRead=>"Buddy Read",IntegrationSlot.Reviews=>"Recenzja",IntegrationSlot.BookDiscussions=>"Dyskusja",_=>"TBR"};
+            e.AddField("🌴 Ta książka w Oazie",string.Join("\n",connected.Take(8).Select(l=>$"• [{Label(l.Slot)}]({l.Url})"))+
+                (connected.Length>8?$"\nPokazano 8 z {connected.Length} dostępnych powiązań.":""));
+        }
         return (e.Build(),PanelRows.Build(b));
     }
     private async Task ReminderList(SocketMessageComponent component,SocketGuildUser user,bool group,int page)
