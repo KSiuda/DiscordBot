@@ -32,7 +32,7 @@ public sealed partial class PanelFeature
     private string ClubSummary(SocketGuildUser user,bool management)=>store.Read(d=>$"**{d.RoundName}** • {ClubLifecycle.Label(ClubLifecycle.Phase(d))}\nPropozycje: {d.Proposals.Count} • Głosy: {d.Votes.Count}"+
         (d.VotingDeadline is {} end?$"\nKoniec: <t:{end.ToUnixTimeSeconds()}:F>":"")+
         (d.Votes.TryGetValue(user.Id,out int vote)?$"\nTwój głos: {d.Proposals.FirstOrDefault(x=>x.Id==vote)?.Title??"—"}":"")+
-        $"\nPowiadomienia DM: {(d.ClubSubscribers.Contains(user.Id)?"włączone":"wyłączone")}"+(d.CurrentClubBook is {} book?$"\nAktualna lektura: {Clip(book.Title,120)}":"")+(d.Meeting is {} meeting&&meeting.BookId==d.CurrentClubBook?.Id?$"\nSpotkanie: <t:{meeting.Start.ToUnixTimeSeconds()}:F> • https://discord.com/events/{user.Guild.Id}/{meeting.EventId}":"")+(d.ClubDiscussionChannel!=0&&user.Guild.GetTextChannel(d.ClubDiscussionChannel) is {} channel&&user.GetPermissions(channel).ViewChannel?$"\nDyskusja: <#{channel.Id}>":"")+(ClubMeetingPollRules.Current(d)?.Open==true?"\n🗓️ Trwa ankieta terminów.":ClubMeetingPollRules.SelectedDate(d) is {} selected&&d.Meeting?.BookId!=d.CurrentClubBook?.Id?$"\n🗓️ Wybrany termin: <t:{selected.ToUnixTimeSeconds()}:F>":"")+(management?$"\nWyniki w trakcie: {(d.HideLiveResults?"ukryte":"widoczne")}":""));
+        $"\nPowiadomienia DM: {(d.ClubSubscribers.Contains(user.Id)?"włączone":"wyłączone")}"+(d.CurrentClubBook is {} book?$"\nAktualna lektura: {Clip(book.Title,120)}":"")+(d.Meeting is {} meeting&&meeting.BookId==d.CurrentClubBook?.Id?$"\nSpotkanie: <t:{meeting.Start.ToUnixTimeSeconds()}:F> • https://discord.com/events/{user.Guild.Id}/{meeting.EventId}":"")+(d.ClubDiscussionChannel!=0&&user.Guild.GetTextChannel(d.ClubDiscussionChannel) is {} channel&&user.GetPermissions(channel).ViewChannel?$"\nDyskusja: <#{channel.Id}>":"")+(d.Integrations.Club.MeetingPoll&&ClubMeetingPollRules.Current(d)?.Open==true?"\n🗓️ Trwa ankieta terminów.":d.Integrations.Club.MeetingPoll&&ClubMeetingPollRules.SelectedDate(d) is {} selected&&d.Meeting?.BookId!=d.CurrentClubBook?.Id?$"\n🗓️ Wybrany termin: <t:{selected.ToUnixTimeSeconds()}:F>":"")+(management?$"\nWyniki w trakcie: {(d.HideLiveResults?"ukryte":"widoczne")}":""));
     private static string ReminderRoute(Reminder r)=>r.Channel==0?"reminders":"reminderadmin";
     private string ReminderSummary(SocketGuildUser user,bool group)=>store.Read(d=>{
         var own=d.Reminders.Where(r=>group?r.Channel!=0:r.Owner==user.Id&&r.Channel==0).OrderBy(r=>r.Due).ToArray();
@@ -45,13 +45,14 @@ public sealed partial class PanelFeature
             "proponuj" or "szukaj" or "wycofaj" or "moderuj"=>ClubLifecycle.Phase(d)==ClubPhase.Collecting,
             "otworz"=>ClubLifecycle.Phase(d)==ClubPhase.Collecting&&d.Proposals.Count>=2,
             "karta" or "zamknij"=>d.VotingOpen,
+            "subscribe"=>d.Integrations.Club.ClubDm||d.ClubSubscribers.Contains(user.Id),
             "unvote"=>d.VotingOpen&&d.Votes.ContainsKey(user.Id),
             "reset"=>ClubLifecycle.Phase(d)!=ClubPhase.Voting,
             "current"=>ClubLifecycle.Phase(d)==ClubPhase.Results,
             "wydarzenie"=>d.CurrentClubBook is not null,
-            "terminy" or "terminy-admin"=>ClubMeetingPollRules.Current(d) is not null,
-            "ankieta-termin"=>d.CurrentClubBook is {} book&&d.Meeting?.BookId!=book.Id&&ClubMeetingPollRules.Current(d)?.Open!=true,
-            "karta-miesiaca"=>d.CurrentClubBook is not null&&d.Integrations.Get(IntegrationSlot.ClubCurrentBook)!=0&&d.Integrations.PendingClubCardChannel==0,
+            "terminy" or "terminy-admin"=>d.Integrations.Club.MeetingPoll&&ClubMeetingPollRules.Current(d) is not null,
+            "ankieta-termin"=>d.Integrations.Club.MeetingPoll&&d.CurrentClubBook is {} book&&d.Meeting?.BookId!=book.Id&&ClubMeetingPollRules.Current(d)?.Open!=true,
+            "karta-miesiaca"=>d.Integrations.Club.MonthlyCard&&d.CurrentClubBook is not null&&d.Integrations.Get(IntegrationSlot.ClubCurrentBook)!=0&&d.Integrations.PendingClubCardChannel==0,
             "odzyskaj-karte" or "zwolnij-karte"=>d.Integrations.PendingClubCardChannel!=0,
             "wyniki"=>ClubLifecycle.Phase(d) is ClubPhase.Results or ClubPhase.Reading || d.VotingOpen&&!d.HideLiveResults,
             _=>true});
@@ -82,7 +83,7 @@ public sealed partial class PanelFeature
             if(action.Id is "termin" or "termin-grupowy"){await Calendar(component,user,action.Id=="termin"?"reminder":"group",Today);return true;}
         }
         if(action.Module=="club"){
-            if(action.Id=="lista"){await CandidateCard(component,user,store.Read(d=>d.RoundId),0);return true;}
+            if(action.Id=="lista"&&store.ReadIntegrations().Club.CandidateCards){await CandidateCard(component,user,store.Read(d=>d.RoundId),0);return true;}
             if(action.Id=="terminy"||action.Id=="terminy-admin"){await MeetingPollView(component,user,action.Id=="terminy-admin");return true;}
             if(action.Id=="visibility"){if(!ClubAdmin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hiddenValue=await store.ChangeAsync(d=>{d.HideLiveResults=!d.HideLiveResults;CommunityStore.RecordAdmin(d,user.Id,"Ustawiono widoczność wyników",d.HideLiveResults?"ukryte":"widoczne");return d.HideLiveResults;});await Result(component,user,"clubadmin",hiddenValue?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
             if(action.Id=="current"){if(!ClubAdmin(user))throw new ArgumentException("Brak uprawnień.");await CurrentBookList(component,user);return true;}
