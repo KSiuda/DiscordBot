@@ -58,7 +58,7 @@ public static class ClubLifecycle
     {
         if(Phase(d)!=ClubPhase.Results)throw new ArgumentException("Najpierw zakończ głosowanie.");
         var book=d.Proposals.FirstOrDefault(p=>p.Id==id)??throw new ArgumentException("Propozycja nie istnieje.");
-        d.CurrentClubBook=book;d.Meeting=null;d.Phase=ClubPhase.Reading;return book;
+        d.CurrentClubBook=book;d.Meeting=null;d.MeetingPoll=null;d.Phase=ClubPhase.Reading;return book;
     }
     public static void NewRound(CommunityData d)
     {
