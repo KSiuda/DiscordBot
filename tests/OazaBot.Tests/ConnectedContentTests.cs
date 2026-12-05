@@ -1,0 +1,109 @@
+using OazaBot.Infrastructure;
+using Xunit;
+
+public sealed class ConnectedContentTests
+{
+    private static ServerIntegrations Configured()
+    {
+        var settings=new ServerIntegrations();
+        settings.Set(IntegrationSlot.BuddyRead,10);
+        settings.Set(IntegrationSlot.ClubCurrentBook,11);
+        return settings;
+    }
+    private static BookPostLink Link()=>new(IntegrationSlot.BuddyRead,1,10,20,ConnectedBook.Create("Ogrody Księżyca","Steven Erikson"));
+
+    [Fact]
+    public void LinksAreExplicitIdempotentAndScopedToCurrentMapping()
+    {
+        var settings=Configured();var link=Link();
+        ConnectedContentRules.Link(settings,link,1);
+        ConnectedContentRules.Link(settings,link,1);
+        Assert.Single(settings.BookPosts);
+        Assert.Equal(link,Assert.Single(ConnectedContentRules.Candidates(settings,1,"  OGRODY  księżyca ","Steven Erikson")));
+        Assert.Empty(ConnectedContentRules.Candidates(settings,2,link.Book.Title,link.Book.Author));
+        Assert.Throws<ArgumentException>(()=>ConnectedContentRules.Link(settings,link with{GuildId=2},1));
+        Assert.Throws<ArgumentException>(()=>ConnectedContentRules.Link(settings,link with{Book=ConnectedBook.Create("Other","Author")},1));
+        settings.Set(IntegrationSlot.BuddyRead,99);
+        Assert.Empty(ConnectedContentRules.Candidates(settings,1,link.Book.Title,link.Book.Author));
+        Assert.False(ConnectedContentRules.Unlink(settings,2,20));
+        Assert.True(ConnectedContentRules.Unlink(settings,1,20));
+    }
+
+    [Theory]
+    [InlineData("https://discord.com/channels/1/20")]
+    [InlineData("https://discord.com/channels/1/20/21")]
+    public void ParsesDiscordPostReference(string url)=>Assert.Equal((1UL,20UL),ConnectedContentRules.ParsePostUrl(url));
+
+    [Theory]
+    [InlineData("https://evil.example/channels/1/20")]
+    [InlineData("https://discord.com.evil.example/channels/1/20")]
+    [InlineData("https://discord.com@evil.example/channels/1/20")]
+    [InlineData("https://discord.com/channels/@me/20")]
+    [InlineData("https://discord.com/channels/0/20")]
+    [InlineData("http://discord.com/channels/1/20")]
+    [InlineData("https://discord.com/channels/1/20/abc")]
+    public void RejectsUnsupportedLinks(string url)=>Assert.Throws<ArgumentException>(()=>ConnectedContentRules.ParsePostUrl(url));
+
+    [Fact]
+    public void PublicCardCompareAndSetRejectsStaleWritersAndUnconfiguredTargets()
+    {
+        var settings=Configured();
+        var first=new PublishedCardRef(IntegrationSlot.ClubCurrentBook,1,11,101,"current");
+        var next=first with{MessageId=102};
+        Assert.True(ConnectedContentRules.CompareExchangeCard(settings,1,null,first));
+        Assert.False(ConnectedContentRules.CompareExchangeCard(settings,1,null,next));
+        Assert.True(ConnectedContentRules.CompareExchangeCard(settings,1,first,next));
+        Assert.Throws<ArgumentException>(()=>ConnectedContentRules.CompareExchangeCard(settings,1,null,next with{Key="other"}));
+        Assert.Throws<ArgumentException>(()=>ConnectedContentRules.CompareExchangeCard(settings,2,null,next));
+        settings.Set(IntegrationSlot.ClubCurrentBook,12);
+        Assert.Throws<ArgumentException>(()=>ConnectedContentRules.CompareExchangeCard(settings,1,next,first));
+        Assert.True(ConnectedContentRules.CompareExchangeCard(settings,1,next,first with{ChannelId=12}));
+    }
+
+    [Fact]
+    public async Task ReferencesSurviveRestartAndDoNotAliasSnapshots()
+    {
+        var root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        try{
+            var path=Path.Combine(root,"state.json");
+            var store=new CommunityStore(path);
+            await store.ChangeAsync(d=>{
+                d.Integrations=Configured();
+                ConnectedContentRules.Link(d.Integrations,Link(),1);
+                ConnectedContentRules.CompareExchangeCard(d.Integrations,1,null,new(IntegrationSlot.ClubCurrentBook,1,11,101,"current"));
+                return true;
+            });
+            var reopened=new CommunityStore(path);
+            var snapshot=reopened.ReadIntegrations();
+            Assert.Equal(Link(),Assert.Single(snapshot.BookPosts.Values));
+            Assert.Equal(101UL,Assert.Single(snapshot.Cards.Values).MessageId);
+            snapshot.BookPosts.Clear();snapshot.Cards.Clear();
+            Assert.Single(reopened.ReadIntegrations().BookPosts);
+            Assert.Single(reopened.ReadIntegrations().Cards);
+        }finally{if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
+
+    [Fact]
+    public void ExactIsbnDisambiguatesEditionsAndInvalidIsbnIsRejected()
+    {
+        var book=ConnectedBook.Create("Title","Author","0-306-40615-2");
+        Assert.Equal("9780306406157",book.Isbn);
+        Assert.True(book.Matches("Other","Author","9780306406157"));
+        Assert.False(book.Matches("Title","Author","9780140328721"));
+        Assert.True(book.Matches("title","author",null));
+        Assert.Throws<ArgumentException>(()=>ConnectedBook.Create("Title","Author","123"));
+    }
+
+    [Theory]
+    [InlineData("panel:123:nav:integrationlink")]
+    [InlineData("panel:123:nav:integrationunlink")]
+    [InlineData("panel:123:modal:integrations.link")]
+    [InlineData("panel:123:modal:integrations.unlink")]
+    public void LinkConfigurationRequiresManageGuild(string id)
+    {
+        var op=FeatureAccessService.PanelAccess(id);
+        Assert.True(op.Known);
+        Assert.True(op.AdminOnly);
+        Assert.False(FeatureAccessService.Authorize(new FeaturePolicy(),op,Array.Empty<ulong>(),false).Allowed);
+    }
+}
