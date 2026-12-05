@@ -29,7 +29,8 @@ public sealed class SocialTests
         Assert.Equal(2,d.Social.BuddyMembers.Count);
         SocialRules.SetProgress(d.Social,id,2,50);Assert.Equal(50,d.Social.BuddyMembers.Single(x=>x.User==2).Progress);
         Assert.Throws<ArgumentException>(()=>SocialRules.SetProgress(d.Social,id,2,101));
-        SocialRules.Erase(d.Social,1);Assert.Empty(d.Social.Buddies);Assert.Empty(d.Social.BuddyMembers);
+        SocialRules.Erase(d.Social,1);Assert.Equal(2UL,Assert.Single(d.Social.Buddies).Owner);Assert.Equal(2UL,Assert.Single(d.Social.BuddyMembers).User);
+        SocialRules.Erase(d.Social,2);Assert.Empty(d.Social.Buddies);Assert.Empty(d.Social.BuddyMembers);
     }
     [Fact]
     public void BingoValidatesPeriodOwnerDuplicatesAndLines(){

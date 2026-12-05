@@ -41,9 +41,10 @@ public sealed class CommunityData
     public SocialData Social { get; set; } = new();
     public FeaturePolicy Access { get; set; } = new();
     public List<AccessAuditEntry> AccessAudit { get; set; } = [];
+    public Dictionary<ulong,DateTimeOffset> PersonalDataCutoffs { get; set; } = new();
     public int NextId { get; set; } = 1;
     // Records are immutable; copy collections and nested mutable history, not every record via JSON.
-    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true,bool includeBingoEntries=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,Meeting=Meeting,ClubDiscussionChannel=ClubDiscussionChannel,VotingOpen=VotingOpen,Phase=Phase,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Access=Access.Snapshot(),AccessAudit=new(AccessAudit),Social=includeSocial?Social.Snapshot(includeBingoEntries):new(),NextId=NextId};
+    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true,bool includeBingoEntries=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,Meeting=Meeting,ClubDiscussionChannel=ClubDiscussionChannel,VotingOpen=VotingOpen,Phase=Phase,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Access=Access.Snapshot(),AccessAudit=new(AccessAudit),PersonalDataCutoffs=new(PersonalDataCutoffs),Social=includeSocial?Social.Snapshot(includeBingoEntries):new(),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
@@ -115,10 +116,19 @@ public sealed class CommunityStore
     public T Change<T>(Func<CommunityData,T> change)=>ChangeAsync(change).GetAwaiter().GetResult();
     public Task<T> ChangeAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)=>ChangeCoreAsync(change,false,ct);
     public Task<T> ChangeSocialAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)=>ChangeCoreAsync(change,true,ct);
+    public bool AllowsPersonalInteraction(ulong owner,ulong? originSnowflake)
+    {
+        var snapshot=Volatile.Read(ref _data);
+        return !snapshot.PersonalDataCutoffs.TryGetValue(owner,out var cutoff)||PersonalOperationGate.IsAfterCutoff(originSnowflake,cutoff);
+    }
     public Task<int> ErasePersonalDataAsync(ulong owner,PersonalDataCategories categories,CancellationToken ct=default)
     {
         PersonalDataRules.Validate(owner,categories);
-        return ChangeCoreAsync(d=>PersonalDataRules.Erase(d,owner,categories),true,ct,categories.HasFlag(PersonalDataCategories.Library)?owner:null);
+        return ChangeCoreAsync(d=>{
+            var removed=PersonalDataRules.Erase(d,owner,categories);
+            d.PersonalDataCutoffs[owner]=DateTimeOffset.UtcNow;
+            return removed;
+        },true,ct,categories.HasFlag(PersonalDataCategories.Library)?owner:null);
     }
     private async Task<T> ChangeCoreAsync<T>(Func<CommunityData,T> change,bool social,CancellationToken ct,ulong? eraseLibraryOwner=null)
     {
