@@ -17,8 +17,9 @@ public sealed class ServerIntegrations
     public Dictionary<IntegrationSlot,ulong> Targets { get; set; } = new();
     public Dictionary<ulong,BookPostLink> BookPosts { get; set; } = new();
     public Dictionary<string,PublishedCardRef> Cards { get; set; } = new();
+    public ClubOptions Club { get; set; } = new();
     public ulong PendingClubCardChannel { get; set; }
-    public ServerIntegrations Snapshot()=>new(){Targets=new(Targets),BookPosts=new(BookPosts),Cards=new(Cards),PendingClubCardChannel=PendingClubCardChannel};
+    public ServerIntegrations Snapshot()=>new(){Targets=new(Targets),BookPosts=new(BookPosts),Cards=new(Cards),Club=Club,PendingClubCardChannel=PendingClubCardChannel};
     public ulong Get(IntegrationSlot slot)=>Targets.GetValueOrDefault(slot);
     public void Set(IntegrationSlot slot,ulong id)
     {
