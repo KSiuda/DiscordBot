@@ -48,6 +48,7 @@ public sealed partial class SocialFeature
         if(store.ReadIntegrations().Club.ReaderDirectory)b.WithButton("Katalog czytelników",Id(u,"directory.0"),row:1);
         if(store.ReadIntegrations().Club.CommonReadingDiscovery)b.WithButton("Wspólne lektury",Id(u,"common.0"),row:1);
         b.WithButton("Prywatność i moje dane",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:2);
+        if(store.ReadIntegrations().Club.CommunityDiscoveryHome)b.WithButton("Odkrywaj Oazę",Id(u,"home"),row:2);
         var body=ReaderCardBody(p)+"\n\n**Widoczność:** "+(p.ShareProfile?"udostępniony członkom serwera":"prywatny")+
             " • półki "+(p.ShareLibrary?"udostępnione":"prywatne");
         await Show(i,"👤 "+u.Username+" • mój profil",body,b);

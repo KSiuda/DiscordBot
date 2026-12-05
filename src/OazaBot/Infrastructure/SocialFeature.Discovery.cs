@@ -55,9 +55,7 @@ public sealed partial class SocialFeature
     {
         var d=store.Read(x=>x);var policy=d.Access;var options=d.Integrations.Club;
         if(!options.CommunityDiscoveryHome){await LegacySocialHome(i,u);return;}
-        var b=Back(u,"home");
-        // Home already has a return-to-main button; use only main/close on its last row.
-        b=PanelRows.Create().WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4)
+        var b=PanelRows.Create().WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4)
             .WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
         var lines=new List<string>{"**Znajdź coś dla siebie na Oazie**","Odkrywaj istniejące dyskusje, wspólne lektury i aktywności czytelnicze."};
         var club=Can(u,policy,Feature.BookClub);var lib=Can(u,policy,Feature.Library);
@@ -86,7 +84,7 @@ public sealed partial class SocialFeature
         if(Can(u,policy,Feature.CommunityStatistics))b.WithButton("Statystyki Oazy",Id(u,"stats"),row:2);
         if(options.ReaderDirectory&&Can(u,policy,Feature.ReaderProfile))b.WithButton("Katalog czytelników",Id(u,"directory.0"),row:2);
         if(options.CommonReadingDiscovery&&lib&&Can(u,policy,Feature.ReaderProfile))b.WithButton("Wspólne lektury",Id(u,"common.0"),row:2);
-        b.WithButton("Narzędzia czytelnicze",Id(u,"tools"),row:2);
+        b.WithButton("Narzędzia czytelnicze",Id(u,"tools"),row:3);
         b.WithButton("Prywatność i moje dane",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
         lines.Add("");lines.Add("To prywatny panel. Twoja biblioteczka i profil nie są udostępniane bez Twojej zgody.");
         await Show(i,"🌴 Odkrywaj Oazę",string.Join("\n",lines),b);

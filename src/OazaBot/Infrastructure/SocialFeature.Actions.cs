@@ -33,7 +33,7 @@ public sealed partial class SocialFeature
             await Ack(c);
             switch(a[0]){
                 case "privacysettings":await ProfileSettings(c,u);break;
-                case "home":case "tools":case "places":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
+                case "home":case "tools":case "activities":case "writers":case "places":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
                 case "privacy":await store.ChangeSocialAsync(d=>{var p=SocialRules.Profile(d.Social,u.Id);SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=a[2]=="1"},"library"=>p with{ShareLibrary=p.ShareProfile&&a[2]=="1"},"stats"=>p with{ShareStats=a[2]=="1"},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});await Profile(c,u);break;
                 case "readerpage":await Reader(c,u,UserId(a[1]),Num(a[2]));break;
                 case "common":await CommonReadings(c,u,Num(a[1]));break;

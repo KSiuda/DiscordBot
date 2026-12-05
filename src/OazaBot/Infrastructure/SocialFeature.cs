@@ -49,6 +49,8 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         switch(key){
             case "home":await DiscoveryHome(i,u);break;
             case "tools":await LegacySocialHome(i,u);break;
+            case "activities":await ActivityTools(i,u,false);break;
+            case "writers":await ActivityTools(i,u,true);break;
             case "places":await DiscoveryPlaces(i,u);break;
             case "profile":await Profile(i,u);break;
             case "buddy":await Buddies(i,u,0);break;
@@ -62,13 +64,35 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     }
     private async Task LegacySocialHome(SocketInteraction i,SocketGuildUser u){
                 var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var buttons=PanelRows.Create().WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
-                var items=new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
+                var modern=store.ReadIntegrations().Club.CommunityDiscoveryHome;
+                var items=modern?new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.CommunityStatistics,"stats")}:
+                    new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
                 var lines=new List<string>();
                 int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
+                if(modern){
+                    if(new[]{Feature.BuddyRead,Feature.Bingo,Feature.Challenges}.Any(f=>FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,f,(IGuildUser)u),Admin(u))))buttons.WithButton("Aktywności czytelnicze",Id(u,"activities"),row:1);
+                    if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.LiteraryContests,(IGuildUser)u),Admin(u)))buttons.WithButton("Dla piszących",Id(u,"writers"),row:1);
+                    if(FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)u).Allowed)buttons.WithButton("Biblioteczka",$"panel:{u.Id}:nav:books",row:2);
+                    else if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u),Admin(u)))buttons.WithButton("Losuj z TBR",Id(u,"tbr"),disabled:!FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u).Allowed,row:2);
+                }
                 if(store.ReadIntegrations().Club.CommunityPlaceLinks)buttons.WithButton("Miejsca na Oazie",Id(u,"places"),row:3);
                 if(store.ReadIntegrations().Club.CommunityDiscoveryHome)buttons.WithButton("Wróć do odkrywania",Id(u,"home"),row:3);
                 buttons.WithButton("Prywatność i usuwanie danych",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
                 await Show(i,store.ReadIntegrations().Club.CommunityDiscoveryHome?"📚 Narzędzia czytelnicze":"🌴 Społeczność Oazy","Wybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);
+    }
+    private async Task ActivityTools(SocketInteraction i,SocketGuildUser u,bool writers)
+    {
+        var policy=store.ReadAccess();var b=Back(u,"tools");var lines=new List<string>();
+        var items=writers?new (Feature Feature,string Route)[]{(Feature.LiteraryContests,"contest")}:
+            new (Feature Feature,string Route)[]{(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge")};
+        foreach(var item in items){
+            var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);
+            if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;
+            b.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:0);
+            if(!access.Allowed)lines.Add(FeatureAccessService.Label(item.Feature)+": "+access.Message);
+        }
+        if(lines.Count==0&&!items.Any(x=>FeatureAccessService.Evaluate(policy,x.Feature,(IGuildUser)u).Allowed))lines.Add("Brak dostępnych narzędzi.");
+        await Show(i,writers?"✍️ Dla piszących":"📚 Aktywności czytelnicze",(writers?"Konkursy i terminy zgłoszeń.":"Wspólne lektury, plansze i wyzwania.")+"\n"+string.Join("\n",lines),b);
     }
     private Task Profile(SocketInteraction i,SocketGuildUser u)=>ReaderCardHome(i,u);
     private async Task ProfileSettings(SocketInteraction i,SocketGuildUser u){

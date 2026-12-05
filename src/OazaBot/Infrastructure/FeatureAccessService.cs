@@ -71,6 +71,7 @@ public static class FeatureAccessService
         _=>default};
     public static Feature? Command(string key)=>CommandAccess(key).Feature;
     private static OperationAccess PanelRoute(string route)=>route switch{
+        var r when OptionSections.IsSection(r)=>new(true,null,true),
         "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),"reminderadmin"=>new(true,Feature.Reminders,true),
         "club"=>new(true,Feature.BookClub),"clubadmin" or "clubround" or "clubmeeting" or "clubarchive" or "clubrecovery"=>new(true,Feature.BookClub,true),
         "home" or "help"=>new(true,null),"admin" or "daily" or "threads" or "integrations" or "integrationlink" or "integrationunlink" or "integrationpostcard" or "cluboptions"=>new(true,null,true),_=>default};
@@ -122,7 +123,7 @@ public static class FeatureAccessService
     {
         if(a.Length==0)throw new ArgumentException("Nieznana operacja.");
         return a[0] switch{
-            "home" or "tools" or "places" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
+            "home" or "tools" or "activities" or "writers" or "places" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
             "privacy" when a.Length==3&&a[2]=="0"=>null,
             "privacy" when a.Length==3&&a[1]=="stats"=>Feature.CommunityStatistics,
             "directoryconsent" or "commonconsent" or "trendconsent" when a.Length==2&&a[1]=="0"=>null,
