@@ -29,8 +29,7 @@ public sealed partial class SocialFeature
                 case "home":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
                 case "privacy":await store.ChangeSocialAsync(d=>{var p=SocialRules.Profile(d.Social,u.Id);SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=a[2]=="1"},"library"=>p with{ShareLibrary=p.ShareProfile&&a[2]=="1"},"stats"=>p with{ShareStats=a[2]=="1"},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});await Profile(c,u);break;
                 case "readerpage":await Reader(c,u,UserId(a[1]),Num(a[2]));break;
-                case "erase":await Show(c,"Usuń dane społecznościowe","Usunie profil, zgody, wpisy bingo, członkostwa i utworzone przez Ciebie lektury/wyzwania. Nie usuwa prywatnej biblioteczki, przypomnień ani wiadomości Discorda.",Back(u,"profile").WithButton("Potwierdzam usunięcie",Id(u,"eraseyes"),ButtonStyle.Danger));break;
-                case "eraseyes":await store.ChangeSocialAsync(d=>{SocialRules.Erase(d.Social,u.Id);return true;});await Profile(c,u);break;
+                case "erase":case "eraseyes":await Show(c,"Prywatność","Usuwanie danych przeniesiono do /prywatnosc.",Back(u,"profile").WithButton("Moje dane",$"privacy:{u.Id}:home"));break;
                 case "buddypage":await Buddies(c,u,Num(a[1]));break;
                 case "buddycreate":await PickBook(c,u,"buddy",0,0,0);break;
                 case "buddyselect":await BuddyDetail(c,u,Num(v));break;

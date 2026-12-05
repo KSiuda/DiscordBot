@@ -25,6 +25,20 @@ public static class ClubLifecycle
     {
         if(Phase(d)!=ClubPhase.Collecting)throw new ArgumentException("Lista propozycji jest zamknięta. Poczekaj na nową rundę.");
     }
+    // The existing selected reading is the previous winner during the next collecting phase.
+    // Anonymous historical winners (after erasure) do not impose a personal restriction.
+    public static void RequireProposal(CommunityData d,ulong owner,string title,string author)
+    {
+        RequireCollecting(d);
+        if(owner==0)throw new ArgumentException("Nieprawidłowy uczestnik.");
+        if(d.Integrations.Club.WinnerCooldown&&d.CurrentClubBook?.Owner==owner)
+            throw new ArgumentException("Twoja propozycja została poprzednią lekturą klubu. W tej rundzie odpoczywasz od proponowania.");
+        if(d.Integrations.Club.ProposalLimit>0&&d.Proposals.Count(p=>p.Owner==owner)>=d.Integrations.Club.ProposalLimit)
+            throw new ArgumentException($"Limit propozycji na osobę: {d.Integrations.Club.ProposalLimit}. Najpierw wycofaj wcześniejszą propozycję.");
+        if(d.Proposals.Count>=30)throw new ArgumentException("Limit 30 propozycji w rundzie.");
+        if(d.Proposals.Any(p=>BookIdentity.Normalize(p.Title)==BookIdentity.Normalize(title)&&BookIdentity.Normalize(p.Author)==BookIdentity.Normalize(author)))
+            throw new ArgumentException("Ta książka już jest na liście.");
+    }
     public static void CheckRound(CommunityData d,string expected)
     {
         if(expected.Length>0&&d.RoundId!=expected)throw new ArgumentException("Runda się zmieniła. Otwórz panel ponownie.");
@@ -42,9 +56,10 @@ public static class ClubLifecycle
     }
     public static Proposal SelectBook(CommunityData d,int id)
     {
+        if(d.Integrations.PendingClubEvent is not null)throw new ArgumentException("Najpierw odzyskaj lub zwolnij rezerwację wydarzenia.");
         if(Phase(d)!=ClubPhase.Results)throw new ArgumentException("Najpierw zakończ głosowanie.");
         var book=d.Proposals.FirstOrDefault(p=>p.Id==id)??throw new ArgumentException("Propozycja nie istnieje.");
-        d.CurrentClubBook=book;d.Meeting=null;d.Phase=ClubPhase.Reading;return book;
+        d.CurrentClubBook=book;d.Meeting=null;d.MeetingPoll=null;d.Phase=ClubPhase.Reading;return book;
     }
     public static void NewRound(CommunityData d)
     {

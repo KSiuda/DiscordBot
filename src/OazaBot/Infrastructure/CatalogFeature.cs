@@ -9,6 +9,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
     private readonly ConcurrentDictionary<string,Session> _sessions=new();
     private sealed record PendingImport(ulong Owner,ImportBatch Batch,DateTimeOffset Expires);
     private readonly ConcurrentDictionary<string,PendingImport> _imports=new();
+    public void InvalidateOwner(ulong owner){foreach(var x in _sessions.Where(x=>x.Value.Owner==owner))_sessions.TryRemove(x.Key,out _);foreach(var x in _imports.Where(x=>x.Value.Owner==owner))_imports.TryRemove(x.Key,out _);}
     private readonly SemaphoreSlim _importSlots=new(3,3);
     private readonly object _importGate=new();
     public static bool IsCommand(string name)=>name is "szukaj-ksiazki" or "import-goodreads" or "eksport-biblioteczki";
@@ -164,9 +165,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             var book=session.Books[index];var owner=component.User.Id;
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
             var message=session.Mode=="klub"&&action[0]=="club"?await store.ChangeAsync(d=>{
-                    ClubLifecycle.RequireCollecting(d);
-                    if(d.Proposals.Count>=30||d.Proposals.Count(x=>x.Owner==owner)>=5)throw new ArgumentException("Limit propozycji.");
-                    if(d.Proposals.Any(x=>BookIdentity.Normalize(x.Title)==BookIdentity.Normalize(book.Title)&&BookIdentity.Normalize(x.Author)==BookIdentity.Normalize(book.Author)))return "Ta książka już jest na liście.";
+                    ClubLifecycle.RequireProposal(d,owner,book.Title,book.Author);
                     d.Proposals.Add(new(d.NextId++,owner,book.Title,book.Author,book.Isbn,book.CoverUrl,book.SourceUrl));return "Dodano propozycję.";
             }):await library.ChangeAsync(owner,d=>{
                 if(session.Mode!="biblioteczka")throw new ArgumentException("Nieprawidłowy cel.");

@@ -35,7 +35,10 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         
         new("reminders","lista-grupowa","Przypomnienia grupowe",[],true),
         new("club","proponuj","Dodaj propozycję ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120)]),
-        new("club","lista","Propozycje i wyniki",[]),
+        new("club","lista","Przeglądaj propozycje i wyniki",[]),
+        new("club","terminy","Ankieta terminów spotkania",[]),
+        new("club","terminy-admin","Zarządzaj ankietą terminów",[],true),
+        new("club","ankieta-termin","Otwórz ankietę terminów",[F("terminy","Terminy: po jednym w wierszu",true,500)],true),
         new("club","szukaj","Zaproponuj z katalogu",[F("query","Tytuł, autor lub ISBN",true,180)]),
         new("club","unvote","Wycofaj głos",[]),
         new("club","subscribe","Powiadomienia klubowe",[]),
@@ -45,11 +48,21 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("club","historia","Historia",[]),
         new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
         new("club","karta","Opublikuj głosowanie",[F("kanal","Kanał")],true),
+        new("club","karta-miesiaca","Opublikuj / odśwież książkę miesiąca",[],true),
+        new("club","ogloszenie-spotkania","Opublikuj ogłoszenie o spotkaniu",[],true),
+        new("club","odzyskaj-ogloszenie","Odzyskaj publikację",[F("wiadomosc","ID wiadomości bota",true,20)],true),
+        new("club","zwolnij-ogloszenie","Zwolnij rezerwację ogłoszenia",[F("potwierdz","Po sprawdzeniu kanału wpisz USUŃ",true,4)],true),
+        new("club","odzyskaj-karte","Odzyskaj kartę książki miesiąca",[F("wiadomosc","ID wiadomości bota",true,20)],true),
+        new("club","zwolnij-karte","Zwolnij rezerwację publikacji",[F("potwierdz","Po sprawdzeniu kanału wpisz USUŃ",true,4)],true),
         new("club","wyniki","Opublikuj wyniki",[F("kanal","Kanał")],true),
         new("club","zamknij","Zamknij głosowanie",[],true),
         new("club","reset","Rozpocznij nową rundę",[],true),
         new("club","moderuj","Usuń propozycję",[],true),
         new("club","dyskusja","Ustaw kanał dyskusji",[F("kanal","Kanał")],true),
+        new("club","wydarzenie-glosowe","Utwórz spotkanie głosowe",[F("minuty","Czas trwania w minutach",true,4),F("nazwa","Nazwa wydarzenia",false,100),F("start","Termin (pomiń jeśli ustalony)",false,40)],true),
+        new("club","odzyskaj-wydarzenie","Odzyskaj wydarzenie",[F("wydarzenie","ID wydarzenia bota",true,20)],true),
+        new("club","zwolnij-wydarzenie","Zwolnij rezerwację wydarzenia",[F("potwierdz","Po sprawdzeniu Discorda wpisz USUŃ",true,4)],true),
+        new("club","odlacz-wydarzenie","Odłącz wydarzenie",[F("potwierdz","Wpisz ODŁĄCZ (nie usunie wydarzenia)",true,6)],true),
         new("club","wydarzenie","Utwórz spotkanie",[F("nazwa","Nazwa"),F("start","RRRR-MM-DD GG:mm"),F("minuty","Czas trwania w minutach"),F("miejsce","Miejsce lub link")],true),
         new("daily","dodaj","Dodaj pytanie",[F("tekst","Pytanie",true,500)],true),
         new("daily","lista","Lista pytań",[],true),
@@ -70,25 +83,53 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         return b;
     });
     private static bool Admin(SocketGuildUser user)=>user.GuildPermissions.ManageGuild;
+    private bool ClubAdmin(SocketGuildUser user)=>FeatureAccessService.CanManageClub(store,user);
+    private bool CanExecuteAdminAction(Action action,SocketGuildUser user)=>Admin(user)||
+        action.Module=="club"&&!FeatureAccessService.ClubActionRequiresServerAdmin(action.Id)&&ClubAdmin(user);
     private static string Id(ulong owner,string kind,string value)=>$"panel:{owner}:{kind}:{value}";
     private static string Clip(string s,int n)=>s.Length<=n?s:s[..(char.IsHighSurrogate(s[n-1])?n-1:n)];
     private static Embed EmbedFor(string title,string description)=>new EmbedBuilder().WithTitle(title).WithDescription(Clip(description,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
     private async Task<(Embed,MessageComponent)> Render(SocketGuildUser user,string route,string? result=null)
     {
         var b=PanelRows.Create();string title,description;
-        if(route=="home"||route=="admin"||route=="help"){
+        if(route=="cluboptions"){
+            title="⚙️ Opcjonalne funkcje";
+            var settings=store.ReadIntegrations().Club;
+            description="Zmieniaj każdą funkcję osobno. Wyłączenie zatrzymuje jej działanie, ale zachowuje ustawienia i dotychczasowe dane.\n\n"+string.Join("\n",ClubOptions.Definitions.Select(x=>$"**{x.Label}** — {settings.Label(x)}"));
+            var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action","cluboptions")).WithPlaceholder("Wybierz ustawienie");
+            foreach(var x in ClubOptions.Definitions)menu.AddOption(x.Label,x.Option.ToString(),settings.Label(x));
+            b.WithSelectMenu(menu,row:0);
+            b.WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
+        }else if(route=="integrations"){
+            title="🔗 Integracje z serwerem";
+            var settings=store.ReadIntegrations();
+            description="Powiąż bota z istniejącymi kanałami i rolami. Zapis nie publikuje wiadomości ani nie tworzy kanałów.\n\n"+string.Join("\n",ServerIntegrationRules.Definitions.Select(x=>{
+                var id=settings.Get(x.Slot);var status=ServerIntegrationService.Inspect(user.Guild,x.Slot,id);
+                var target=id==0?"—":x.Kind==IntegrationKind.Role?$"<@&{id}>":$"<#{id}>";
+                return $"{(status.Ready?"✅":id==0?"⚪":"⚠️")} **{x.Label}**: {target} — {status.Description}";
+            }));
+            var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action","integrations")).WithPlaceholder("Wybierz powiązanie do edycji");
+            foreach(var x in ServerIntegrationRules.Definitions)menu.AddOption(x.Label,x.Slot.ToString());
+            b.WithSelectMenu(menu,row:0);
+            description+=$"\n\nPowiązane posty książkowe: {settings.BookPosts.Count}.";
+            b.WithButton("Sprawdź uprawnienia",Id(user.Id,"nav","integrations"),row:1);
+            b.WithButton("Opcjonalne funkcje",Id(user.Id,"nav","cluboptions"),row:1);
+            b.WithButton("Powiąż post z książką",Id(user.Id,"nav","integrationlink"),row:2);
+            b.WithButton("Usuń powiązanie",Id(user.Id,"nav","integrationunlink"),row:2);
+        }else if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
             description=route=="admin"?AdminSummary(user):route=="help"?BotHelp.Build(store.ReadAccess(),((IGuildUser)user).RoleIds,Admin(user)):await HomeSummary(user);
             if(route=="home"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
                 b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
+                b.WithButton("Prywatność",$"privacy:{user.Id}:home",ButtonStyle.Secondary,row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="help"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
                 b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
-                b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1);
+                b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1).WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
                 b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminderadmin",0,"Przypomnienia grupowe");
             }
         }else{
@@ -101,7 +142,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(route=="daily")description=DailySummary();
             if(route=="threads")description=ThreadSummary();
             var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz operację");
-            foreach(var a in Actions.Where(a=>a.Module==Module(route)&&(route=="clubadmin"?a.Admin||a.Id is "lista" or "historia":route is "club" or "reminders"?!a.Admin:route=="reminderadmin"?a.Admin:!a.Admin||Admin(user))&&Visible(a,user)))menu.AddOption(a.Label,a.Id);
+            foreach(var a in Actions.Where(a=>a.Module==Module(route)&&(route=="clubadmin"?a.Admin||a.Id is "lista" or "historia":route is "club" or "reminders"?!a.Admin:route=="reminderadmin"?a.Admin:!a.Admin||Admin(user))&&(!a.Admin||CanExecuteAdminAction(a,user))&&Visible(a,user)))menu.AddOption(a.Label,a.Id);
             b.WithSelectMenu(menu,row:0);
             if(route=="club"){
                 var d=store.Read(d=>d);
@@ -115,9 +156,9 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 }
             }
         }
-        if(route=="club"&&Admin(user))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
+        if(route=="club"&&ClubAdmin(user))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
         if(route=="clubadmin")b.WithButton("Panel uczestnika",Id(user.Id,"nav","club"),ButtonStyle.Secondary,row:3);
-        if(route is "daily" or "threads" or "clubadmin" or "reminderadmin")b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
+        if(Admin(user)&&route is ("daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations" or "cluboptions"))b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         if(route!="home")b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
         b.WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
         return (EmbedFor(title,result is null?description:description+"\n\n"+result),PanelRows.Build(b));
@@ -137,7 +178,11 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private static bool Owner(string[] parts,SocketGuildUser user)=>parts.Length==4&&parts[0]=="panel"&&parts[1]==user.Id.ToString();
     private static string Module(string route)=>route switch{"clubadmin"=>"club","reminderadmin"=>"reminders",_=>route};
     private static bool ActionMatchesRoute(Action action,string route)=>route switch{"reminderadmin"=>action.Admin,"reminders"=>!action.Admin,_=>true};
-    private static bool AllowedRoute(string route,SocketGuildUser user)=>Routes.ContainsValue(route)||route is "daily" or "threads" or "clubadmin" or "reminderadmin" ? (route is not ("admin" or "daily" or "threads" or "clubadmin" or "reminderadmin")||Admin(user)):false;
+    private bool AllowedRoute(string route,SocketGuildUser user)=>route switch{
+        "clubadmin"=>ClubAdmin(user),
+        "admin" or "daily" or "threads" or "reminderadmin" or "integrations" or "cluboptions"=>Admin(user),
+        _=>Routes.ContainsValue(route)
+    };
     public async Task OpenAsync(SocketSlashCommand command)
     {
         try{
@@ -152,6 +197,40 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             var p=Parse(component.Data.CustomId);
             if(!Authorized(component,out var user)||!Owner(p,user)){await component.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            if(p[2]=="nav"&&p[3] is "integrationlink" or "integrationunlink"){
+                if(!Admin(user))throw new ArgumentException("Brak dostępu.");
+                var link=p[3]=="integrationlink";
+                var modal=new ModalBuilder().WithTitle(link?"Powiąż post z książką":"Usuń powiązanie postu").WithCustomId(Id(user.Id,"modal",link?"integrations.link":"integrations.unlink"));
+                modal.AddTextInput("Odnośnik do postu","url",maxLength:200);
+                if(link){
+                    modal.AddTextInput("Tytuł książki","title",maxLength:180);
+                    modal.AddTextInput("Autor","author",maxLength:120);
+                    modal.AddTextInput("ISBN (opcjonalnie)","isbn",required:false,maxLength:30);
+                }
+                await component.RespondWithModalAsync(modal.Build());return;
+            }
+            if(p[2]=="action"&&p[3]=="cluboptions"){
+                if(!Admin(user)||!ClubOptions.TryOption(component.Data.Values.SingleOrDefault(),out var option))throw new ArgumentException("Brak dostępu lub nieznana opcja.");
+                var definition=ClubOptions.Definitions.Single(x=>x.Option==option);
+                var modal=new ModalBuilder().WithTitle(Clip(definition.Label,45)).WithCustomId(Id(user.Id,"modal","cluboptions."+option));
+                var current=store.ReadIntegrations().Club.Value(option);
+                if(definition.Numeric)modal.AddTextInput($"Wartość (0–{definition.Maximum})","value",value:current,maxLength:definition.Maximum.ToString().Length);
+                else modal.AddSelectMenu("Stan funkcji","value",new List<SelectMenuOptionBuilder>{
+                    new SelectMenuOptionBuilder().WithLabel("Włączone").WithValue("1").WithDefault(current=="1"),
+                    new SelectMenuOptionBuilder().WithLabel("Wyłączone").WithValue("0").WithDefault(current=="0")});
+                await component.RespondWithModalAsync(modal.Build());return;
+            }
+            if(p[2]=="action"&&p[3]=="integrations"){
+                if(!Admin(user)||!ServerIntegrationRules.TrySlot(component.Data.Values.SingleOrDefault(),out var slot))throw new ArgumentException("Brak dostępu lub nieznane powiązanie.");
+                var definition=ServerIntegrationRules.Definition(slot);
+                var modal=new ModalBuilder().WithTitle(definition.Label).WithCustomId(Id(user.Id,"modal","integrations."+slot));
+                if(definition.Kind==IntegrationKind.Role)
+                    modal.AddSelectMenu("Rola","target",placeholder:"Wybierz istniejącą rolę",type:ComponentType.RoleSelect,minValues:0,maxValues:1,required:false);
+                else
+                    modal.AddSelectMenu("Kanał","target",placeholder:"Wybierz istniejący kanał",type:ComponentType.ChannelSelect,channelTypes:[definition.Kind switch{IntegrationKind.Forum=>ChannelType.Forum,IntegrationKind.Voice=>ChannelType.Voice,_=>ChannelType.Text}],minValues:0,maxValues:1,required:false);
+                modal.AddTextInput("Aby usunąć powiązanie, wpisz USUŃ","clear",required:false,maxLength:4);
+                await component.RespondWithModalAsync(modal.Build());return;
+            }
             if(await HandleUxAsync(component,user,p))return;
             if(p[2]=="close"){await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());await component.DeleteOriginalResponseAsync();return;}
             if(p[2]=="nav"&&AllowedRoute(p[3],user)){
@@ -167,7 +246,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(p[2]!="action")throw new ArgumentException("Nieznana operacja.");
             if(!AllowedRoute(p[3],user))throw new ArgumentException("Brak dostępu.");
             var action=Actions.SingleOrDefault(a=>a.Module==Module(p[3])&&a.Id==component.Data.Values.SingleOrDefault());
-            if(action is null||!ActionMatchesRoute(action,p[3])||(action.Admin&&!Admin(user))||!Visible(action,user))throw new ArgumentException("Operacja niedostępna na tym etapie.");
+            if(action is null||!ActionMatchesRoute(action,p[3])||(action.Admin&&!CanExecuteAdminAction(action,user))||!Visible(action,user))throw new ArgumentException("Operacja niedostępna na tym etapie.");
             if(await StartUxAsync(component,user,action))return;
             if(action.Fields.Length>0){
                 var modal=new ModalBuilder().WithTitle(action.Label).WithCustomId(Id(user.Id,"modal",p[3]+"."+action.Id));
@@ -185,10 +264,47 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             var p=Parse(modal.Data.CustomId);
             if(!Authorized(modal,out var user)||!Owner(p,user)||p[2]!="modal")throw new ArgumentException("Brak dostępu.");
+            if(p[3].StartsWith("cluboptions.",StringComparison.Ordinal)){
+                if(!Admin(user)||!ClubOptions.TryOption(p[3]["cluboptions.".Length..],out var option))throw new ArgumentException("Brak dostępu lub nieznana opcja.");
+                var field=modal.Data.Components.SingleOrDefault(x=>x.CustomId=="value");
+                var value=field?.Values?.SingleOrDefault()??field?.Value??"";
+                await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
+                await ClubOptions.ChangeAsync(store,user.Id,option,value.Trim());
+                var (e,c)=await Render(user,"cluboptions","Zapisano ustawienie.");
+                await Finish(modal,e,c);return;
+            }
+            if(p[3] is "integrations.link" or "integrations.unlink"){
+                if(!Admin(user))throw new ArgumentException("Brak dostępu.");
+                string Get(string key)=>modal.Data.Components.SingleOrDefault(x=>x.CustomId==key)?.Value??"";
+                await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
+                string message;
+                if(p[3]=="integrations.link"){
+                    await ConnectedContentService.LinkAsync(store,user,Get("url"),ConnectedBook.Create(Get("title"),Get("author"),Get("isbn")));
+                    message="Powiązano post. Żadna wiadomość na forum nie została zmieniona.";
+                }else{
+                    var removed=await ConnectedContentService.UnlinkAsync(store,user,Get("url"));
+                    message=removed?"Usunięto powiązanie, nie post.":"Nie znaleziono powiązania.";
+                }
+                var (e,c)=await Render(user,"integrations",message);
+                await modal.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
+            }
+            if(p[3].StartsWith("integrations.",StringComparison.Ordinal)){
+                if(!Admin(user)||!ServerIntegrationRules.TrySlot(p[3]["integrations.".Length..],out var slot))throw new ArgumentException("Brak dostępu lub nieznane powiązanie.");
+                var target=modal.Data.Components.SingleOrDefault(x=>x.CustomId=="target")?.Values?.SingleOrDefault();
+                var clear=modal.Data.Components.SingleOrDefault(x=>x.CustomId=="clear")?.Value?.Trim();
+                ulong id=0;
+                if(!string.IsNullOrEmpty(target)){
+                    if(!string.IsNullOrEmpty(clear)||!ulong.TryParse(target,out id)||id==0)throw new ArgumentException("Wybierz kanał lub rolę albo usuń powiązanie.");
+                }else if(clear!="USUŃ")throw new ArgumentException("Wybierz kanał lub rolę albo wpisz USUŃ.");
+                await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
+                var status=await ServerIntegrationService.SetAsync(store,user.Guild,slot,id,user.Id,user);
+                var (e,c)=await Render(user,"integrations",id==0?"Usunięto powiązanie.":"Zapisano powiązanie. "+status.Description);
+                await modal.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
+            }
             if(await HandleUxModalAsync(modal,user,p[3]))return;
             var route=p[3].Split('.')[0];if(!AllowedRoute(route,user))throw new ArgumentException("Brak dostępu.");
             var action=Actions.SingleOrDefault(a=>a.Module==Module(route)&&a.Id==p[3].Split('.').Last());
-            if(action is null||!ActionMatchesRoute(action,route)||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
+            if(action is null||!ActionMatchesRoute(action,route)||(action.Admin&&!CanExecuteAdminAction(action,user)))throw new ArgumentException("Brak dostępu.");
             var values=modal.Data.Components.Select(c=>(c.CustomId,Value:c.Values?.SingleOrDefault()??c.Value)).Where(c=>!string.IsNullOrWhiteSpace(c.Value)).ToDictionary(c=>c.CustomId,c=>(object?)c.Value!.Trim());
             var actionId=NormalizeAction(action,values);
             if(action.Id=="reset"&&(!values.TryGetValue("confirm",out var confirm)||!Equals(confirm,"RESET")))throw new ArgumentException("Nie potwierdzono resetu.");

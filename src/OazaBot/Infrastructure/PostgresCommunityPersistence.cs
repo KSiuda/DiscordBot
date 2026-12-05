@@ -195,7 +195,7 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
         }
         foreach(var key in previous.Keys)db.Items.Remove(new ItemRow{Scope=_scope,Kind=kind,Id=key});
     }
-    public async Task SaveAsync(CommunityData old,CommunityData next,CancellationToken ct=default)
+    public async Task SaveAsync(CommunityData old,CommunityData next,CancellationToken ct=default,ulong? eraseLibraryOwner=null)
     {
         if(!_initialized)throw new InvalidOperationException("Storage is not initialized.");
         if(separateLibrary&&(old.Books.Count!=0||next.Books.Count!=0))throw new InvalidOperationException("Use the owner-scoped library repository.");
@@ -208,6 +208,13 @@ public sealed class PostgresCommunityPersistence(string connectionString,ulong g
         Delta(db,"reminder",old.Reminders,next.Reminders,x=>x.Id,x=>x.Owner);
         Delta(db,"delivery",old.ReminderDeliveries,next.ReminderDeliveries,x=>x.Id,x=>x.Owner);
         await SaveSocialAsync(db,old.Social,next.Social,ct);
+        if(separateLibrary&&eraseLibraryOwner is {} owner){
+            // Serialize with the same per-owner lock used by normal library mutations.
+            var key=owner.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE oazabot_library_owners_v2 SET next_id=next_id WHERE scope={_scope} AND owner={key}",ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM oazabot_library_v2 WHERE scope={_scope} AND owner={key}",ct);
+            // Keep the high-water mark to prevent stale book IDs from referring to newly created books.
+        }
         await db.SaveChangesAsync(ct);await tx.CommitAsync(CancellationToken.None);Interlocked.Exchange(ref _revision,revision);
     }
     public bool Probe()=>ProbeAsync().GetAwaiter().GetResult();

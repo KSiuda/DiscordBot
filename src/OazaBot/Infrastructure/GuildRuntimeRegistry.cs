@@ -17,18 +17,20 @@ public sealed class GuildRuntime
     public SocialFeature Social {get;}
     public AccessPanel Access {get;}
     public PrivacyFeature Privacy {get;}
+    public PersonalErasureService Erasure {get;}
     public AutoThreadFeature AutoThreads {get;}
     public BotState State {get;}=new();
     public Channel<Func<Task>> ThreadQueue {get;}=Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(512){SingleReader=true,SingleWriter=false,FullMode=BoundedChannelFullMode.Wait});
-    public GuildRuntime(BotSettings settings,CommunityStore store,LibraryRepository library,ChannelStore channels,DiscordSocketClient client,BookCatalog catalog,ContestCatalog contests,BingoGraphic graphics,IHttpClientFactory factory,ILoggerFactory logs)
+    public GuildRuntime(BotSettings settings,CommunityStore store,LibraryRepository library,ChannelStore channels,DiscordSocketClient client,BookCatalog catalog,ContestCatalog contests,BingoGraphic graphics,IHttpClientFactory factory,ILoggerFactory logs,PersonalOperationGate operations,ErasureLedger ledger)
     {
         Settings=settings;Store=store;Library=library;Channels=channels;
         Access=new(settings,store,logs.CreateLogger<AccessPanel>());
-        Privacy=new(settings,store,library,logs.CreateLogger<PrivacyFeature>());
-        Community=new(client,settings,store,library,channels,logs.CreateLogger<CommunityFeature>());
+        Community=new(client,settings,store,library,channels,logs.CreateLogger<CommunityFeature>(),operations,ledger);
         Catalog=new(settings,catalog,store,library,factory,logs.CreateLogger<CatalogFeature>());
         Panels=new(settings,Community,store,library,channels,Catalog,logs.CreateLogger<PanelFeature>());
         Social=new(settings,store,library,contests,graphics,logs.CreateLogger<SocialFeature>());
+        Erasure=new(settings.GuildId,store,operations,ledger,owner=>{Catalog.InvalidateOwner(owner);Panels.InvalidateOwner(owner);Social.InvalidateTotals();});
+        Privacy=new(settings,store,library,logs.CreateLogger<PrivacyFeature>(),Erasure);
         AutoThreads=new(channels,store,settings,logs.CreateLogger<AutoThreadFeature>());
     }
 }
@@ -61,7 +63,7 @@ public sealed class GuildRuntimeRegistry
         return p.Length==4&&ulong.TryParse(p[1],NumberStyles.None,CultureInfo.InvariantCulture,out var id)&&id!=0?id:null;
     }
     public GuildRuntime? FindDm(string customId)=>Find(DmGuild(customId,_primary));
-    public GuildRuntimeRegistry(BotSettings primary,IConfiguration config,IHostEnvironment environment,DiscordSocketClient client,BookCatalog catalog,ContestCatalog contests,BingoGraphic graphics,IHttpClientFactory factory,ILoggerFactory logs)
+    public GuildRuntimeRegistry(BotSettings primary,IConfiguration config,IHostEnvironment environment,DiscordSocketClient client,BookCatalog catalog,ContestCatalog contests,BingoGraphic graphics,IHttpClientFactory factory,ILoggerFactory logs,InteractionDispatcher dispatcher,ErasureLedger ledger)
     {
         _primary=primary.GuildId;
         var ids=ParseGuilds(_primary,config["Discord:AdditionalGuildIds"]);_configured=ids;
@@ -80,7 +82,7 @@ public sealed class GuildRuntimeRegistry
             var store=new CommunityStore(channelPath+".community.json",provider=="Postgres"?new PostgresCommunityPersistence(connection!,id,separateLibrary:true):null,import&&id==_primary,channelPath);
             var library=new LibraryRepository(store,provider=="Postgres"?new PostgresLibraryRepository(connection!,id):null);
             var channels=new ChannelStore(channelPath,provider=="Postgres"?store:null);
-            built.Add(id,new GuildRuntime(new BotSettings(primary.Token,id),store,library,channels,client,catalog,contests,graphics,factory,logs));
+            built.Add(id,new GuildRuntime(new BotSettings(primary.Token,id),store,library,channels,client,catalog,contests,graphics,factory,logs,dispatcher.PersonalOperations,ledger));
         }
         return built;};
     }
@@ -89,7 +91,7 @@ public sealed class GuildRuntimeRegistry
         await _initialization.WaitAsync(ct);
         try{
             if(Initialized)return;
-            var built=await StartupRetry.RunAsync(_=>Task.FromResult(_initialize()),logger,"storage",ct);
+            var built=await StartupRetry.RunAsync(async token=>{var result=_initialize();foreach(var g in result.Values)await g.Erasure.ReplayAsync(token);return result;},logger,"storage",ct);
             Volatile.Write(ref _guilds,built);
         }finally{_initialization.Release();}
     }

@@ -73,7 +73,7 @@ public static class FeatureAccessService
     private static OperationAccess PanelRoute(string route)=>route switch{
         "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),"reminderadmin"=>new(true,Feature.Reminders,true),
         "club"=>new(true,Feature.BookClub),"clubadmin"=>new(true,Feature.BookClub,true),
-        "home" or "help"=>new(true,null),"admin" or "daily" or "threads"=>new(true,null,true),_=>default};
+        "home" or "help"=>new(true,null),"admin" or "daily" or "threads" or "integrations" or "integrationlink" or "integrationunlink" or "cluboptions"=>new(true,null,true),_=>default};
     public static OperationAccess PanelAccess(string id)
     {
         var p=id.Split(':');if(p.Length!=4||p[0]!="panel"||!ulong.TryParse(p[1],out var owner)||owner==0)return default;
@@ -88,7 +88,8 @@ public static class FeatureAccessService
         return a[0] switch{
             "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>new(true,Feature.Library),
             "reminders" or "reminder" or "remdetail" or "remedit" or "remdelay" or "rempause" or "remremove"=>new(true,Feature.Reminders),
-            "proposal"=>new(true,Feature.BookClub),
+            "proposal" or "candidate" or "candidatevote" or "meetingvote" or "meetingclear"=>new(true,Feature.BookClub),
+            "meetingchoose" or "meetingcancel" or "meetingcancelok"=>new(true,Feature.BookClub,true),
             "current" or "modlist" or "modproposal" or "roundnone"=>new(true,Feature.BookClub,true),
             "questions" or "question" or "qedit" or "qremove" or "thread" or "threadedit" or "threadsave"=>new(true,null,true),
             "search" when a.Length==2&&(a[1] is "books" or "club")=>PanelRoute(a[1]),
@@ -101,10 +102,20 @@ public static class FeatureAccessService
             _=>default};
     }
     public static Feature? PanelComponent(string id)=>PanelAccess(id).Feature;
-    public static AccessDecision Authorize(FeaturePolicy policy,OperationAccess operation,IReadOnlyCollection<ulong> roles,bool admin)
+    // Delegation is deliberately confined to BookClub operations. Existing module access
+    // remains necessary; the organizer role is not a replacement for the club membership role.
+    public static bool CanManageClub(FeaturePolicy policy,IReadOnlyCollection<ulong> roles,bool admin,ulong organizerRole)
+        =>Evaluate(policy,Feature.BookClub,roles,admin).Allowed&&(admin||organizerRole!=0&&roles.Contains(organizerRole));
+    public static bool CanManageClub(CommunityStore store,IGuildUser member)
+        =>CanManageClub(store.ReadAccess(),member.RoleIds,IsAdmin(member),store.ReadIntegrations().Get(IntegrationSlot.ClubOrganizerRole));
+    // Legacy operations targeting arbitrary channels/events remain server-admin-only until
+    // their new configured-channel publishers are implemented.
+    public static bool ClubActionRequiresServerAdmin(string action)=>action is "karta" or "wyniki" or "dyskusja" or "wydarzenie" or "odzyskaj-karte" or "zwolnij-karte" or "odzyskaj-wydarzenie" or "zwolnij-wydarzenie" or "odlacz-wydarzenie" or "odzyskaj-ogloszenie" or "zwolnij-ogloszenie";
+    public static AccessDecision Authorize(FeaturePolicy policy,OperationAccess operation,IReadOnlyCollection<ulong> roles,bool admin,ulong clubOrganizerRole=0)
     {
         if(!operation.Known)return new(false,"Nieznana operacja. Otwórz aktualny panel.");
-        if(operation.AdminOnly&&!admin)return new(false,"Brak uprawnień administracyjnych.");
+        if(operation.AdminOnly&&!admin&&!(operation.Feature==Feature.BookClub&&CanManageClub(policy,roles,false,clubOrganizerRole)))
+            return new(false,"Brak uprawnień administracyjnych.");
         return operation.Feature is {} f?Evaluate(policy,f,roles,admin):new(true,"");
     }
     public static Feature? SocialAction(string[] a)

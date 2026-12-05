@@ -7,6 +7,7 @@ namespace OazaBot.Infrastructure;
 public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
 {
     private readonly object _gate=new();
+    public PersonalOperationGate PersonalOperations {get;}=new();
     private readonly Dictionary<ulong,(int Active,int Count,long Window)> _users=new();
     private readonly Dictionary<ulong,long> _seen=new();
     private readonly SemaphoreSlim _normal=new(128,128),_external=new(16,16);
@@ -25,7 +26,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
     public Task DispatchAsync(SocketInteraction interaction,Func<Task> handler,bool external=false)
     {
         var now=Environment.TickCount64;var owner=interaction.User.Id;var slots=external?_external:_normal;
-        string? rejection=null;
+        string? rejection=null;IDisposable? personalLease=null;
         lock(_gate){
             if(now>=_nextCleanup){
                 foreach(var k in _seen.Where(x=>now-x.Value>900_000).Select(x=>x.Key).ToArray())_seen.Remove(k);
@@ -41,6 +42,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
                 if(state.Window==0||now-state.Window>=10_000)state=(state.Active,0,now);
                 if(state.Active>=2||state.Count>=15)rejection="Za dużo operacji naraz. Spróbuj za kilka sekund.";
                 else if(!slots.Wait(0))rejection="Bot jest chwilowo zajęty. Spróbuj ponownie za kilka sekund.";
+                else if((personalLease=PersonalOperations.TryEnter(owner)) is null){slots.Release();rejection="Trwa usuwanie Twoich danych. Spróbuj ponownie po zakończeniu.";}
                 else{_users[owner]=(state.Active+1,state.Count+1,state.Window);Interlocked.Increment(ref _active);}
             }
         }
@@ -58,7 +60,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
             }finally{
                 Duration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
                 Interlocked.Increment(ref _completed);Interlocked.Exchange(ref _lastCompleted,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                Interlocked.Decrement(ref _active);lock(_gate){var state=_users[owner];_users[owner]=(state.Active-1,state.Count,state.Window);slots.Release();}
+                personalLease!.Dispose();Interlocked.Decrement(ref _active);lock(_gate){var state=_users[owner];_users[owner]=(state.Active-1,state.Count,state.Window);slots.Release();}
             }
         });
         return Task.CompletedTask;

@@ -61,25 +61,38 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     {
         var id=component.Data.CustomId;
         if(id.StartsWith("remdm:",StringComparison.Ordinal)||id.StartsWith("clubdm:",StringComparison.Ordinal)){
-            if(component.GuildId is null&&registry.FindDm(id) is {} dm)return dispatcher.DispatchAsync(component,()=>dm.Community.HandleDmAsync(component));
+            if(component.GuildId is null&&registry.FindDm(id) is {} dm)return DispatchScoped(dm,component,()=>dm.Community.HandleDmAsync(component));
             return RejectGuild(component);
         }
         var g=registry.Find(component.GuildId);if(g is null)return RejectGuild(component);
-        if(id.StartsWith("access:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Access.HandleAsync(component));
-        if(id.StartsWith("clubvote:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>Guard(g,component,new(true,Feature.BookClub),()=>g.Community.HandleVoteMenuAsync(component)));
-        if(id.StartsWith("catalog:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
-        if(id.StartsWith("social:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>g.Social.HandleAsync(component),id.Contains(":graphic.")||id.Contains(":stat.")||id.Contains(":contest"));
-        if(id.StartsWith("panel:",StringComparison.Ordinal))return dispatcher.DispatchAsync(component,()=>Guard(g,component,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleComponentAsync(component)));
+        if(id.StartsWith("privacy:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Privacy.HandleAsync(component));
+        if(id.StartsWith("access:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Access.HandleAsync(component));
+        if(id.StartsWith("clubvote:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>Guard(g,component,new(true,Feature.BookClub),()=>g.Community.HandleVoteMenuAsync(component)));
+        if(id.StartsWith("catalog:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
+        if(id.StartsWith("social:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Social.HandleAsync(component),id.Contains(":graphic.")||id.Contains(":stat.")||id.Contains(":contest"));
+        if(id.StartsWith("panel:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>Guard(g,component,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleComponentAsync(component)));
         return Task.CompletedTask;
     }
     private Task OnModalAsync(SocketModal modal)
     {
         var id=modal.Data.CustomId;var g=registry.Find(modal.GuildId);
         if(g is null)return RejectGuild(modal);
-        if(id.StartsWith("access:",StringComparison.Ordinal))return dispatcher.DispatchAsync(modal,()=>g.Access.HandleModalAsync(modal));
-        if(id.StartsWith("social:",StringComparison.Ordinal))return dispatcher.DispatchAsync(modal,()=>g.Social.HandleModalAsync(modal));
-        return id.StartsWith("panel:",StringComparison.Ordinal)?dispatcher.DispatchAsync(modal,()=>Guard(g,modal,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleModalAsync(modal)),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
+        if(id.StartsWith("privacy:",StringComparison.Ordinal))return DispatchScoped(g,modal,()=>g.Privacy.HandleModalAsync(modal));
+        if(id.StartsWith("access:",StringComparison.Ordinal))return DispatchScoped(g,modal,()=>g.Access.HandleModalAsync(modal));
+        if(id.StartsWith("social:",StringComparison.Ordinal))return DispatchScoped(g,modal,()=>g.Social.HandleModalAsync(modal));
+        return id.StartsWith("panel:",StringComparison.Ordinal)?DispatchScoped(g,modal,()=>Guard(g,modal,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleModalAsync(modal)),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
     }
+    private Task DispatchScoped(GuildRuntime g,SocketInteraction i,Func<Task> handler,bool external=false)=>dispatcher.DispatchAsync(i,async()=>{
+        var privacy=i is SocketSlashCommand slash&&slash.Data.Name=="prywatnosc"||i is SocketMessageComponent pc&&pc.Data.CustomId.StartsWith("privacy:",StringComparison.Ordinal)||i is SocketModal pm&&pm.Data.CustomId.StartsWith("privacy:",StringComparison.Ordinal);
+        if(g.Erasure.Pending(i.User.Id)&&!privacy){await i.RespondAsync("Usunięcie danych wymaga ponowienia. Skontaktuj się z operatorem.",ephemeral:i.GuildId is not null);return;}
+        ulong? origin=i switch{SocketMessageComponent c=>c.Message?.Id,SocketModal m=>m.Message?.Id,_=>i.Id};
+        // A public vote card is a new deliberate vote, not an old personal draft.
+        if(i is SocketMessageComponent vote&&vote.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))origin=i.Id;
+        if(!g.Store.AllowsPersonalInteraction(i.User.Id,origin)){
+            await i.RespondAsync("Ten panel pochodzi sprzed usunięcia danych. Otwórz nowy przez /oaza.",ephemeral:i.GuildId is not null,allowedMentions:AllowedMentions.None);return;
+        }
+        await handler();
+    },external);
     private async Task RejectGuild(SocketInteraction interaction)
     {
         try{await interaction.RespondAsync("Bot nie jest skonfigurowany dla tego serwera.",ephemeral:interaction.GuildId is not null);}catch(Exception ex){logger.LogWarning(ex,"Could not reject unknown guild");}
@@ -117,7 +130,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                         .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(SocialFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).ToArray());
+                        .Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).Append(PrivacyFeature.PanelCommand().Build()).ToArray());
                     g.State.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
@@ -129,19 +142,20 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     private Task OnCommandAsync(SocketSlashCommand command)
     {
         var g=registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
-        if(command.Data.Name=="moje-dane")return dispatcher.DispatchAsync(command,()=>g.Privacy.ExportAsync(command),true);
-        if(command.Data.Name=="uprawnienia")return dispatcher.DispatchAsync(command,()=>g.Access.OpenAsync(command));
-        if(SocialFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Social.OpenAsync(command),command.Data.Name is "konkursy" or "statystyki-oazy");
-        if(CatalogFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>g.Catalog.HandleCommandAsync(command),true);
-        if(PanelFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>g.Panels.OpenAsync(command)));
-        if(command.Data.Name=="autothread")return dispatcher.DispatchAsync(command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>HandleCommandAsync(g,command)));
-        if(CommunityFeature.IsCommand(command.Data.Name))return dispatcher.DispatchAsync(command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>g.Community.HandleCommandAsync(command)));
+        if(command.Data.Name=="prywatnosc")return DispatchScoped(g,command,()=>g.Privacy.OpenAsync(command));
+        if(command.Data.Name=="moje-dane")return DispatchScoped(g,command,()=>g.Privacy.ExportAsync(command),true);
+        if(command.Data.Name=="uprawnienia")return DispatchScoped(g,command,()=>g.Access.OpenAsync(command));
+        if(SocialFeature.IsCommand(command.Data.Name))return DispatchScoped(g,command,()=>g.Social.OpenAsync(command),command.Data.Name is "konkursy" or "statystyki-oazy");
+        if(CatalogFeature.IsCommand(command.Data.Name))return DispatchScoped(g,command,()=>g.Catalog.HandleCommandAsync(command),true);
+        if(PanelFeature.IsCommand(command.Data.Name))return DispatchScoped(g,command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>g.Panels.OpenAsync(command)));
+        if(command.Data.Name=="autothread")return DispatchScoped(g,command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>HandleCommandAsync(g,command)));
+        if(CommunityFeature.IsCommand(command.Data.Name))return DispatchScoped(g,command,()=>Guard(g,command,FeatureAccessService.CommandAccess(command.Data.Name),()=>g.Community.HandleCommandAsync(command)));
         return Task.CompletedTask;
     }
     private async Task Guard(GuildRuntime g,SocketInteraction i,OperationAccess operation,Func<Task> next)
     {
         var member=i.User as IGuildUser;
-        var decision=member is null||i.GuildId!=g.Settings.GuildId?new AccessDecision(false,"Brak dostępu."):FeatureAccessService.Authorize(g.Store.ReadAccess(),operation,member.RoleIds,FeatureAccessService.IsAdmin(member));
+        var decision=member is null||i.GuildId!=g.Settings.GuildId?new AccessDecision(false,"Brak dostępu."):FeatureAccessService.Authorize(g.Store.ReadAccess(),operation,member.RoleIds,FeatureAccessService.IsAdmin(member),g.Store.ReadIntegrations().Get(IntegrationSlot.ClubOrganizerRole));
         if(!decision.Allowed){await i.RespondAsync(decision.Message,ephemeral:true,allowedMentions:AllowedMentions.None);return;}
         await next();
     }
