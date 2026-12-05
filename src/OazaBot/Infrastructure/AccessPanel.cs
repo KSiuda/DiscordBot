@@ -63,7 +63,7 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
             if(a.Length==2&&a[0]=="roles"){
                 var f=ParseFeature(a[1]);
                 var m=new ModalBuilder().WithCustomId(Id(u,"setroles."+f)).WithTitle("Role — "+FeatureAccessService.Label(f))
-                    .AddSelectMenu("Role Discord (1–25)","roles",type:ComponentType.RoleSelect,minValues:1,maxValues:25);
+                    .AddSelectMenu("Role uprawniające do dostępu","roles",type:ComponentType.RoleSelect,minValues:1,maxValues:25);
                 await c.RespondWithModalAsync(m.Build());return;
             }
             throw new ArgumentException("Nieaktualny panel. Otwórz /uprawnienia ponownie.");
