@@ -238,4 +238,36 @@ public sealed class ConnectedContentTests
         var op=FeatureAccessService.PanelAccess(route);
         Assert.True(op.Known);Assert.Equal(Feature.Library,op.Feature);Assert.False(op.AdminOnly);
     }
+
+    [Fact]
+    public void PostCardReservationRequiresOptInAndBlocksDuplicatePublication()
+    {
+        var s=new ServerIntegrations();s.Set(IntegrationSlot.BuddyRead,10);
+        var link=new BookPostLink(IntegrationSlot.BuddyRead,1,10,20,ConnectedBook.Create("Title","Author"));
+        ConnectedContentRules.Link(s,link,1);
+        var p=new PostCardReservation(1,20,ConnectedContentService.Fingerprint(link),"token");
+        Assert.False(PostCardRules.Reserve(s,p));
+        s.Club=s.Club.Set(ClubOption.ThreadBookCards,"1");
+        Assert.False(s.Club.AuthorBookLinks);
+        Assert.True(PostCardRules.Reserve(s,p));
+        Assert.False(PostCardRules.Reserve(s,p));
+        Assert.Throws<ArgumentException>(()=>ConnectedContentRules.Unlink(s,1,20));
+        var copy=s.Snapshot();Assert.Equal(p,copy.PendingPostCards[20]);
+        Assert.True(PostCardRules.Complete(s,p,123));
+        Assert.False(PostCardRules.Reserve(s,p));
+        Assert.Equal(p.Marker,PostCardRules.Marker(s.PostCards[20]));
+        Assert.True(ConnectedContentRules.Unlink(s,1,20));
+        Assert.False(PostCardRules.Eligible(s,p));
+        Assert.Equal(123UL,s.PostCards[20].MessageId);
+        Assert.False(PostCardRules.IsOwned(p.Marker,100,101,new[]{p.Marker}));
+        Assert.True(PostCardRules.IsOwned(p.Marker,100,100,new[]{p.Marker}));
+    }
+    [Theory]
+    [InlineData(true,true,false,10UL,10UL,true)]
+    [InlineData(true,true,true,10UL,20UL,true)]
+    [InlineData(true,true,false,10UL,20UL,false)]
+    [InlineData(false,true,true,10UL,10UL,false)]
+    [InlineData(true,false,true,10UL,10UL,false)]
+    public void PostCardPublicationRequiresOwnerOrAdminAndOptIn(bool enabled,bool library,bool admin,ulong actor,ulong owner,bool expected)
+        =>Assert.Equal(expected,PostCardRules.CanPublish(enabled,library,admin,actor,owner));
 }

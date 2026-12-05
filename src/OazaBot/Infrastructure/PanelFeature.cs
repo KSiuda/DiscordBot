@@ -123,6 +123,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             b.WithButton("Opcjonalne funkcje",Id(user.Id,"nav","cluboptions"),row:1);
             b.WithButton("Powiąż post z książką",Id(user.Id,"nav","integrationlink"),row:2);
             b.WithButton("Usuń powiązanie",Id(user.Id,"nav","integrationunlink"),row:2);
+            b.WithButton("Odzyskaj kartę postu",Id(user.Id,"nav","integrationpostcard"),row:2);
         }else if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
             description=route=="admin"?AdminSummary(user):route=="help"?BotHelp.Build(store.ReadAccess(),((IGuildUser)user).RoleIds,Admin(user)):await HomeSummary(user);
@@ -220,6 +221,12 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             var p=Parse(component.Data.CustomId);
             if(!Authorized(component,out var user)||!Owner(p,user)){await component.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            if(p[2]=="nav"&&p[3]=="integrationpostcard"){
+                if(!Admin(user))throw new ArgumentException("Brak dostępu.");
+                await component.RespondWithModalAsync(new ModalBuilder().WithTitle("Odzyskaj kartę postu").WithCustomId(Id(user.Id,"modal","integrations.postcard"))
+                    .AddTextInput("Odnośnik do postu","url",maxLength:200)
+                    .AddTextInput("ID wiadomości lub USUŃ po sprawdzeniu","value",maxLength:20).Build());return;
+            }
             if(p[2]=="nav"&&p[3] is "integrationlink" or "integrationunlink"){
                 if(!Admin(user))throw new ArgumentException("Brak dostępu.");
                 var link=p[3]=="integrationlink";
@@ -294,6 +301,14 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
                 await ClubOptions.ChangeAsync(store,user.Id,option,value.Trim());
                 var (e,c)=await Render(user,"cluboptions","Zapisano ustawienie.");
+                await Finish(modal,e,c);return;
+            }
+            if(p[3]=="integrations.postcard"){
+                if(!Admin(user))throw new ArgumentException("Brak dostępu.");
+                string Get(string key)=>modal.Data.Components.SingleOrDefault(x=>x.CustomId==key)?.Value?.Trim()??"";
+                await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
+                var message=await _postCards.RecoverAsync(user,Get("url"),Get("value"));
+                var (e,c)=await Render(user,"integrations",message);
                 await Finish(modal,e,c);return;
             }
             if(p[3] is "integrations.link" or "integrations.unlink"){

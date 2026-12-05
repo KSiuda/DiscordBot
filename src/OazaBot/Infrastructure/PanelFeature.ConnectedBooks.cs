@@ -5,6 +5,36 @@ namespace OazaBot.Infrastructure;
 
 public sealed partial class PanelFeature
 {
+    private readonly PostCardPublisher _postCards=new(store,settings.GuildId);
+    public const string PublishPostCardCommand="Opublikuj kartę książki";
+    public static MessageCommandBuilder PublishConnectedBookCommand()=>new MessageCommandBuilder().WithName(PublishPostCardCommand);
+    public async Task OpenPostCardPublishAsync(SocketMessageCommand command)
+    {
+        try{
+            if(!Authorized(command,out var user)||command.Data.Name!=PublishPostCardCommand||
+                command.Data.Message.Channel is not SocketThreadChannel thread||thread.Guild.Id!=user.Guild.Id)
+                throw new ArgumentException("Użyj tej aplikacji w istniejącym powiązanym poście.");
+            var link=_postCards.RequirePublishable(user,thread.Id);
+            var b=Back(user,"books").WithButton("Opublikuj / odśwież",Uid(user,"publishpost."+thread.Id+"."+ConnectedContentService.Fingerprint(link)),ButtonStyle.Success,row:0);
+            await command.RespondAsync(embed:EmbedFor("📚 Karta książki",$"**{link.Book.Title}** — {link.Book.Author}\n\nPotwierdź publikację widoczną dla uczestników tego wątku. Bot nie zmieni treści Twojego postu."),components:PanelRows.Build(b),ephemeral:true,allowedMentions:AllowedMentions.None);
+        }catch(Exception ex){await Error(command,ex);}
+    }
+    public async Task OpenPublicPostCardAsync(SocketMessageComponent component)
+    {
+        try{
+            if(!Authorized(component,out var user))throw new ArgumentException("Brak dostępu.");
+            var p=component.Data.CustomId.Split(':');
+            if(p.Length!=3||!ulong.TryParse(p[1],out var id)||p[2].Length!=24||component.Channel.Id!=id)
+                throw new ArgumentException("Nieaktualna karta.");
+            var s=store.ReadIntegrations();
+            if(!s.Club.ThreadBookCards||!s.PostCards.TryGetValue(id,out var card)||card.GuildId!=user.Guild.Id||card.ThreadId!=id||
+                card.MessageId!=component.Message.Id||!PostCardRules.IsOwned(PostCardRules.Marker(card),user.Guild.CurrentUser.Id,component.Message.Author.Id,component.Message.Embeds.Select(x=>x.Footer?.Text)))
+                throw new ArgumentException("Karta jest niedostępna.");
+            var link=ConnectedContentService.ReadablePost(store,user,id,p[2]);
+            var (embed,components)=ReadablePostPanel(user,link);
+            await component.RespondAsync(embed:embed,components:components,ephemeral:true,allowedMentions:AllowedMentions.None);
+        }catch(Exception ex){await Error(component,ex);}
+    }
     public const string LinkMessageCommand="Powiąż post z książką";
     public const string ViewBookMessageCommand="Zobacz książkę w poście";
     public static MessageCommandBuilder ViewConnectedBookCommand()=>new MessageCommandBuilder().WithName(ViewBookMessageCommand);
@@ -72,6 +102,12 @@ public sealed partial class PanelFeature
     }
     private async Task<bool> HandleConnectedPostAsync(SocketMessageComponent component,SocketGuildUser user,string[] a)
     {
+        if(a[0]=="publishpost"){
+            if(a.Length!=3||!ulong.TryParse(a[1],out var postId)||postId==0||a[2].Length!=24)throw new ArgumentException("Otwórz aktualny panel.");
+            await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
+            var result=await _postCards.PublishAsync(user,postId,a[2]);
+            await Result(component,user,"books",result);return true;
+        }
         if(a[0]=="discussionshelf"){
             if(a.Length!=1)throw new ArgumentException("Otwórz aktualny panel.");
             await ShelfDiscussionsAsync(component,user,component.Data.Values.SingleOrDefault()??"",0);return true;

@@ -48,6 +48,7 @@ public static class ConnectedContentRules
     public static void Link(ServerIntegrations settings,BookPostLink link,ulong guildId)
     {
         if(!IsCurrent(settings,link,guildId))throw new ArgumentException("Forum nie jest już powiązane z tą integracją.");
+        if(settings.PendingPostCards.ContainsKey(link.ThreadId))throw new ArgumentException("Najpierw odzyskaj publikację karty postu.");
         var book=ConnectedBook.Create(link.Book.Title,link.Book.Author,link.Book.Isbn);
         var normalized=link with{Book=book};
         if(settings.BookPosts.TryGetValue(link.ThreadId,out var previous)){
@@ -58,7 +59,11 @@ public static class ConnectedContentRules
         settings.BookPosts.Add(link.ThreadId,normalized);
     }
     public static bool Unlink(ServerIntegrations settings,ulong guildId,ulong threadId)
-        =>settings.BookPosts.TryGetValue(threadId,out var link)&&link.GuildId==guildId&&settings.BookPosts.Remove(threadId);
+    {
+        if(!settings.BookPosts.TryGetValue(threadId,out var link)||link.GuildId!=guildId)return false;
+        if(settings.PendingPostCards.ContainsKey(threadId))throw new ArgumentException("Najpierw odzyskaj publikację karty postu.");
+        return settings.BookPosts.Remove(threadId);
+    }
 
     // Book forum permissions must be checked again when rendering these candidates for a member.
     public static BookPostLink[] Candidates(ServerIntegrations settings,ulong guildId,string title,string author,string? isbn=null)

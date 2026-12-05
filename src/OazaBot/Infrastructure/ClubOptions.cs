@@ -1,10 +1,10 @@
 namespace OazaBot.Infrastructure;
 
 // Defaults preserve the legacy club. Every new public automation is opt-in.
-public enum ClubOption { CandidateCards, MeetingPoll, MonthlyCard, AutoRefreshCard, WinnerCooldown, ProposalLimit, LinkedDiscovery, ClubDm, NativeVoiceEvent, MeetingAnnouncements, MeetingReminderMinutes, ReadingArchive, AutoArchiveReading, PublishArchive, AuthorBookLinks, MatchBookEditions, PostLibraryShortcut, ShelfDiscussionDiscovery }
+public enum ClubOption { CandidateCards, MeetingPoll, MonthlyCard, AutoRefreshCard, WinnerCooldown, ProposalLimit, LinkedDiscovery, ClubDm, NativeVoiceEvent, MeetingAnnouncements, MeetingReminderMinutes, ReadingArchive, AutoArchiveReading, PublishArchive, AuthorBookLinks, MatchBookEditions, PostLibraryShortcut, ShelfDiscussionDiscovery, ThreadBookCards }
 public sealed record ClubOptionDefinition(ClubOption Option,string Label,bool Numeric=false,int Maximum=30);
 public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=false,bool MonthlyCard=false,bool AutoRefreshCard=false,
-    bool WinnerCooldown=false,int ProposalLimit=5,bool LinkedDiscovery=false,bool ClubDm=true,bool NativeVoiceEvent=false,bool MeetingAnnouncements=false,int MeetingReminderMinutes=0,bool ReadingArchive=false,bool AutoArchiveReading=false,bool PublishArchive=false,bool AuthorBookLinks=false,bool MatchBookEditions=false,bool PostLibraryShortcut=false,bool ShelfDiscussionDiscovery=false)
+    bool WinnerCooldown=false,int ProposalLimit=5,bool LinkedDiscovery=false,bool ClubDm=true,bool NativeVoiceEvent=false,bool MeetingAnnouncements=false,int MeetingReminderMinutes=0,bool ReadingArchive=false,bool AutoArchiveReading=false,bool PublishArchive=false,bool AuthorBookLinks=false,bool MatchBookEditions=false,bool PostLibraryShortcut=false,bool ShelfDiscussionDiscovery=false,bool ThreadBookCards=false)
 {
     public static IReadOnlyList<ClubOptionDefinition> Definitions {get;}=Array.AsReadOnly(new ClubOptionDefinition[]{
         new(ClubOption.CandidateCards,"Karty kandydatów"),
@@ -24,7 +24,8 @@ public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=fals
         new(ClubOption.AuthorBookLinks,"Powiązywanie własnych postów z książkami"),
         new(ClubOption.MatchBookEditions,"Łączenie wydań według tytułu i autora"),
         new(ClubOption.PostLibraryShortcut,"Dodawanie książek z postów do biblioteczki"),
-        new(ClubOption.ShelfDiscussionDiscovery,"Odkrywanie dyskusji według własnych półek")
+        new(ClubOption.ShelfDiscussionDiscovery,"Odkrywanie dyskusji według własnych półek"),
+        new(ClubOption.ThreadBookCards,"Publiczne karty książek w istniejących postach")
     });
     public static bool TryOption(string? raw,out ClubOption option)=>Enum.TryParse(raw,false,out option)&&Enum.IsDefined(option)&&option.ToString()==raw;
     public string Value(ClubOption option)=>option switch{
@@ -34,7 +35,7 @@ public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=fals
         ClubOption.LinkedDiscovery=>LinkedDiscovery?"1":"0",ClubOption.ClubDm=>ClubDm?"1":"0",ClubOption.NativeVoiceEvent=>NativeVoiceEvent?"1":"0",
         ClubOption.MeetingAnnouncements=>MeetingAnnouncements?"1":"0",ClubOption.MeetingReminderMinutes=>MeetingReminderMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ClubOption.ReadingArchive=>ReadingArchive?"1":"0",ClubOption.AutoArchiveReading=>AutoArchiveReading?"1":"0",ClubOption.PublishArchive=>PublishArchive?"1":"0",
-        ClubOption.AuthorBookLinks=>AuthorBookLinks?"1":"0",ClubOption.MatchBookEditions=>MatchBookEditions?"1":"0",ClubOption.PostLibraryShortcut=>PostLibraryShortcut?"1":"0",ClubOption.ShelfDiscussionDiscovery=>ShelfDiscussionDiscovery?"1":"0",
+        ClubOption.AuthorBookLinks=>AuthorBookLinks?"1":"0",ClubOption.MatchBookEditions=>MatchBookEditions?"1":"0",ClubOption.PostLibraryShortcut=>PostLibraryShortcut?"1":"0",ClubOption.ShelfDiscussionDiscovery=>ShelfDiscussionDiscovery?"1":"0",ClubOption.ThreadBookCards=>ThreadBookCards?"1":"0",
         _=>throw new ArgumentException("Nieznana opcja.")
     };
     public ClubOptions Set(ClubOption option,string value)
@@ -68,6 +69,7 @@ public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=fals
             ClubOption.MatchBookEditions=>this with{MatchBookEditions=on},
             ClubOption.PostLibraryShortcut=>this with{PostLibraryShortcut=on},
             ClubOption.ShelfDiscussionDiscovery=>this with{ShelfDiscussionDiscovery=on},
+            ClubOption.ThreadBookCards=>this with{ThreadBookCards=on},
             _=>throw new ArgumentException("Nieznana opcja.")
         };
     }
