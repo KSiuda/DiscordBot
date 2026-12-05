@@ -55,6 +55,8 @@ public sealed partial class PanelFeature
             "odlacz-wydarzenie"=>d.Meeting is not null&&d.Integrations.PendingClubEvent is null,
             "terminy" or "terminy-admin"=>d.Integrations.Club.MeetingPoll&&ClubMeetingPollRules.Current(d) is not null,
             "ankieta-termin"=>d.Integrations.PendingClubEvent is null&&d.Integrations.Club.MeetingPoll&&d.CurrentClubBook is {} book&&d.Meeting?.BookId!=book.Id&&ClubMeetingPollRules.Current(d)?.Open!=true,
+            "ogloszenie-spotkania"=>d.Integrations.Club.MeetingAnnouncements&&d.Integrations.Get(IntegrationSlot.ClubAnnouncements)!=0&&d.Meeting is {} notice&&notice.BookId==d.CurrentClubBook?.Id&&notice.Start>DateTimeOffset.UtcNow&&d.Integrations.PendingClubNotice is null,
+            "odzyskaj-ogloszenie" or "zwolnij-ogloszenie"=>d.Integrations.PendingClubNotice is not null,
             "karta-miesiaca"=>d.Integrations.Club.MonthlyCard&&d.CurrentClubBook is not null&&d.Integrations.Get(IntegrationSlot.ClubCurrentBook)!=0&&d.Integrations.PendingClubCardChannel==0,
             "odzyskaj-karte" or "zwolnij-karte"=>d.Integrations.PendingClubCardChannel!=0,
             "wyniki"=>ClubLifecycle.Phase(d) is ClubPhase.Results or ClubPhase.Reading || d.VotingOpen&&!d.HideLiveResults,
