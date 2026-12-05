@@ -30,6 +30,7 @@ public sealed class CommunityData
     public bool HideLiveResults { get; set; }
     public Proposal? CurrentClubBook { get; set; }
     public ClubMeeting? Meeting { get; set; }
+    public ClubMeetingPoll? MeetingPoll { get; set; }
     public ulong ClubDiscussionChannel { get; set; }
     public bool VotingOpen { get; set; }
     public ClubPhase? Phase { get; set; }
@@ -45,7 +46,7 @@ public sealed class CommunityData
     public Dictionary<ulong,DateTimeOffset> PersonalDataCutoffs { get; set; } = new();
     public int NextId { get; set; } = 1;
     // Records are immutable; copy collections and nested mutable history, not every record via JSON.
-    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true,bool includeBingoEntries=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,Meeting=Meeting,ClubDiscussionChannel=ClubDiscussionChannel,VotingOpen=VotingOpen,Phase=Phase,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Access=Access.Snapshot(),Integrations=Integrations.Snapshot(),AccessAudit=new(AccessAudit),PersonalDataCutoffs=new(PersonalDataCutoffs),Social=includeSocial?Social.Snapshot(includeBingoEntries):new(),NextId=NextId};
+    public CommunityData Snapshot(bool includeItems=true,bool includeSocial=true,bool includeBingoEntries=true)=>new(){EnabledChannels=new(EnabledChannels),Threads=new(Threads),Reminders=includeItems?new(Reminders):[],ReminderDeliveries=includeItems?new(ReminderDeliveries):[],Daily=Daily,Questions=new(Questions),NextQuestion=NextQuestion,Books=includeItems?new(Books):[],Proposals=new(Proposals),Votes=new(Votes),ClubSubscribers=new(ClubSubscribers),ClubNotified=new(ClubNotified),ClubPending=new(ClubPending),HideLiveResults=HideLiveResults,CurrentClubBook=CurrentClubBook,Meeting=Meeting,MeetingPoll=MeetingPoll?.Snapshot(),ClubDiscussionChannel=ClubDiscussionChannel,VotingOpen=VotingOpen,Phase=Phase,RoundId=RoundId,RoundName=RoundName,VotingDeadline=VotingDeadline,ClubHistory=ClubHistory.Select(x=>x with{Proposals=new(x.Proposals),Counts=new(x.Counts)}).ToList(),ReadingGoals=new(ReadingGoals),Access=Access.Snapshot(),Integrations=Integrations.Snapshot(),AccessAudit=new(AccessAudit),PersonalDataCutoffs=new(PersonalDataCutoffs),Social=includeSocial?Social.Snapshot(includeBingoEntries):new(),NextId=NextId};
 }
 
 // A separate versioned JSON file keeps the v0.1 channel configuration intact.
@@ -95,11 +96,11 @@ public sealed class CommunityStore
     public ClubDeliveryView? ClubDelivery(DateTimeOffset now)
     {
         var d=Volatile.Read(ref _data);
-        if(d.Access.Mode(Feature.BookClub)==AccessMode.Disabled||!d.VotingOpen||d.Proposals.Count==0||(d.VotingDeadline is {} end&&end<=now))return null;
+        if(!d.Integrations.Club.ClubDm||d.Access.Mode(Feature.BookClub)==AccessMode.Disabled||!d.VotingOpen||d.Proposals.Count==0||(d.VotingDeadline is {} end&&end<=now))return null;
         return new(d.RoundId,d.RoundName,d.Proposals.ToArray(),d.ClubSubscribers.Any(id=>d.ClubNotified.GetValueOrDefault(id)!=d.RoundId&&(!d.ClubPending.TryGetValue(id,out var job)||job.RoundId!=d.RoundId)));
     }
     public ClubNotification[] PendingClub(DateTimeOffset now,int limit){var d=Volatile.Read(ref _data);return d.ClubPending.Values.Where(j=>j.RoundId==d.RoundId&&j.Due<=now&&d.ClubSubscribers.Contains(j.Owner)).OrderBy(j=>j.Due).Take(limit).ToArray();}
-    public bool ClubJobCurrent(ClubNotification job,DateTimeOffset now){var d=Volatile.Read(ref _data);return d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>now)&&d.RoundId==job.RoundId&&d.ClubSubscribers.Contains(job.Owner)&&d.ClubPending.GetValueOrDefault(job.Owner)==job;}
+    public bool ClubJobCurrent(ClubNotification job,DateTimeOffset now){var d=Volatile.Read(ref _data);return d.Integrations.Club.ClubDm&&d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>now)&&d.RoundId==job.RoundId&&d.ClubSubscribers.Contains(job.Owner)&&d.ClubPending.GetValueOrDefault(job.Owner)==job;}
     public OperatorGuildCounts OperatorCounts()
     {
         var d=Volatile.Read(ref _data);var now=DateTimeOffset.UtcNow;

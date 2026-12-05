@@ -155,7 +155,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     private async Task Guard(GuildRuntime g,SocketInteraction i,OperationAccess operation,Func<Task> next)
     {
         var member=i.User as IGuildUser;
-        var decision=member is null||i.GuildId!=g.Settings.GuildId?new AccessDecision(false,"Brak dostępu."):FeatureAccessService.Authorize(g.Store.ReadAccess(),operation,member.RoleIds,FeatureAccessService.IsAdmin(member));
+        var decision=member is null||i.GuildId!=g.Settings.GuildId?new AccessDecision(false,"Brak dostępu."):FeatureAccessService.Authorize(g.Store.ReadAccess(),operation,member.RoleIds,FeatureAccessService.IsAdmin(member),g.Store.ReadIntegrations().Get(IntegrationSlot.ClubOrganizerRole));
         if(!decision.Allowed){await i.RespondAsync(decision.Message,ephemeral:true,allowedMentions:AllowedMentions.None);return;}
         await next();
     }

@@ -45,6 +45,7 @@ public sealed class ProductionFoundationTests
             await library.ChangeAsync(17,d=>d.Books.RemoveAll(b=>b.Id==deleted));
             await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,17,new(true,true,true,"bio"));var board=SocialRules.CreateBoard(d,"Bingo",string.Join("\n",Enumerable.Range(1,9).Select(i=>"Category "+i)),new(2026,1,1),new(2026,12,31));d.Social.BingoEntries.Add(new(board,17,0,first,"One","Author",null));return true;});
             await store.ChangeAsync(d=>{
+                d.Integrations.Club=new(MeetingPoll:true,MonthlyCard:true,ProposalLimit:1,WinnerCooldown:true,NativeVoiceEvent:true);
                 d.Integrations.Set(IntegrationSlot.BuddyRead,456);
                 d.Integrations.Set(IntegrationSlot.ClubCurrentBook,457);
                 ConnectedContentRules.Link(d.Integrations,new(IntegrationSlot.BuddyRead,guild,456,789,ConnectedBook.Create("One","Author")),guild);
@@ -68,6 +69,7 @@ public sealed class ProductionFoundationTests
             Assert.True(restored.ReadProfile(17).ShareStats);Assert.Single(restored.Read(d=>d.Social.BingoEntries,includeSocial:true));
             Assert.Single(restored.Read(d=>d.Reminders));Assert.Equal(50,restored.Read(d=>d.ReadingGoals["17:2026"]));
             Assert.Equal("Custom",restored.Read(d=>d.Threads[123].Template));
+            Assert.Equal(new ClubOptions(MeetingPoll:true,MonthlyCard:true,ProposalLimit:1,WinnerCooldown:true,NativeVoiceEvent:true),restored.ReadIntegrations().Club);
             Assert.Equal(789UL,Assert.Single(restored.ReadIntegrations().BookPosts.Values).ThreadId);
             Assert.Equal(790UL,Assert.Single(restored.ReadIntegrations().Cards.Values).MessageId);
             Assert.Equal(new ulong[]{123},new ChannelStore(path,restored).List());

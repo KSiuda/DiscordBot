@@ -138,6 +138,15 @@ public static class OperatorDashboard
                         body.Append("<option value=\"").Append(E(option.Id)).Append("\"").Append(option.Id==id?" selected":"").Append(">").Append(E(option.Name)).Append(" (").Append(E(option.Id)).Append(")</option>");
                     body.Append("</select></label><p><button type=\"submit\">Zapisz</button></p></form></section>");
                 }
+                body.Append("</div><h2>Opcjonalne funkcje</h2><div class=\"grid\">");
+                foreach(var option in ClubOptions.Definitions){
+                    var value=settings.Club.Value(option.Option);
+                    body.Append("<section><h2>").Append(E(option.Label)).Append("</h2><form method=\"post\" action=\"/admin/integrations\">").Append(Token(c,csrf))
+                        .Append("<input type=\"hidden\" name=\"guild\" value=\"").Append(E(guild.Id)).Append("\"><input type=\"hidden\" name=\"slot\" value=\"option:").Append(E(option.Option)).Append("\">");
+                    if(option.Numeric)body.Append("<input type=\"number\" name=\"target\" min=\"0\" max=\"").Append(option.Maximum).Append("\" required value=\"").Append(E(value)).Append("\">");
+                    else body.Append("<select name=\"target\"><option value=\"1\"").Append(value=="1"?" selected":"").Append(">Włączone</option><option value=\"0\"").Append(value=="0"?" selected":"").Append(">Wyłączone</option></select>");
+                    body.Append("<p><button type=\"submit\">Zapisz</button></p></form></section>");
+                }
                 body.Append("</div>");
             }
             return Html("Integracje",body.Append("<p><a class=\"button\" href=\"/admin\">Wstecz</a></p>").ToString());
@@ -148,9 +157,15 @@ public static class OperatorDashboard
             c.Features.Set<Microsoft.AspNetCore.Http.Features.IFormFeature>(new Microsoft.AspNetCore.Http.Features.FormFeature(c.Request,new Microsoft.AspNetCore.Http.Features.FormOptions{ValueCountLimit=5,ValueLengthLimit=256,KeyLengthLimit=128,MultipartBodyLengthLimit=4096,BufferBodyLengthLimit=4096}));
             try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
             var form=await c.Request.ReadFormAsync(c.RequestAborted);
-            if(!ulong.TryParse(form["guild"],out var id)||registry.Find(id) is not {} g||client.GetGuild(id) is not {} guild||
-                !ServerIntegrationRules.TrySlot(form["slot"].ToString(),out var slot)||!ulong.TryParse(form["target"],out var target))return Results.BadRequest("Nieprawidłowe powiązanie.");
+            if(!ulong.TryParse(form["guild"],out var id)||registry.Find(id) is not {} g||client.GetGuild(id) is not {} guild)return Results.BadRequest("Nieprawidłowy serwer.");
             try{
+                var key=form["slot"].ToString();
+                if(key.StartsWith("option:",StringComparison.Ordinal)){
+                    if(!ClubOptions.TryOption(key[7..],out var option))return Results.BadRequest("Nieprawidłowa opcja.");
+                    await ClubOptions.ChangeAsync(g.Store,0,option,form["target"].ToString());
+                    return Results.Redirect(Root+"/integrations");
+                }
+                if(!ServerIntegrationRules.TrySlot(key,out var slot)||!ulong.TryParse(form["target"],out var target))return Results.BadRequest("Nieprawidłowe powiązanie.");
                 // Operator authentication is independent of Discord identity; actor 0 denotes the system operator.
                 await ServerIntegrationService.SetAsync(g.Store,guild,slot,target,0);
                 return Results.Redirect(Root+"/integrations");

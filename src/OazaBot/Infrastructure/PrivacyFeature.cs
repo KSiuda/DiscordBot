@@ -12,7 +12,7 @@ public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,Lib
         Reminders=d.Reminders.Where(x=>x.Owner==owner).ToArray(),
         Deliveries=d.ReminderDeliveries.Where(x=>x.Owner==owner).ToArray(),
         ReadingGoals=d.ReadingGoals.Where(x=>x.Key.StartsWith(owner.ToString(System.Globalization.CultureInfo.InvariantCulture)+":",StringComparison.Ordinal)).ToDictionary(),
-        Club=new {Proposals=d.Proposals.Where(x=>x.Owner==owner).ToArray(),Vote=d.Votes.TryGetValue(owner,out var vote)?(int?)vote:null,Subscribed=d.ClubSubscribers.Contains(owner),PastProposals=d.ClubHistory.SelectMany(x=>x.Proposals).Where(x=>x.Owner==owner).ToArray(),CurrentProposal=d.CurrentClubBook?.Owner==owner?d.CurrentClubBook:null},
+        Club=new {MeetingAvailability=ClubMeetingPollRules.OwnAvailability(d,owner),Proposals=d.Proposals.Where(x=>x.Owner==owner).ToArray(),Vote=d.Votes.TryGetValue(owner,out var vote)?(int?)vote:null,Subscribed=d.ClubSubscribers.Contains(owner),PastProposals=d.ClubHistory.SelectMany(x=>x.Proposals).Where(x=>x.Owner==owner).ToArray(),CurrentProposal=d.CurrentClubBook?.Owner==owner?d.CurrentClubBook:null},
         BuddyGroups=d.Social.Buddies.Where(x=>x.Owner==owner).ToArray(),
         BuddyMemberships=d.Social.BuddyMembers.Where(x=>x.User==owner).ToArray(),
         BingoEntries=d.Social.BingoEntries.Where(x=>x.Owner==owner).ToArray(),

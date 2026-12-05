@@ -1,0 +1,33 @@
+# Roadmapa wydania OazaBot 1.0
+
+## Zasady produktu
+
+- Bot uzupełnia istniejący serwer, nie buduje konkurencyjnych klubów ani forów.
+- Funkcje i automatyzacje są niezależnie konfigurowalne. Nowe publikacje publiczne domyślnie wyłączone. Wyłączenie zachowuje dane; brak kanału nie oznacza publikacji w innym miejscu.
+- Uczestnictwo dobrowolne; żadnej ręcznej listy uprawnionych do głosowania ani śledzenia obecności głosowej.
+- Testy CI nie zastępują prób na rzeczywistym serwerze Discord i weryfikacji hostingu.
+
+## Kolejność
+
+1. Privacy & Data Lifecycle (#17) — weryfikacja niezależnego rejestru usunięć i odzyskiwania na hostingu.
+2. Server Integration (#18) — scalone do gałęzi prywatności, nie do produkcji.
+3. Book Club 2.0 (#19) — uprawnienia, opcje, karty, ankiety, wydarzenia, ogłoszenia, przypomnienia, archiwum i UX.
+4. Connected Books — dokończenie integracji istniejących postów, autorzy postów, uprawnienia, dopasowanie książek.
+5. Community 2.0 — odkrywanie Oazy i wizytówki czytelników.
+6. Reading Events — uzupełnianie istniejących wyzwań, bingo i aktywności.
+7. UX & QA — spójna nawigacja, uprawnienia, testy funkcjonalne i scenariusze awaryjne, migracje, próby na Discordzie i hostingu.
+8. **Documentation & User Experience — obowiązkowa bramka przed 1.0.**
+9. Wydanie OazaBot 1.0 — dopiero po zamknięciu powyższych bramek.
+
+## Bramka dokumentacyjna
+
+- Audyt całej dokumentacji repozytorium i strony: spis plików, weryfikacja względem rzeczywistej wersji, usunięcie sprzeczności oraz oznaczenie archiwalnych informacji. README jako aktualny punkt startowy, nie wieloletnia historia instrukcji.
+- Podstawowy język polski, naturalne terminy techniczne mogą pozostać angielskie. Spójne nazwy z interfejsem.
+- Przewodnik czytelnika: od pierwszego użycia po praktyczne scenariusze biblioteczki, TBR, importu, celów, klubu, odkrywania dyskusji, wyzwań, konkursów, przypomnień i prywatności. Nie tylko lista komend.
+- Przewodnik administratora i organizatora: funkcjonalny, dla nietechnicznego odbiorcy; role, delegowanie, kanały, opcjonalne moduły, pełny cykl klubu, zarządzanie automatyzacjami i rozwiązywanie problemów. Przykładowe konfiguracje minimalistyczne, klubowe i rozbudowane.
+- Dokumentacja techniczna: architektura, model danych, konfiguracja, migracje, testy, CI/CD, hosting, uprawnienia, bezpieczeństwo, prywatność, backup/restore, rejestr usunięć, ograniczenia i procedury awaryjne. Bez sekretów ani rzeczywistych danych osobowych.
+- Publiczna, mobilna sekcja dokumentacji na stronie bota, z nawigacją i wyszukiwaniem, dostępnymi ścieżkami według odbiorcy. Jedno źródło treści zamiast ręcznie utrzymywanych rozbieżnych kopii.
+- Zrzuty rzeczywistego interfejsu po finalizacji UX, na testowych danych; makiety oznaczone jako makiety, nie jako wdrożone funkcje.
+- Kryterium ukończenia: instrukcje sprawdzone krok po kroku na docelowej wersji, aktualne linki, zależności i domyślne ustawienia opisane, brak obietnic funkcji niewdrożonych. Dokumentacja sama w sobie nie jest potwierdzeniem produkcyjnego wdrożenia.
+
+Dokument planistyczny, nie instrukcja aktualnego wydania.
