@@ -12,6 +12,7 @@ public sealed record ContestWatch(ulong Channel,string Filter,string[] Seen,stri
 public sealed record ReadingTotals(int Readers,long Books,long Pages);
 public sealed class SocialData
 {
+    public List<NextReadPoll> NextReadPolls{get;set;}=[];
     public ContestWatch? ContestWatch{get;set;}
     public Dictionary<ulong,ReaderProfile> Profiles{get;set;}=[];
     public List<BuddyGroup> Buddies{get;set;}=[];
@@ -20,7 +21,7 @@ public sealed class SocialData
     public List<BingoEntry> BingoEntries{get;set;}=[];
     public List<ReadingChallenge> Challenges{get;set;}=[];
     public List<ChallengeMember> ChallengeMembers{get;set;}=[];
-    public SocialData Snapshot(bool includeEntries=true)=>new(){ContestWatch=ContestWatch is {} watch?watch with{Seen=[..watch.Seen]}:null,Profiles=new(Profiles),Buddies=new(Buddies),BuddyMembers=new(BuddyMembers),Boards=Boards.Select(x=>x with{Categories=[..x.Categories]}).ToList(),BingoEntries=includeEntries?new(BingoEntries):[],Challenges=new(Challenges),ChallengeMembers=new(ChallengeMembers)};
+    public SocialData Snapshot(bool includeEntries=true)=>new(){NextReadPolls=NextReadPolls.Select(x=>x.Snapshot()).ToList(),ContestWatch=ContestWatch is {} watch?watch with{Seen=[..watch.Seen]}:null,Profiles=new(Profiles),Buddies=new(Buddies),BuddyMembers=new(BuddyMembers),Boards=Boards.Select(x=>x with{Categories=[..x.Categories]}).ToList(),BingoEntries=includeEntries?new(BingoEntries):[],Challenges=new(Challenges),ChallengeMembers=new(ChallengeMembers)};
 }
 public static class SocialRules
 {

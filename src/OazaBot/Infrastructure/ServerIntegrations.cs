@@ -8,7 +8,7 @@ public enum IntegrationSlot
 {
     ClubAnnouncements, ClubCurrentBook, ClubArchive, ClubDiscussion, ClubVoice,
     ClubMemberRole, ClubOrganizerRole, BuddyRead, Reviews, BookDiscussions,
-    Challenges, Tbr, LiteraryContests, BookJournal, DailyQuestion
+    Challenges, Tbr, LiteraryContests, BookJournal, DailyQuestion, NextRead
 }
 public enum IntegrationKind { Text, Forum, Voice, Role }
 public sealed record IntegrationDefinition(IntegrationSlot Slot,string Label,IntegrationKind Kind,bool Publishes=false);
@@ -50,7 +50,8 @@ public static class ServerIntegrationRules
         new(IntegrationSlot.Tbr,"TBR — forum",IntegrationKind.Forum),
         new(IntegrationSlot.LiteraryContests,"Konkursy literackie",IntegrationKind.Text,true),
         new(IntegrationSlot.BookJournal,"Dziennik czytelniczy",IntegrationKind.Text),
-        new(IntegrationSlot.DailyQuestion,"Pytanie dnia",IntegrationKind.Text,true)
+        new(IntegrationSlot.DailyQuestion,"Pytanie dnia",IntegrationKind.Text,true),
+        new(IntegrationSlot.NextRead,"Pick My Next Read",IntegrationKind.Text)
     });
     public static IntegrationDefinition Definition(IntegrationSlot slot)=>Definitions.SingleOrDefault(x=>x.Slot==slot)
         ??throw new ArgumentException("Nieznany rodzaj integracji.");

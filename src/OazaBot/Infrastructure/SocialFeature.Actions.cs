@@ -7,7 +7,7 @@ public sealed partial class SocialFeature
     public async Task HandleAsync(SocketMessageComponent c){
         try{
             var u=Authorize(c);var parts=c.Data.CustomId.Split(':');if(parts.Length!=3||parts[1]!=u.Id.ToString())throw new ArgumentException("To nie Twój panel.");
-            var a=parts[2].Split('.');var v=c.Data.Values?.SingleOrDefault()??"";
+            var a=parts[2].Split('.');var v=a[0]=="nextpick"?"":c.Data.Values?.SingleOrDefault()??"";
             if(a[0]=="close"){await Ack(c);await c.DeleteOriginalResponseAsync();return;}
             Require(u,a);
             switch(a[0]){
@@ -101,6 +101,18 @@ public sealed partial class SocialFeature
                         SocialRules.SetProfile(d.Social,u.Id,p with{ShareReadingTrends=a[1]=="1"});return true;});
                     if(store.ReadIntegrations().Club.ReadingTrends&&FeatureAccessService.Evaluate(store.ReadAccess(),Feature.CommunityStatistics,(IGuildUser)u).Allowed)await ReadingTrendsMenu(c,u);
                     else await ProfileSettings(c,u);break;}
+                case "nextlist":await NextReadHome(c,u,Num(a[1]));break;
+                case "nextcreate":await NextReadCreate(c,u,Num(a[1]));break;
+                case "nextpick":await NextReadSave(c,u,UserId(a[1]));break;
+                case "nextopen":await NextReadDetail(c,u,Num(v));break;
+                case "nextvote":await NextReadChange(c,u,Num(a[1]),"vote",Num(v));break;
+                case "nextwithdraw":await NextReadChange(c,u,Num(a[1]),"vote");break;
+                case "nextclose":await NextReadChange(c,u,Num(a[1]),"close");break;
+                case "nextdelete":{
+                    RequirePoll(u,store.ReadSocial(x=>x),Num(a[1]),true);
+                    await Show(c,"Usuń głosowanie","Usunąć kandydatów i wszystkie głosy? Tej operacji nie można cofnąć.",Back(u,"nextlist.0").WithButton("Usuń",Id(u,"nextdeleteyes."+a[1]),ButtonStyle.Danger,row:0));break;}
+                case "nextdeleteyes":await NextReadChange(c,u,Num(a[1]),"delete");break;
+                case "nextstart":await NextReadStart(c,u,Num(a[1]),Num(v));break;
                 case "reroll":await Tbr(c,u,Num(a[1]));break;
                 case "startbook":await library.ChangeAsync(u.Id,d=>{int k=d.Books.FindIndex(x=>x.Id==Num(a[1])&&x.Status=="planowana");if(k<0)throw new ArgumentException("Książka nie jest już na TBR.");d.Books[k]=d.Books[k] with{Status="czytana",Progress=0};return true;});await Show(c,"📚 Miłego czytania!","Książka przeniesiona na półkę Czytam.",Back(u));break;
                 case "unwatch":RequireAdmin(u);await store.ChangeAuditedAsync(u.Id,"Wyłączono ogłoszenia konkursów","konkursy",d=>{d.Social.ContestWatch=null;return true;},social:true);await Contests(c,u,"all",0);break;

@@ -15,14 +15,14 @@ public static class SocialPartitions
     public static Dictionary<string,string> Encode(SocialData data)=>new(){
         ["profiles"]=EncodeValue(data.Profiles),["buddy"]=EncodeValue(new BuddyPart(data.Buddies,data.BuddyMembers)),
         ["boards"]=EncodeValue(data.Boards),["challenges"]=EncodeValue(new ChallengePart(data.Challenges,data.ChallengeMembers)),
-        ["contests"]=EncodeValue(data.ContestWatch)
+        ["contests"]=EncodeValue(data.ContestWatch),["nextread"]=EncodeValue(data.NextReadPolls)
     };
     public static SocialData Decode(IReadOnlyDictionary<string,string> parts)
     {
-        if(parts.Count!=5)throw new InvalidDataException("Unknown or incomplete social partitions.");
+        if(parts.Count!=5&&(parts.Count!=6||!parts.ContainsKey("nextread")))throw new InvalidDataException("Unknown or incomplete social partitions.");
         var buddy=Read<BuddyPart>(parts,"buddy")??throw new InvalidDataException("Invalid buddy partition.");
         var challenge=Read<ChallengePart>(parts,"challenges")??throw new InvalidDataException("Invalid challenge partition.");
-        return new(){Profiles=Read<Dictionary<ulong,ReaderProfile>>(parts,"profiles")??throw new InvalidDataException("Invalid profiles."),
+        return new(){NextReadPolls=parts.ContainsKey("nextread")?Read<List<NextReadPoll>>(parts,"nextread")??throw new InvalidDataException("Invalid next-read polls."):[],Profiles=Read<Dictionary<ulong,ReaderProfile>>(parts,"profiles")??throw new InvalidDataException("Invalid profiles."),
             Buddies=buddy.Groups,BuddyMembers=buddy.Members,Boards=Read<List<BingoBoard>>(parts,"boards")??throw new InvalidDataException("Invalid boards."),
             Challenges=challenge.Groups,ChallengeMembers=challenge.Members,ContestWatch=Read<ContestWatch?>(parts,"contests")};
     }
@@ -33,13 +33,14 @@ public static class SocialPartitions
         if(!before.Buddies.SequenceEqual(after.Buddies)||!before.BuddyMembers.SequenceEqual(after.BuddyMembers))changed["buddy"]=EncodeValue(new BuddyPart(after.Buddies,after.BuddyMembers));
         if(!before.Boards.SequenceEqual(after.Boards,new BoardComparer()))changed["boards"]=EncodeValue(after.Boards);
         if(!before.Challenges.SequenceEqual(after.Challenges)||!before.ChallengeMembers.SequenceEqual(after.ChallengeMembers))changed["challenges"]=EncodeValue(new ChallengePart(after.Challenges,after.ChallengeMembers));
+        if(EncodeValue(before.NextReadPolls)!=EncodeValue(after.NextReadPolls))changed["nextread"]=EncodeValue(after.NextReadPolls);
         var a=before.ContestWatch;var b=after.ContestWatch;
         if(a is null?b is not null:b is null||a.Channel!=b.Channel||a.Filter!=b.Filter||a.Revision!=b.Revision||!a.Seen.SequenceEqual(b.Seen))changed["contests"]=EncodeValue(b);
         return changed;
     }
     private sealed class BoardComparer:IEqualityComparer<BingoBoard>
     {
-        public bool Equals(BingoBoard? a,BingoBoard? b)=>ReferenceEquals(a,b)||a is not null&&b is not null&&a.Id==b.Id&&a.Name==b.Name&&a.Start==b.Start&&a.End==b.End&&a.Closed==b.Closed&&a.Categories.SequenceEqual(b.Categories);
+        public bool Equals(BingoBoard? a,BingoBoard? b)=>ReferenceEquals(a,b)||a is not null&&b is not null&&a.Id==b.Id&&a.Name==b.Name&&a.Start==b.Start&&a.End==b.End&&a.Closed==b.Closed&&a.Theme==b.Theme&&a.Categories.SequenceEqual(b.Categories);
         public int GetHashCode(BingoBoard obj)=>obj.Id;
     }
 }

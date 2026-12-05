@@ -9,6 +9,8 @@ public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,Lib
     public static SlashCommandBuilder PanelCommand()=>new SlashCommandBuilder().WithName("prywatnosc").WithDescription("Prywatność, eksport i usuwanie własnych danych");
     public static object SelectOwn(CommunityData d,ulong owner)=>new {
         Profile=d.Social.Profiles.GetValueOrDefault(owner),
+        NextReadPolls=d.Social.NextReadPolls.Where(x=>x.Owner==owner).Select(x=>new {x.Id,x.Channel,x.Deadline,x.Choices,x.Closed}).ToArray(),
+        NextReadVotes=d.Social.NextReadPolls.Where(x=>x.Votes.ContainsKey(owner)).Select(x=>new {Poll=x.Id,Book=x.Votes[owner]}).ToArray(),
         Reminders=d.Reminders.Where(x=>x.Owner==owner).ToArray(),
         Deliveries=d.ReminderDeliveries.Where(x=>x.Owner==owner).ToArray(),
         ReadingGoals=d.ReadingGoals.Where(x=>x.Key.StartsWith(owner.ToString(System.Globalization.CultureInfo.InvariantCulture)+":",StringComparison.Ordinal)).ToDictionary(),
@@ -37,7 +39,7 @@ public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,Lib
     private SocketGuildUser Own(SocketInteraction i)=>i.GuildId==settings.GuildId&&i.User is SocketGuildUser u?u:throw new ArgumentException("Brak dostępu.");
     private static string Id(ulong owner,string key)=>$"privacy:{owner}:{key}";
     public static readonly (PersonalDataCategories Flag,string Label)[] Categories=[
-        (PersonalDataCategories.Library,"Biblioteczka, cele i kopie książek w bingo"),(PersonalDataCategories.Profile,"Profil i zgody"),(PersonalDataCategories.Reminders,"Przypomnienia prywatne"),(PersonalDataCategories.Bingo,"Bingo"),(PersonalDataCategories.Buddy,"Buddy Read"),(PersonalDataCategories.Challenges,"Wyzwania"),(PersonalDataCategories.Club,"Klub książki")];
+        (PersonalDataCategories.Library,"Biblioteczka, cele, bingo i głosy TBR"),(PersonalDataCategories.Profile,"Profil i zgody"),(PersonalDataCategories.Reminders,"Przypomnienia prywatne"),(PersonalDataCategories.Bingo,"Bingo"),(PersonalDataCategories.Buddy,"Buddy Read"),(PersonalDataCategories.Challenges,"Wyzwania"),(PersonalDataCategories.Club,"Klub książki")];
     public static PersonalDataCategories ParseCategories(IEnumerable<string> values)
     {
         PersonalDataCategories categories=0;
