@@ -5,7 +5,7 @@ public sealed class ClubMeetingPollTests
 {
     private static readonly DateTimeOffset Now=new(2026,12,5,12,0,0,TimeSpan.Zero);
     private static readonly TimeZoneInfo Zone=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-    private static CommunityData Data()=>new(){CurrentClubBook=new(1,10,"Selected","Author")};
+    private static CommunityData Data()=>new(){CurrentClubBook=new(1,10,"Selected","Author"),Integrations=new(){Club=new(MeetingPoll:true)}};
     private static ClubMeetingPoll Open(CommunityData d)=>ClubMeetingPollRules.Create(d,"2026-12-19 18:00\n2026-12-20 18:00\n2026-12-21 19:00",Zone,Now);
 
     [Fact]
