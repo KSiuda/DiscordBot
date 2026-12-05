@@ -129,7 +129,7 @@ public static class FeatureAccessService
             "directoryconsent" or "commonconsent" or "trendconsent" when a.Length==2&&a[1]=="0"=>null,
             "profile" or "bio" or "reader" or "readerpage" or "privacy" or "cardedit" or "directory" or "directoryread" or "directorypage" or "directoryconsent" or "common" or "commonreader" or "commonpage" or "commonconsent"=>Feature.ReaderProfile,
             "buddy" or "buddypage" or "buddycreate" or "buddyselect" or "buddyjoin" or "buddyleave" or "buddyprogress" or "progressvalue" or "buddythread"=>Feature.BuddyRead,
-            "bingo" or "bingopage" or "boardselect" or "board" or "boardcreate" or "cell" or "clearcell" or "graphic"=>Feature.Bingo,
+            "bingo" or "bingopage" or "bingofilter" or "bingofilterpage" or "boardtemplates" or "boardtemplate" or "boardadvanced" or "boardselect" or "board" or "boardcreate" or "cell" or "clearcell" or "graphic"=>Feature.Bingo,
             "challenge" or "challengepage" or "challengefilter" or "challengefilterpage" or "challengeadvanced" or "challengecreate" or "challengeselect" or "challengejoin" or "challengeleave"=>Feature.Challenges,
             "contest" or "contestpage" or "contestfilter" or "contestselect" or "contestrem" or "watch" or "unwatch"=>Feature.LiteraryContests,
             "stats" or "stat" or "trendsmenu" or "trends" or "trendconsent"=>Feature.CommunityStatistics,

@@ -38,16 +38,19 @@ public sealed partial class SocialFeature
     }
     private async Task PickBook(SocketInteraction i,SocketGuildUser u,string mode,int board,int cell,int page){
         var books=await library.ReadAsync(u.Id,d=>d.Books.OrderByDescending(x=>x.Id).ToArray());
-        if(mode=="bingo"){var b=store.ReadSocial(d=>SocialRules.Board(d.Social,board));books=books.Where(x=>SocialRules.FinishedIn(x,b.Start,b.End)).ToArray();}
+        if(mode=="bingo"){var (b,entries)=store.ReadBingo(board,u.Id);books=BingoV2Rules.AvailableBooks(b,u.Id,cell,books,entries,Today);}
         var parent=mode=="bingo"?"board."+board:"buddy";var buttons=Back(u,parent);
         page=Page(buttons,u,$"pick.{mode}.{board}.{cell}",page,books.Length);
         Select(buttons,u,$"pickbook.{mode}.{board}.{cell}","Wybierz książkę",books.Skip(page*20).Take(20).Select(x=>(x.Title,x.Id.ToString(),(string?)x.Author)));
         await Show(i,"📚 Wybierz książkę",books.Length==0?"Brak pasujących książek. Dodaj książkę w biblioteczce.":$"{books.Length} książek • strona {page+1}",buttons);
     }
-    private async Task Boards(SocketInteraction i,SocketGuildUser u,int page){
-        var list=store.ReadSocial(d=>d.Social.Boards.OrderByDescending(x=>x.Id).ToArray());var b=Back(u);
-        page=Page(b,u,"bingopage",page,list.Length);Select(b,u,"boardselect","Wybierz planszę",list.Skip(page*20).Take(20).Select(x=>(x.Name,x.Id.ToString(),(string?)$"{Day(x.Start)} – {Day(x.End)}")));
-        if(Admin(u))b.WithButton("Nowa plansza",Id(u,"boardcreate"),ButtonStyle.Success,row:1);
+    private async Task Boards(SocketInteraction i,SocketGuildUser u,int page,string filter="all"){
+        var advanced=store.ReadIntegrations().Club.AdvancedBingo;
+        if(!advanced&&filter!="all")throw new ArgumentException("Rozbudowane filtry są wyłączone.");
+        var list=store.ReadSocial(d=>BingoV2Rules.Filter(d.Social.Boards,filter,Today));var b=Back(u);
+        if(advanced)Select(b,u,"bingofilter","Filtr: "+(filter switch{"active"=>"Aktywne","upcoming"=>"Nadchodzące","ended"=>"Zakończone",_=>"Wszystkie"}),new[]{("Wszystkie","all",(string?)null),("Aktywne","active",null),("Nadchodzące","upcoming",null),("Zakończone","ended",null)},2);
+        page=Page(b,u,advanced?"bingofilterpage."+filter:"bingopage",page,list.Length);Select(b,u,"boardselect","Wybierz planszę",list.Skip(page*20).Take(20).Select(x=>(x.Name,x.Id.ToString(),(string?)$"{Day(x.Start)} – {Day(x.End)}")));
+        if(Admin(u)){b.WithButton("Nowa plansza",Id(u,"boardcreate"),ButtonStyle.Success,row:1);if(advanced)b.WithButton("Szablony i własny okres",Id(u,"boardtemplates"),ButtonStyle.Primary,row:1);}
         await Show(i,"🎲 Bingo",list.Length==0?"Nie ma jeszcze plansz. Organizator może utworzyć 3×3 lub 5×5.":"Wybierz planszę i uzupełnij pola ukończonymi książkami. Dopasowanie kategorii deklarujesz samodzielnie.",b);
     }
     private async Task BoardDetail(SocketInteraction i,SocketGuildUser u,int id){
@@ -58,7 +61,7 @@ public sealed partial class SocialFeature
         }
         if(entries.Length>0)Select(b,u,"clearcell."+id,"Usuń przypisanie",entries.Select(e=>(board.Categories[e.Cell],e.Cell.ToString(),(string?)e.Title)),2);
         if(Admin(u)&&!board.Closed)b.WithButton("Zamknij planszę",Id(u,"confirm.board."+id),ButtonStyle.Danger,row:1);
-        var body=$"{Day(board.Start)} – {Day(board.End)} • {entries.Length}/{board.Categories.Length} • Linie: {SocialRules.Lines(board,entries)}\n\n"+string.Join("\n",board.Categories.Select((x,k)=>$"{(entries.Any(e=>e.Cell==k)?"✓":"□")} {Safe(x)}"+(entries.FirstOrDefault(e=>e.Cell==k) is {} e?$" — {Safe(Clip(e.Title,60))}":"")));
+        var body=$"{Day(board.Start)} – {Day(board.End)} • {entries.Length}/{board.Categories.Length} • Linie: {SocialRules.Lines(board,entries)}\n"+(store.ReadIntegrations().Club.AdvancedBingo||board.Theme is not null?BingoV2Rules.Grid(board,entries)+"\n\n":"\n")+string.Join("\n",board.Categories.Select((x,k)=>$"{(entries.Any(e=>e.Cell==k)?"✓":"□")} {Safe(x)}"+(entries.FirstOrDefault(e=>e.Cell==k) is {} e?$" — {Safe(Clip(e.Title,60))}":"")));
         await Show(i,"🎲 "+board.Name,body,b);
     }
     private async Task Challenges(SocketInteraction i,SocketGuildUser u,int page,string filter="all"){
