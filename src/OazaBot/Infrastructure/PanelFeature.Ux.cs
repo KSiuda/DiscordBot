@@ -365,6 +365,7 @@ public sealed partial class PanelFeature
         string route,result;
         await InteractionTelemetry.ObserveAsync(m,m.DeferAsync());
         switch(a[0]){
+            case "archiveedit":await EditArchiveModalAsync(m,u,a,Get);return true;
             case "book":route="books";values["id"]=int.Parse(a[1]);if(a[2]=="ocena"&&!values.ContainsKey("notatka"))values["notatka"]="";result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=await RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
             case "librarysearch":{
                 var q=Get("query");if(q.Length==0)throw new ArgumentException("Wpisz tytuł lub autora.");foreach(var item in _librarySearches)if(item.Value.Expires<=DateTimeOffset.UtcNow||item.Value.Owner==u.Id)_librarySearches.TryRemove(item.Key,out _);
