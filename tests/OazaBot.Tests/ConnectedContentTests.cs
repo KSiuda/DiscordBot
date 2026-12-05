@@ -145,4 +145,18 @@ public sealed class ConnectedContentTests
         var policy=new FeaturePolicy();policy.Set(Feature.Library,AccessMode.Disabled);
         Assert.False(FeatureAccessService.Authorize(policy,op,Array.Empty<ulong>(),false).Allowed);
     }
+
+    [Theory]
+    [InlineData("panel:123:ux:connectpost.456")]
+    [InlineData("panel:123:ux:disconnectpost.456")]
+    [InlineData("panel:123:modal:ux.connectpost.456")]
+    public void ContextShortcutRequiresLibraryAccess(string route)
+    {
+        var op=FeatureAccessService.PanelAccess(route);
+        Assert.True(op.Known);
+        Assert.Equal(Feature.Library,op.Feature);
+        Assert.False(op.AdminOnly);
+        var p=new FeaturePolicy();p.Set(Feature.Library,AccessMode.Disabled);
+        Assert.False(FeatureAccessService.Authorize(p,op,Array.Empty<ulong>(),false).Allowed);
+    }
 }
