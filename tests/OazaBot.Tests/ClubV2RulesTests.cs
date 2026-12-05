@@ -16,7 +16,7 @@ public sealed class ClubV2RulesTests
         ClubLifecycle.RequireProposal(d,20,"Other","Author");
         d.CurrentClubBook=d.CurrentClubBook with{Owner=0};
         ClubLifecycle.RequireProposal(d,10,"New","Author");
-        d.Phase=ClubPhase.Voting;
+        d.Phase=ClubPhase.Voting;d.VotingOpen=true;
         Assert.Throws<ArgumentException>(()=>ClubLifecycle.RequireProposal(d,30,"Other","Author"));
     }
 
