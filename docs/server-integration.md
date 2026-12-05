@@ -40,6 +40,8 @@ The persisted guild state includes up to 1000 forum references and 500 card refe
 
 ## Roadmap / next phases
 
+The complete release sequence and mandatory final documentation gate are in [release-roadmap.md](release-roadmap.md).
+
 - Club 2.0: optional progress and library synchronization, proposals with one per person and previous winner cooldown, voting using the existing club role and honor system (no organizer eligibility list), meeting availability poll, approval and scheduled event, public cards and archive. Delegate club-specific operations to the configured organizer role only after auditing all entry points; the role mapping alone grants no privileges.
 - Connected Books: extend the existing explicit moderator links and private library discovery with a context menu for post authors, explicit same-work editions/series, archived post lookup, and optional cards in existing threads. No bulk message indexing.
 - Community 2.0: reader profiles and discovery across the existing server; do not duplicate Buddy Read.
