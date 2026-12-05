@@ -75,6 +75,8 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
                     if(FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)u).Allowed)buttons.WithButton("Biblioteczka",$"panel:{u.Id}:nav:books",row:2);
                     else if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u),Admin(u)))buttons.WithButton("Losuj z TBR",Id(u,"tbr"),disabled:!FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u).Allowed,row:2);
                 }
+                var eventOptions=store.ReadIntegrations().Club;
+                if(eventOptions.ReadingSessions||eventOptions.JournalSharing||eventOptions.ReadingChronicle)buttons.WithButton("Wydarzenia czytelnicze",Id(u,"events"),row:3);
                 if(store.ReadIntegrations().Club.NextReadVoting&&FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)u).Allowed)buttons.WithButton("Pick My Next Read",Id(u,"nextlist.0"),row:2);
                 if(store.ReadIntegrations().Club.CommunityPlaceLinks)buttons.WithButton("Miejsca na Oazie",Id(u,"places"),row:3);
                 if(store.ReadIntegrations().Club.CommunityDiscoveryHome)buttons.WithButton("Wróć do odkrywania",Id(u,"home"),row:3);

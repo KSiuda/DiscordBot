@@ -8,7 +8,7 @@ public enum IntegrationSlot
 {
     ClubAnnouncements, ClubCurrentBook, ClubArchive, ClubDiscussion, ClubVoice,
     ClubMemberRole, ClubOrganizerRole, BuddyRead, Reviews, BookDiscussions,
-    Challenges, Tbr, LiteraryContests, BookJournal, DailyQuestion, NextRead
+    Challenges, Tbr, LiteraryContests, BookJournal, DailyQuestion, NextRead, ReadingSessionAnnouncements, ReadingSessionChat
 }
 public enum IntegrationKind { Text, Forum, Voice, Role }
 public sealed record IntegrationDefinition(IntegrationSlot Slot,string Label,IntegrationKind Kind,bool Publishes=false);
@@ -19,12 +19,13 @@ public sealed class ServerIntegrations
     public Dictionary<string,PublishedCardRef> Cards { get; set; } = new();
     public Dictionary<ulong,PostCardReference> PostCards { get; set; } = new();
     public Dictionary<ulong,PostCardReservation> PendingPostCards { get; set; } = new();
+    public List<ReadingSession> ReadingSessions { get; set; } = new();
     public ClubOptions Club { get; set; } = new();
     public ArchiveCardReservation? PendingArchiveCard { get; set; }
     public ClubNoticeReservation? PendingClubNotice { get; set; }
     public ClubEventReservation? PendingClubEvent { get; set; }
     public ulong PendingClubCardChannel { get; set; }
-    public ServerIntegrations Snapshot()=>new(){Targets=new(Targets),BookPosts=new(BookPosts),Cards=new(Cards),PostCards=new(PostCards),PendingPostCards=new(PendingPostCards),Club=Club,PendingArchiveCard=PendingArchiveCard,PendingClubNotice=PendingClubNotice,PendingClubEvent=PendingClubEvent,PendingClubCardChannel=PendingClubCardChannel};
+    public ServerIntegrations Snapshot()=>new(){Targets=new(Targets),BookPosts=new(BookPosts),Cards=new(Cards),PostCards=new(PostCards),PendingPostCards=new(PendingPostCards),ReadingSessions=new(ReadingSessions),Club=Club,PendingArchiveCard=PendingArchiveCard,PendingClubNotice=PendingClubNotice,PendingClubEvent=PendingClubEvent,PendingClubCardChannel=PendingClubCardChannel};
     public ulong Get(IntegrationSlot slot)=>Targets.GetValueOrDefault(slot);
     public void Set(IntegrationSlot slot,ulong id)
     {
@@ -51,7 +52,9 @@ public static class ServerIntegrationRules
         new(IntegrationSlot.LiteraryContests,"Konkursy literackie",IntegrationKind.Text,true),
         new(IntegrationSlot.BookJournal,"Dziennik czytelniczy",IntegrationKind.Text),
         new(IntegrationSlot.DailyQuestion,"Pytanie dnia",IntegrationKind.Text,true),
-        new(IntegrationSlot.NextRead,"Pick My Next Read",IntegrationKind.Text)
+        new(IntegrationSlot.NextRead,"Pick My Next Read",IntegrationKind.Text),
+        new(IntegrationSlot.ReadingSessionAnnouncements,"Czytanki — ogłoszenia",IntegrationKind.Text),
+        new(IntegrationSlot.ReadingSessionChat,"Czytanki — rozmowy",IntegrationKind.Text)
     });
     public static IntegrationDefinition Definition(IntegrationSlot slot)=>Definitions.SingleOrDefault(x=>x.Slot==slot)
         ??throw new ArgumentException("Nieznany rodzaj integracji.");
