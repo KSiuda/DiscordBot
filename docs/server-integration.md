@@ -69,3 +69,14 @@ A durable reservation precedes sending. If publication is interrupted, the admin
 During collecting, both manual proposals and catalog proposals enforce a single proposal per participant, duplicate normalized title/author detection, and the previous selected reading owner's cooldown. Existing proposals are not retroactively removed. If a former winner's owner ID has been anonymized under erasure, the cooldown cannot be enforced for that person. The selected reading remains the cooldown reference until another reading is selected; an exceptional override or manually imported historical winner is not yet implemented.
 
 Acceptance: test first publication, repeated explicit refresh, changed reading/meeting, deleted message, wrong author/marker, channel remap, interrupted send/recovery, revoked organizer role, disabled module, restart and normal club membership. Verify that a normal participant cannot publish and that human-authored posts remain unchanged. Live Discord verification is required before production.
+
+
+### Candidate cards and meeting availability
+
+The club panel's proposal list opens paged book cards with title, author, optional catalog cover, phase, the viewer's own vote and vote totals only when existing result-visibility rules allow. During voting, the button records a single vote using the existing voting rules and rejects stale round IDs. Existing slash commands and menus remain available.
+
+Organizers open an availability poll in /klub → Zarządzaj klubem → Otwórz ankietę terminów, entering 2–10 future dates, one per line (YYYY-MM-DD HH:mm, Warsaw time; explicit offsets for DST ambiguity). Members use /klub → Ankieta terminów spotkania and can choose multiple options, replace their selection or withdraw. Only counts and the viewer's own choices appear. Organizers choose a future date or cancel after confirmation; selecting a date closes voting, deletes personal votes and retains counts. Changing the current reading drops its poll. While voting is open, individual availability is included in personal export and erased with Club data (including restore sanitation). No attendance list is collected. 
+
+The existing monthly card displays the open-poll notice or selected date on its periodic refresh. No separate public poll message is sent. Event creation remains an explicit server-admin operation; it must use the chosen date if a poll has been closed, and cannot proceed with an open poll. Configured voice-channel event creation, public announcement cards, reminders and archive are still future work. No new Discord channels or duplicate clubs are created.
+
+Acceptance: test multi-select replacement and withdrawal on desktop/mobile, stale poll and candidate controls, hidden counts, unauthorized users, poll cancellation and selection, privacy export/erase, restore, and the monthly card refresh. Live Discord verification remains outstanding.
