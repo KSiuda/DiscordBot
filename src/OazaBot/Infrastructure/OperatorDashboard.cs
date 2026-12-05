@@ -143,7 +143,7 @@ public static class OperatorDashboard
                     var value=settings.Club.Value(option.Option);
                     body.Append("<section><h2>").Append(E(option.Label)).Append("</h2><form method=\"post\" action=\"/admin/integrations\">").Append(Token(c,csrf))
                         .Append("<input type=\"hidden\" name=\"guild\" value=\"").Append(E(guild.Id)).Append("\"><input type=\"hidden\" name=\"slot\" value=\"option:").Append(E(option.Option)).Append("\">");
-                    if(option.Numeric)body.Append("<input type=\"number\" name=\"target\" min=\"0\" max=\"30\" required value=\"").Append(E(value)).Append("\">");
+                    if(option.Numeric)body.Append("<input type=\"number\" name=\"target\" min=\"0\" max=\"").Append(option.Maximum).Append("\" required value=\"").Append(E(value)).Append("\">");
                     else body.Append("<select name=\"target\"><option value=\"1\"").Append(value=="1"?" selected":"").Append(">Włączone</option><option value=\"0\"").Append(value=="0"?" selected":"").Append(">Wyłączone</option></select>");
                     body.Append("<p><button type=\"submit\">Zapisz</button></p></form></section>");
                 }
