@@ -159,4 +159,45 @@ public sealed class ConnectedContentTests
         var p=new FeaturePolicy();p.Set(Feature.Library,AccessMode.Disabled);
         Assert.False(FeatureAccessService.Authorize(p,op,Array.Empty<ulong>(),false).Allowed);
     }
+
+    [Fact]
+    public void ReadShortcutRequiresOptInAndRejectsChangedAssociation()
+    {
+        var s=new ServerIntegrations();s.Set(IntegrationSlot.BuddyRead,10);
+        var link=new BookPostLink(IntegrationSlot.BuddyRead,1,10,20,ConnectedBook.Create("Title","Author"));
+        ConnectedContentRules.Link(s,link,1);
+        Assert.Throws<ArgumentException>(()=>ConnectedContentService.RequireReadable(s,1,20));
+        s.Club=s.Club.Set(ClubOption.PostLibraryShortcut,"1");
+        var fingerprint=ConnectedContentService.Fingerprint(link);
+        Assert.Equal(link,ConnectedContentService.RequireReadable(s,1,20,fingerprint));
+        Assert.False(s.Club.AuthorBookLinks);
+        Assert.False(s.Club.LinkedDiscovery);
+        Assert.Throws<ArgumentException>(()=>ConnectedContentService.RequireReadable(s,2,20));
+        ConnectedContentRules.Unlink(s,1,20);
+        ConnectedContentRules.Link(s,link with{Book=ConnectedBook.Create("Other","Author")},1);
+        Assert.Throws<ArgumentException>(()=>ConnectedContentService.RequireReadable(s,1,20,fingerprint));
+        s.Set(IntegrationSlot.BuddyRead,11);
+        Assert.Throws<ArgumentException>(()=>ConnectedContentService.RequireReadable(s,1,20));
+    }
+    [Fact]
+    public void AddingFromPostIsOwnerScopedAndPreservesExistingReadingState()
+    {
+        var d=new CommunityData();var book=ConnectedBook.Create("Title","Author");
+        var first=ConnectedContentService.AddToTbr(d,10,book);
+        Assert.True(first.Added);
+        var saved=Assert.Single(d.Books);
+        Assert.Equal("planowana",saved.Status);Assert.Equal(0,saved.Pages);
+        d.Books[0]=saved with{Status="czytana",Pages=300,Progress=123,Note="private"};
+        var second=ConnectedContentService.AddToTbr(d,10,book);
+        Assert.False(second.Added);Assert.Equal(first.Id,second.Id);
+        Assert.Equal(123,d.Books[0].Progress);Assert.Equal("private",d.Books[0].Note);
+        Assert.True(ConnectedContentService.AddToTbr(d,20,book).Added);
+        Assert.Equal(2,d.Books.Count);
+    }
+    [Fact]
+    public void PostTbrControlUsesLibraryAccess()
+    {
+        var op=FeatureAccessService.PanelAccess("panel:123:ux:posttbr.456.012345678901234567890123");
+        Assert.True(op.Known);Assert.Equal(Feature.Library,op.Feature);Assert.False(op.AdminOnly);
+    }
 }

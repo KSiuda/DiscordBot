@@ -102,6 +102,35 @@ public static class ConnectedContentService
     }
 
     // The Discord thread owner is checked live; no author ID is copied into shared metadata.
+    // Fingerprint binds an ephemeral action to the exact association the reader saw.
+    public static string Fingerprint(BookPostLink link)
+        =>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            System.Text.Json.JsonSerializer.Serialize(link))))[..24];
+    public static BookPostLink RequireReadable(ServerIntegrations s,ulong guildId,ulong threadId,string? expected=null)
+    {
+        if(!s.Club.PostLibraryShortcut||!s.BookPosts.TryGetValue(threadId,out var link)||!ConnectedContentRules.IsCurrent(s,link,guildId)||
+            expected is not null&&Fingerprint(link)!=expected)
+            throw new ArgumentException("Książka jest niedostępna lub powiązanie się zmieniło. Otwórz aktualny post.");
+        return link;
+    }
+    public static BookPostLink ReadablePost(CommunityStore store,SocketGuildUser viewer,ulong threadId,string? expected=null)
+    {
+        if(!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Library,(Discord.IGuildUser)viewer).Allowed)
+            throw new ArgumentException("Brak dostępu do biblioteczki.");
+        var link=RequireReadable(store.ReadIntegrations(),viewer.Guild.Id,threadId,expected);
+        if(!CanSee(viewer,link))throw new ArgumentException("Brak dostępu do postu.");
+        return link;
+    }
+    public static (int Id,bool Added) AddToTbr(CommunityData d,ulong owner,ConnectedBook book)
+    {
+        if(owner==0)throw new ArgumentException("Nieprawidłowy użytkownik.");
+        var safe=ConnectedBook.Create(book.Title,book.Author,book.Isbn);
+        var entry=new Book(0,owner,safe.Title,safe.Author,0,DateTimeOffset.UtcNow,"planowana",0,Isbn:safe.Isbn);
+        var existing=d.Books.FirstOrDefault(x=>x.Owner==owner&&BookIdentity.Same(x,entry));
+        if(existing is not null)return(existing.Id,false);
+        if(d.Books.Count(x=>x.Owner==owner)>=5000)throw new ArgumentException("Limit 5000 książek.");
+        entry=entry with{Id=d.NextId++};d.Books.Add(entry);return(entry.Id,true);
+    }
     public static bool CanLinkOwn(bool enabled,bool libraryAllowed,ulong actor,ulong threadOwner)
         =>enabled&&libraryAllowed&&actor!=0&&actor==threadOwner;
     private static BookPostLink ResolveOwn(CommunityStore store,SocketGuildUser actor,string url,ConnectedBook book)

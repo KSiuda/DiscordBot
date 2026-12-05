@@ -132,7 +132,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                         .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(SocialFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Append(PanelFeature.ConnectedBookCommand().Build()).Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).Append(PrivacyFeature.PanelCommand().Build()).ToArray());
+                        .Append(PanelFeature.ConnectedBookCommand().Build()).Append(PanelFeature.ViewConnectedBookCommand().Build()).Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).Append(PrivacyFeature.PanelCommand().Build()).ToArray());
                     g.State.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
@@ -143,9 +143,9 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     }
     private Task OnMessageCommandAsync(SocketMessageCommand command)
     {
-        if(command.Data.Name!=PanelFeature.LinkMessageCommand)return Task.CompletedTask;
+        if(command.Data.Name is not (PanelFeature.LinkMessageCommand or PanelFeature.ViewBookMessageCommand))return Task.CompletedTask;
         var g=registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
-        return DispatchScoped(g,command,()=>Guard(g,command,new(true,Feature.Library),()=>g.Panels.OpenConnectedPostAsync(command)));
+        return DispatchScoped(g,command,()=>Guard(g,command,new(true,Feature.Library),()=>command.Data.Name==PanelFeature.LinkMessageCommand?g.Panels.OpenConnectedPostAsync(command):g.Panels.OpenReadablePostAsync(command)));
     }
     private Task OnCommandAsync(SocketSlashCommand command)
     {
