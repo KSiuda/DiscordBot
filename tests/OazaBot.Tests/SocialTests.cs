@@ -102,7 +102,12 @@ public sealed class SocialTests
             foreach(ulong owner in new ulong[]{1,2,3})await repo.ChangeAsync(owner,d=>{d.Books.Add(Book(d.NextId++,owner));return true;});
             int board=await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,1,new(true,true,true));SocialRules.SetProfile(d.Social,2,new(false,false,true));var id=SocialRules.CreateBoard(d,"Bingo",string.Join("\n",Enumerable.Range(1,9).Select(i=>"Category "+i)),Start,End);SocialRules.Assign(d.Social,id,1,0,Book(1,1),Start.AddDays(5));d.Social.ContestWatch=new(12,"all",["k01"],"revision");return id;});
             await store.ChangeAsync(d=>{d.Questions.Add("test");d.Access.LevelRoles[10]=21;d.Access.Minimum[Feature.Library]=21;d.Access.ClubRoleId=90;return true;});
+            // Simulate v1 storage before migration, then verify the same live data and revision fence.
+            await using(var db=new NpgsqlConnection(connection)){await db.OpenAsync();
+                var original=store.Read(d=>d.Social,includeSocial:true);var payload=System.Text.Json.JsonSerializer.Serialize(original.Snapshot(includeEntries:false));
+                await using var cmd=new NpgsqlCommand("DELETE FROM oazabot_social_parts_v2 WHERE scope=@scope; DELETE FROM oazabot_items_v1 WHERE scope=@scope AND kind=\u0027social-v2\u0027; INSERT INTO oazabot_social_v1(scope,payload) VALUES(@scope,@payload); INSERT INTO oazabot_items_v1(scope,kind,id,owner,payload) VALUES(@scope,\u0027social-v1\u0027,0,\u0027\u0027,\u0027{}\u0027) ON CONFLICT DO NOTHING;",db);cmd.Parameters.AddWithValue("scope",scope);cmd.Parameters.AddWithValue("payload",payload);await cmd.ExecuteNonQueryAsync();}
             var reopened=new CommunityStore(path,new PostgresCommunityPersistence(connection,guild,true));
+            Assert.False(await store.ProbeAsync());
             var owners=reopened.ReadSocial(d=>d.Social.Profiles.Where(p=>p.Value.ShareStats).Select(p=>p.Key).ToHashSet());
             Assert.Equal(new ReadingTotals(2,2,400),await repo.TotalsAsync(owners,Start,End));
             Assert.True(reopened.ReadSocial(d=>SocialRules.PublicProfile(d.Social,1).ShareLibrary));
