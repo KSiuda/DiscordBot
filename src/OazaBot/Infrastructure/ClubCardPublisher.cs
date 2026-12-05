@@ -4,7 +4,7 @@ using System.Net;
 
 namespace OazaBot.Infrastructure;
 
-public sealed record ClubCardContent(int BookId,string Title,string Author,string? CoverUrl,ulong EventId,DateTimeOffset? Meeting);
+public sealed record ClubCardContent(int BookId,string Title,string Author,string? CoverUrl,ulong EventId,DateTimeOffset? Meeting,bool AvailabilityOpen=false);
 public static class ClubCardRules
 {
     public const string Key="current";
@@ -14,7 +14,7 @@ public static class ClubCardRules
     {
         if(d.CurrentClubBook is not {} book)return null;
         var meeting=d.Meeting is {} m&&m.BookId==book.Id?m:null;
-        return new(book.Id,book.Title,book.Author,CatalogJson.SafeCover(book.CoverUrl),meeting?.EventId??0,meeting?.Start);
+        return new(book.Id,book.Title,book.Author,CatalogJson.SafeCover(book.CoverUrl),meeting?.EventId??0,meeting?.Start??ClubMeetingPollRules.SelectedDate(d),meeting is null&&ClubMeetingPollRules.Current(d)?.Open==true);
     }
     public static PublishedCardRef? Current(ServerIntegrations s)=>s.Cards.GetValueOrDefault(StorageKey);
     public static bool Reserve(ServerIntegrations s,ulong guildId,ulong channelId,PublishedCardRef? expected)
@@ -35,7 +35,7 @@ public static class ClubCardRules
     {
         var e=new EmbedBuilder().WithTitle(BookIdentity.Clip(book.Title,256)).WithDescription(BookIdentity.Clip(book.Author,120))
             .WithColor(new Color(0xD6A34A)).WithAuthor("📖 Książka miesiąca")
-            .AddField("Spotkanie klubowe",book.Meeting is {} date?$"<t:{date.ToUnixTimeSeconds()}:F>"+(book.EventId!=0?$"\n[Wydarzenie Discorda](https://discord.com/events/{guildId}/{book.EventId})":""):"Termin w trakcie ustalania")
+            .AddField("Spotkanie klubowe",book.Meeting is {} date?$"<t:{date.ToUnixTimeSeconds()}:F>"+(book.EventId!=0?$"\n[Wydarzenie Discorda](https://discord.com/events/{guildId}/{book.EventId})":""):book.AvailabilityOpen?"Trwa ankieta terminów — wybierz dostępność w /klub.":"Termin w trakcie ustalania")
             .AddField("Twój panel","Użyj /klub, aby zobaczyć aktualną lekturę i głosowania.")
             .WithFooter(Marker(guildId));
         if(book.CoverUrl is {} cover)e.WithThumbnailUrl(cover);
