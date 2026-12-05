@@ -1,0 +1,11 @@
+# Privacy and data lifecycle — design and first implementation
+
+The core erasure service deletes selected categories in a single guild transaction, including owner-scoped PostgreSQL book rows, reading goals, profiles, reminders, bingo, participation and club subscriptions. Shared groups with surviving members transfer to the member with the lowest numeric Discord ID (a deterministic tie-breaker, not an assessment of suitability). Empty owned groups are removed. During a collecting phase proposals are removed; ongoing/archived reading choices retain titles and aggregate counts without the proposer ID. Full erasure cancels the person's scheduled group reminders as well; selective private reminder erasure does not. Library erasure also removes the reader's derived bingo book copies. Audit actor links are cleared on full erasure; minimal library high-water counters remain for stale ID safety.
+
+## Operator emergency erasure (planned for this PR)
+
+Authenticated /admin/privacy, separate from ordinary aggregate dashboard. Scope is one configured guild and exact user snowflake; former members are accepted. Show selected guild and user ID, not private records. Explicit category selection or full erasure, re-enter target ID and USUŃ, reauthenticate with operator password, CSRF-protected POST only, rate limit, bounded input and no arbitrary SQL. Same core transaction as Discord self-service. Record minimal deletion operation metadata and no private content. Do not allow arbitrary data browsing, bulk deletion, or other Discord administrators to access the web operator endpoint.
+
+## Release blockers
+
+The new core is not wired to public erasure endpoints yet. Before enabling those endpoints, implement admission fencing and invalidation of pre-erasure panels/catalog/import sessions (including stale modals), cache invalidation, durable independently stored deletion ledger and restoration replay. Ensure former-member requests work via operator route. Existing social erasure now preserves shared groups, but the complete workflow is not finished. Backup retention and historical Discord messages remain separate: deletion from active storage does not guarantee deletion from provider backups or messages previously delivered. Do not deploy this draft as complete privacy compliance.

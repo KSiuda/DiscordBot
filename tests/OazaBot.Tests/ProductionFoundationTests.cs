@@ -64,6 +64,11 @@ public sealed class ProductionFoundationTests
             Assert.Equal(new ulong[]{123},new ChannelStore(path,restored).List());
             var next=await restoredLib.ChangeAsync(17,d=>{int id=d.NextId++;d.Books.Add(new Book(id,17,"Next","Author",100,DateTimeOffset.UtcNow));return id;});
             Assert.True(next>deleted);Assert.True(restored.Probe());
+            await restoredLib.ChangeAsync(18,d=>{d.Books.Add(new(d.NextId++,18,"Other","Author",100,DateTimeOffset.UtcNow));return true;});
+            await restored.ErasePersonalDataAsync(17,PersonalDataCategories.All);
+            Assert.Empty(await restoredLib.ReadAsync(17,d=>d.Books));Assert.Single(await restoredLib.ReadAsync(18,d=>d.Books));
+            Assert.Empty(restored.Read(d=>d.Reminders));Assert.False(restored.ReadProfile(17).ShareStats);
+            Assert.Empty(restored.Read(d=>d.Social.BingoEntries,includeSocial:true));Assert.True(restored.Probe());
         }finally{await Clean();Directory.Delete(dir,true);}
     }
 }

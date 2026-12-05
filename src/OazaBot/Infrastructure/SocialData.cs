@@ -92,11 +92,5 @@ public static class SocialRules
         if(d.ChallengeMembers.Count>=25000||d.ChallengeMembers.Count(x=>x.Challenge==id)>=2500||d.ChallengeMembers.Count(x=>x.User==owner)>=50)throw new ArgumentException("Limit uczestnictwa.");
         d.ChallengeMembers.Add(new(id,owner));
     }
-    public static void Erase(SocialData d,ulong owner){
-        d.Profiles.Remove(owner);d.BingoEntries.RemoveAll(x=>x.Owner==owner);d.BuddyMembers.RemoveAll(x=>x.User==owner);d.ChallengeMembers.RemoveAll(x=>x.User==owner);
-        var groups=d.Buddies.Where(x=>x.Owner==owner).Select(x=>x.Id).ToHashSet();
-        d.BuddyMembers.RemoveAll(x=>groups.Contains(x.Group));d.Buddies.RemoveAll(x=>groups.Contains(x.Id));
-        var challenges=d.Challenges.Where(x=>x.Owner==owner).Select(x=>x.Id).ToHashSet();
-        d.ChallengeMembers.RemoveAll(x=>challenges.Contains(x.Challenge));d.Challenges.RemoveAll(x=>challenges.Contains(x.Id));
-    }
+    public static void Erase(SocialData d,ulong owner)=>PersonalDataRules.EraseSocial(d,owner,PersonalDataCategories.Profile|PersonalDataCategories.Bingo|PersonalDataCategories.Buddy|PersonalDataCategories.Challenges);
 }

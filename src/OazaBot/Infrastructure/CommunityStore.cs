@@ -115,7 +115,12 @@ public sealed class CommunityStore
     public T Change<T>(Func<CommunityData,T> change)=>ChangeAsync(change).GetAwaiter().GetResult();
     public Task<T> ChangeAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)=>ChangeCoreAsync(change,false,ct);
     public Task<T> ChangeSocialAsync<T>(Func<CommunityData,T> change,CancellationToken ct=default)=>ChangeCoreAsync(change,true,ct);
-    private async Task<T> ChangeCoreAsync<T>(Func<CommunityData,T> change,bool social,CancellationToken ct)
+    public Task<int> ErasePersonalDataAsync(ulong owner,PersonalDataCategories categories,CancellationToken ct=default)
+    {
+        PersonalDataRules.Validate(owner,categories);
+        return ChangeCoreAsync(d=>PersonalDataRules.Erase(d,owner,categories),true,ct,categories.HasFlag(PersonalDataCategories.Library)?owner:null);
+    }
+    private async Task<T> ChangeCoreAsync<T>(Func<CommunityData,T> change,bool social,CancellationToken ct,ulong? eraseLibraryOwner=null)
     {
         await _gate.WaitAsync(ct);
         try
@@ -124,7 +129,7 @@ public sealed class CommunityStore
             var result = change(next);
             // Published collections must not be mutable through callback results.
             var published=next.Snapshot(includeSocial:social);if(!social)published.Social=_data.Social;
-            if(_postgres is not null){await _postgres.SaveAsync(_data,published,ct);Volatile.Write(ref _data,published);return result;}
+            if(_postgres is not null){await _postgres.SaveAsync(_data,published,ct,eraseLibraryOwner);Volatile.Write(ref _data,published);return result;}
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
