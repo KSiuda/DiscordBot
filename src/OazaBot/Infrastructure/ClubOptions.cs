@@ -1,10 +1,10 @@
 namespace OazaBot.Infrastructure;
 
 // Defaults preserve the legacy club. Every new public automation is opt-in.
-public enum ClubOption { CandidateCards, MeetingPoll, MonthlyCard, AutoRefreshCard, WinnerCooldown, ProposalLimit, LinkedDiscovery, ClubDm }
+public enum ClubOption { CandidateCards, MeetingPoll, MonthlyCard, AutoRefreshCard, WinnerCooldown, ProposalLimit, LinkedDiscovery, ClubDm, NativeVoiceEvent }
 public sealed record ClubOptionDefinition(ClubOption Option,string Label,bool Numeric=false);
 public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=false,bool MonthlyCard=false,bool AutoRefreshCard=false,
-    bool WinnerCooldown=false,int ProposalLimit=5,bool LinkedDiscovery=false,bool ClubDm=true)
+    bool WinnerCooldown=false,int ProposalLimit=5,bool LinkedDiscovery=false,bool ClubDm=true,bool NativeVoiceEvent=false)
 {
     public static IReadOnlyList<ClubOptionDefinition> Definitions {get;}=Array.AsReadOnly(new ClubOptionDefinition[]{
         new(ClubOption.CandidateCards,"Karty kandydatów"),
@@ -14,14 +14,15 @@ public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=fals
         new(ClubOption.WinnerCooldown,"Przerwa dla poprzedniego zwycięzcy"),
         new(ClubOption.ProposalLimit,"Limit propozycji na osobę (0 = bez limitu osobistego)",true),
         new(ClubOption.LinkedDiscovery,"Powiązane dyskusje w biblioteczce"),
-        new(ClubOption.ClubDm,"Powiadomienia klubowe DM")
+        new(ClubOption.ClubDm,"Powiadomienia klubowe DM"),
+        new(ClubOption.NativeVoiceEvent,"Wydarzenia w klubowym kanale głosowym")
     });
     public static bool TryOption(string? raw,out ClubOption option)=>Enum.TryParse(raw,false,out option)&&Enum.IsDefined(option)&&option.ToString()==raw;
     public string Value(ClubOption option)=>option switch{
         ClubOption.CandidateCards=>CandidateCards?"1":"0",ClubOption.MeetingPoll=>MeetingPoll?"1":"0",
         ClubOption.MonthlyCard=>MonthlyCard?"1":"0",ClubOption.AutoRefreshCard=>AutoRefreshCard?"1":"0",
         ClubOption.WinnerCooldown=>WinnerCooldown?"1":"0",ClubOption.ProposalLimit=>ProposalLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        ClubOption.LinkedDiscovery=>LinkedDiscovery?"1":"0",ClubOption.ClubDm=>ClubDm?"1":"0",
+        ClubOption.LinkedDiscovery=>LinkedDiscovery?"1":"0",ClubOption.ClubDm=>ClubDm?"1":"0",ClubOption.NativeVoiceEvent=>NativeVoiceEvent?"1":"0",
         _=>throw new ArgumentException("Nieznana opcja.")
     };
     public ClubOptions Set(ClubOption option,string value)
@@ -41,6 +42,7 @@ public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=fals
             ClubOption.WinnerCooldown=>this with{WinnerCooldown=on},
             ClubOption.LinkedDiscovery=>this with{LinkedDiscovery=on},
             ClubOption.ClubDm=>this with{ClubDm=on},
+            ClubOption.NativeVoiceEvent=>this with{NativeVoiceEvent=on},
             _=>throw new ArgumentException("Nieznana opcja.")
         };
     }
