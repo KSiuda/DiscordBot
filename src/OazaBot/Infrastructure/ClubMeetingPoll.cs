@@ -14,6 +14,7 @@ public static class ClubMeetingPollRules
     public static ClubMeetingPoll Create(CommunityData d,string dates,TimeZoneInfo zone,DateTimeOffset now)
     {
         RequireEnabled(d);
+        if(d.Integrations.PendingClubEvent is not null)throw new ArgumentException("Najpierw odzyskaj lub zwolnij rezerwację wydarzenia.");
         if(d.CurrentClubBook is not {} book)throw new ArgumentException("Najpierw wybierz aktualną lekturę.");
         if(Current(d)?.Open==true)throw new ArgumentException("Najpierw zakończ lub anuluj bieżącą ankietę.");
         if(d.Meeting?.BookId==book.Id)throw new ArgumentException("Spotkanie ma już wydarzenie Discorda.");
@@ -49,6 +50,7 @@ public static class ClubMeetingPollRules
     public static DateTimeOffset Select(CommunityData d,string id,int index,DateTimeOffset now)
     {
         var p=RequireOpen(d,id);
+        if(d.Integrations.PendingClubEvent is not null)throw new ArgumentException("Najpierw odzyskaj lub zwolnij rezerwację wydarzenia.");
         if(index<0||index>=p.Options.Length||p.Options[index]<=now)throw new ArgumentException("Wybierz przyszły termin.");
         if(d.Meeting?.BookId==p.BookId)throw new ArgumentException("Spotkanie ma już wydarzenie Discorda.");
         d.MeetingPoll=p with{Selected=index,FinalCounts=p.Counts(),Votes=new()};
