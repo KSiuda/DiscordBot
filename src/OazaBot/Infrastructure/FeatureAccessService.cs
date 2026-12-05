@@ -89,7 +89,7 @@ public static class FeatureAccessService
             "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>new(true,Feature.Library),
             "reminders" or "reminder" or "remdetail" or "remedit" or "remdelay" or "rempause" or "remremove"=>new(true,Feature.Reminders),
             "proposal" or "archive" or "candidate" or "candidatevote" or "meetingvote" or "meetingclear"=>new(true,Feature.BookClub),
-            "meetingchoose" or "meetingcancel" or "meetingcancelok"=>new(true,Feature.BookClub,true),
+            "archiveedit" or "archiveremove" or "archiveremoveok" or "archivepublish" or "meetingchoose" or "meetingcancel" or "meetingcancelok"=>new(true,Feature.BookClub,true),
             "current" or "modlist" or "modproposal" or "roundnone"=>new(true,Feature.BookClub,true),
             "questions" or "question" or "qedit" or "qremove" or "thread" or "threadedit" or "threadsave"=>new(true,null,true),
             "search" when a.Length==2&&(a[1] is "books" or "club")=>PanelRoute(a[1]),
@@ -110,7 +110,7 @@ public static class FeatureAccessService
         =>CanManageClub(store.ReadAccess(),member.RoleIds,IsAdmin(member),store.ReadIntegrations().Get(IntegrationSlot.ClubOrganizerRole));
     // Legacy operations targeting arbitrary channels/events remain server-admin-only until
     // their new configured-channel publishers are implemented.
-    public static bool ClubActionRequiresServerAdmin(string action)=>action is "karta" or "wyniki" or "dyskusja" or "wydarzenie" or "odzyskaj-karte" or "zwolnij-karte" or "odzyskaj-wydarzenie" or "zwolnij-wydarzenie" or "odlacz-wydarzenie" or "odzyskaj-ogloszenie" or "zwolnij-ogloszenie";
+    public static bool ClubActionRequiresServerAdmin(string action)=>action is "karta" or "wyniki" or "dyskusja" or "wydarzenie" or "odzyskaj-karte" or "zwolnij-karte" or "odzyskaj-wydarzenie" or "zwolnij-wydarzenie" or "odlacz-wydarzenie" or "odzyskaj-ogloszenie" or "zwolnij-ogloszenie" or "archiwum-odzyskaj" or "archiwum-zwolnij";
     public static AccessDecision Authorize(FeaturePolicy policy,OperationAccess operation,IReadOnlyCollection<ulong> roles,bool admin,ulong clubOrganizerRole=0)
     {
         if(!operation.Known)return new(false,"Nieznana operacja. Otwórz aktualny panel.");
