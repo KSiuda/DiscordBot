@@ -47,6 +47,8 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("club","wycofaj","Wycofaj propozycję",[F("id","ID propozycji")]),
         new("club","historia","Historia głosowań",[]),
         new("club","archiwum","Archiwum lektur",[]),
+        new("club","archiwum-odzyskaj","Odzyskaj kartę archiwalną",[F("wiadomosc","ID wiadomości bota",true,20)],true),
+        new("club","archiwum-zwolnij","Zwolnij rezerwację archiwum",[F("potwierdz","Po sprawdzeniu kanału wpisz USUŃ",true,4)],true),
         new("club","archiwum-dodaj","Dodaj starszą lekturę do archiwum",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("miesiac","Miesiąc (RRRR-MM)",true,7),F("okladka","Adres HTTPS okładki (opcjonalnie)",false,500)],true),
         new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
         new("club","karta","Opublikuj głosowanie",[F("kanal","Kanał")],true),
