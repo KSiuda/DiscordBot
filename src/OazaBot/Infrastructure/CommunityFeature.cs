@@ -6,6 +6,7 @@ namespace OazaBot.Infrastructure;
 public sealed class CommunityFeature(DiscordSocketClient client, BotSettings settings, CommunityStore store, LibraryRepository library,
     ChannelStore channels, ILogger<CommunityFeature> logger,PersonalOperationGate? operations=null,ErasureLedger? ledger=null)
 {
+    private readonly ClubCardPublisher _clubCards=new(store,settings.GuildId);
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
     private static readonly string[] Names = ["przypomnienie", "pytaniednia", "ksiazki", "klub-komendy"];
     public static bool IsCommand(string name) => Names.Contains(name);
@@ -58,6 +59,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             Sub("lista", "Propozycje i wyniki"), Sub("glosuj", "Oddaj lub zmień głos", Num("id", "Numer propozycji")),
             Sub("otworz", "Otwórz głosowanie (administracja)",Opt("nazwa","Nazwa rundy",required:false),Opt("koniec","RRRR-MM-DD GG:mm (czas polski)",required:false)),
             Sub("karta","Opublikuj interaktywną kartę głosowania",Ch()),
+            Sub("karta-miesiaca","Opublikuj lub odśwież kartę aktualnej lektury"),
+            Sub("odzyskaj-karte","Odzyskaj kartę po przerwanej publikacji",Opt("wiadomosc","ID wiadomości bota")),
+            Sub("zwolnij-karte","Zwolnij rezerwację po sprawdzeniu kanału",Opt("potwierdz","Wpisz USUŃ po sprawdzeniu, że nie ma nowej karty")),
             Sub("wyniki","Opublikuj aktualne wyniki",Ch()),Sub("historia","Ostatnie zakończone rundy"),
             Sub("wycofaj","Wycofaj własną propozycję przed głosowaniem",Num("id","Numer propozycji")),
             Sub("zamknij", "Zamknij głosowanie (administracja)"),
@@ -308,6 +312,16 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     if (d.VotingOpen) return "Głosowanie już otwarte."; ClubLifecycle.CheckRound(d,Str(sub,"round")); ClubLifecycle.Open(d,Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100),Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec"))); return "Otwarto głosowanie. Opublikuj /klub-komendy karta."; });
             case "zamknij":
                 ClubAdmin(user); return await store.ChangeAuditedAsync(user.Id,"Zamknięto głosowanie","klub",d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));return CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow);})?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
+            case "karta-miesiaca":
+                ClubAdmin(user);return await _clubCards.PublishAsync(user.Guild,user);
+            case "odzyskaj-karte":
+                Admin(user);
+                if(!ulong.TryParse(Str(sub,"wiadomosc"),out var messageId)||messageId==0)throw new ArgumentException("Podaj ID wiadomości.");
+                return await _clubCards.RecoverAsync(user,messageId,false);
+            case "zwolnij-karte":
+                Admin(user);
+                if(Str(sub,"potwierdz")!="USUŃ")throw new ArgumentException("Najpierw sprawdź kanał i wpisz USUŃ.");
+                return await _clubCards.RecoverAsync(user,0,true);
             case "karta":
                 Admin(user);
                 var target=Channel(sub,"kanal",user);
@@ -458,10 +472,21 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     }
     public async Task RunClubSchedulerAsync(CancellationToken ct)
     {
+        var nextCardRefresh=DateTimeOffset.MinValue;
         while(!ct.IsCancellationRequested){
             try{
-                if(client.ConnectionState==ConnectionState.Connected)
-                    await NotifyClubAsync(DateTimeOffset.UtcNow,ct);
+                if(client.ConnectionState==ConnectionState.Connected){
+                    var now=DateTimeOffset.UtcNow;
+                    if(now>=nextCardRefresh){
+                        nextCardRefresh=now.AddMinutes(1);
+                        if(client.GetGuild(settings.GuildId) is {} guild&&ClubCardRules.Current(store.ReadIntegrations()) is not null){
+                            try{await _clubCards.PublishAsync(guild,ct:ct);}
+                            catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+                            catch(Exception ex){logger.LogWarning(ex,"Club card refresh failed");}
+                        }
+                    }
+                    await NotifyClubAsync(now,ct);
+                }
             }catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
             catch(Exception ex){logger.LogError(ex,"Club notification worker failed");}
             await Task.Delay(TimeSpan.FromSeconds(5),ct);
