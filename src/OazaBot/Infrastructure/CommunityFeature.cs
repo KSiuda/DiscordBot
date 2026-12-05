@@ -364,9 +364,12 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 await store.ChangeAuditedAsync(user.Id,"Kanał dyskusji",discussion.Id.ToString(),d=>{d.ClubDiscussionChannel=discussion.Id;return true;});return "Ustawiono kanał dyskusji.";
             case "wydarzenie":
                 Admin(user);
-                var reading=store.Read(d=>d.CurrentClubBook)??throw new ArgumentException("Najpierw wybierz aktualną lekturę.");
+                var meetingState=store.Read(d=>(Reading:d.CurrentClubBook,Poll:ClubMeetingPollRules.Current(d),Selected:ClubMeetingPollRules.SelectedDate(d)));
+                var reading=meetingState.Reading??throw new ArgumentException("Najpierw wybierz aktualną lekturę.");
+                if(meetingState.Poll?.Open==true)throw new ArgumentException("Najpierw zakończ albo anuluj ankietę terminów.");
                 if (!CommunityRules.TryLocalDate(Str(sub,"start"),Warsaw,out var start) || start <= DateTimeOffset.UtcNow)
                     throw new ArgumentException("Podaj przyszłą datę: RRRR-MM-DD GG:mm +01:00 (lub właściwy offset).");
+                if(meetingState.Selected is {} selected&&start!=selected)throw new ArgumentException("Data wydarzenia musi odpowiadać terminowi zatwierdzonemu w ankiecie.");
                 var evt = await user.Guild.CreateEventAsync(Text(sub,"nazwa",100),start,GuildScheduledEventType.External,
                     endTime:start.AddMinutes(Range(sub,"minuty",15,1440)),location:Text(sub,"miejsce",100));
                 var linked=await store.ChangeAuditedAsync(user.Id,"Spotkanie klubowe",evt.Id.ToString(),d=>{if(d.CurrentClubBook?.Id!=reading.Id)return false;d.Meeting=new(evt.Id,reading.Id,start);return true;});
