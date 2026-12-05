@@ -35,7 +35,10 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         
         new("reminders","lista-grupowa","Przypomnienia grupowe",[],true),
         new("club","proponuj","Dodaj propozycję ręcznie",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120)]),
-        new("club","lista","Propozycje i wyniki",[]),
+        new("club","lista","Przeglądaj propozycje i wyniki",[]),
+        new("club","terminy","Ankieta terminów spotkania",[]),
+        new("club","terminy-admin","Zarządzaj ankietą terminów",[],true),
+        new("club","ankieta-termin","Otwórz ankietę terminów",[F("terminy","Terminy: po jednym w wierszu",true,500)],true),
         new("club","szukaj","Zaproponuj z katalogu",[F("query","Tytuł, autor lub ISBN",true,180)]),
         new("club","unvote","Wycofaj głos",[]),
         new("club","subscribe","Powiadomienia klubowe",[]),
