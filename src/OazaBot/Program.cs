@@ -40,7 +40,7 @@ builder.Services.AddSingleton<ContestCatalog>();
 builder.Services.AddSingleton<BingoGraphic>();
 builder.Services.AddSingleton<GuildRuntimeRegistry>();
 builder.Services.AddSingleton<InteractionDispatcher>();
-builder.Services.AddSingleton(sp=>ErasureLedger.FromConfiguration(builder.Environment.ContentRootPath,builder.Configuration["Storage:ErasureLedgerPath"]));
+builder.Services.AddSingleton(sp=>ErasureLedger.FromConfiguration(builder.Environment.ContentRootPath,builder.Configuration["Storage:ErasureLedgerPath"],builder.Configuration.GetValue<bool>("Storage:ErasureLedgerVerified")));
 builder.Services.AddSingleton<BackupDiagnostics>();
 builder.Services.AddHostedService<DiscordBotService>();
 builder.Services.AddHostedService<StorageBackupService>();
