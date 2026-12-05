@@ -64,6 +64,7 @@ public sealed partial class PanelFeature
     });
     private bool Visible(Action action,SocketGuildUser user)
     {
+        if(action.Module=="books"&&action.Id is "linkpost" or "unlinkpost")return store.ReadIntegrations().Club.AuthorBookLinks;
         if(action.Module=="books"&&action.Id is "postep" or "status" or "ocena" or "szczegoly" or "usun" or "strony")return false;
         if(action.Module=="club")return store.Read(d=>action.Id switch{
             "proponuj" or "szukaj" or "wycofaj" or "moderuj"=>ClubLifecycle.Phase(d)==ClubPhase.Collecting,
