@@ -1,0 +1,43 @@
+# OazaBot 1.0 — testy akceptacyjne
+
+Status: do wykonania na rzeczywistym serwerze testowym. Zaliczone CI nie zastępuje testu Discorda ani wdrożenia.
+Zapisuj datę, wersję/commit, konto testowe i rolę, oczekiwany/rzeczywisty rezultat i link do zgłoszenia. Nie używaj rzeczywistych prywatnych danych.
+
+## Warunki rozpoczęcia
+- [ ] Osobny serwer testowy, dwa zwykłe konta, organizator, administrator, kanały widoczne i ukryte.
+- [ ] Potwierdzone wdrożenie wskazanego SHA, zdrowie aplikacji i połączenie z Discordem, prawidłowe komendy.
+- [ ] Backup i próba odtworzenia na odizolowanym środowisku; niezależny trwały rejestr usuwania danych przed aktywacją kasowania.
+
+## Menu i nawigacja
+- [ ] Telefon i desktop: /oaza, pomoc, zamykanie i powroty w każdym podpanelu; brak pustych menu, obciętych akcji i błędów Discorda.
+- [ ] Wszystkie 31 opcji, 18 integracji, role i typy kanałów; włączanie/wyłączanie pojedynczo, stare kontrolki po zmianie.
+- [ ] Administracja, przypomnienia grupowe, organizator klubu bez dostępu do ogólnej administracji.
+
+## Scenariusze
+- [ ] Biblioteczka: wyszukiwanie, import, TBR, zmiana statusu, kalendarz, edycja, usunięcie.
+- [ ] Profil: prywatny/publiczny, osobne zgody, katalog, wspólne lektury, cofnięcie zgody i utrata roli podczas odczytu.
+- [ ] Connected Books: własny/cudzy post, dostępne/ukryte forum, podmiana powiązania, karta, TBR, odzyskanie po błędzie.
+- [ ] Klub: propozycje, głosy, wyniki, terminy, wydarzenie, karta i archiwum, odzyskanie publikacji; test wyłączonych opcji.
+- [ ] Bingo: 3×3/5×5, szablon, duplikaty, daty, SVG z okładkami i bez; wyzwania: wszystkie kryteria, prywatne i grupowe.
+- [ ] Pick My Next Read: własny TBR, 2–5 tytułów, głos/zmiana/wycofanie, remis, wyniki po zakończeniu, świadomy start lektury.
+- [ ] Czytanki: uprawnienia obu kanałów, zapis/odwołanie, restart, opóźnienie i utrata dostępu przed DM.
+- [ ] Dziennik: podgląd, potwierdzenie, brak notatek/ocen, powtórne kliknięcie, niedostępny kanał i niejednoznaczny błąd wysyłki.
+- [ ] Kronika/statystyki: 0–4 i 5+ uczestników, zgody, utrata roli, wyłączone źródło, brak danych.
+- [ ] Przypomnienia: normalne i cykliczne, DM, odłożenie, próby ponowienia, restart.
+- [ ] Automatyczne wątki i pytanie dnia: tylko skonfigurowane kanały, brak duplikatów, uprawnienia.
+
+## Prywatność i awarie
+- [ ] Eksport własny, selektywne i pełne usunięcie, stary panel po usunięciu, konto innej osoby, restart i odtworzenie.
+- [ ] Brak wycieku pomiędzy serwerami, brak dostępu przez stary custom ID, brak publicznych pingów.
+- [ ] PostgreSQL i awaria Discord API: ograniczone ponowienia, rezerwacje publikacji, brak duplikatów; monitorowanie logów bez prywatnych danych.
+
+## Wyjście
+- [ ] Brak otwartych błędów blokujących, CI zielone, deployment sprawdzony.
+- [ ] Dokumentacja PL i rzeczywiste zrzuty, finalna lista zmian, RC i decyzja o wydaniu.
+
+## Dodatkowe regresje UX / zapis
+- [ ] Wyłącz Biblioteczkę, pozostaw Losuj z TBR, Buddy Read i Bingo: stare selektory książek odrzucają operację, istniejące grupy/plansze pozostają dostępne.
+- [ ] Zmiana zgody pozostawia panel widoczności; Wstecz prowadzi do wizytówki, jeśli jest włączona.
+- [ ] Z podmenu aktywności wróć z Bingo, Buddy Read i Wyzwań; przełącz nową nawigację na starą.
+- [ ] Zmieniaj profil przy dużej liczbie głosów TBR; sprawdź zapis zmienionych partycji i restart.
+- [ ] Po błędzie formularza sprawdź, że odpowiedź jest prywatna, a panel nadal dostępny.

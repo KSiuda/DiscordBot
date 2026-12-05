@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace OazaBot.Infrastructure;
 
 public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int ArchiveMinutes = 1440, string Welcome = "");
-public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null, bool Paused = false, string? RepeatLocalTime = null, int RepeatDay = 0);
-public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires);
+public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null, bool Paused = false, string? RepeatLocalTime = null, int RepeatDay = 0, string? ReadingSessionId = null);
+public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires, string? ReadingSessionId = null);
 public sealed record ClubNotification(string RoundId,ulong Owner,int Attempts,DateTimeOffset Due);
 public sealed record ClubDeliveryView(string RoundId,string RoundName,Proposal[] Proposals,bool NeedsEnqueue);
 public sealed record DailySettings(ulong Channel, string Time, string LastDate = "");
@@ -178,12 +178,12 @@ public static class CommunityRules
     public static bool DailyDue(DailySettings daily, DateTimeOffset local) =>
         TryTime(daily.Time, out var time) && TimeOnly.FromDateTime(local.DateTime) >= time &&
         daily.LastDate != local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    public static int AddReminder(CommunityData d, ulong owner, ulong channel, DateTimeOffset due, string text, int repeatMinutes = 0)
+    public static int AddReminder(CommunityData d, ulong owner, ulong channel, DateTimeOffset due, string text, int repeatMinutes = 0,string? readingSessionId=null)
     {
         if (d.Reminders.Count(x => x.Owner == owner) >= 20) throw new InvalidOperationException("Limit 20 aktywnych przypomnień.");
         var id = d.NextId++;
         var local=TimeZoneInfo.ConvertTime(due,ReminderZone);
-        d.Reminders.Add(new Reminder(id, owner, channel, due, text, RepeatMinutes:repeatMinutes, Scheduled:due, RepeatLocalTime:repeatMinutes!=0?local.ToString("HH:mm:ss",CultureInfo.InvariantCulture):null, RepeatDay:local.Day));
+        d.Reminders.Add(new Reminder(id, owner, channel, due, text, RepeatMinutes:repeatMinutes, Scheduled:due, RepeatLocalTime:repeatMinutes!=0?local.ToString("HH:mm:ss",CultureInfo.InvariantCulture):null, RepeatDay:local.Day,ReadingSessionId:readingSessionId));
         return id;
     }
     public static bool CancelReminder(CommunityData d, int id, ulong owner, bool admin) =>

@@ -29,7 +29,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         else if(i is SocketMessageComponent component)await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});
         else await i.RespondAsync(embed:e,components:c,ephemeral:true,allowedMentions:AllowedMentions.None);
     }
-    private static Task Ack(SocketInteraction i)=>i.HasResponded?Task.CompletedTask:InteractionTelemetry.ObserveAsync(i,i.DeferAsync(ephemeral:i is SocketSlashCommand));
+    private static Task Ack(SocketInteraction i)=>i.HasResponded?Task.CompletedTask:InteractionTelemetry.ObserveAsync(i,i.DeferAsync(ephemeral:i is SocketSlashCommand||i is SocketModal modal&&modal.Message is null));
     private static void Select(ComponentBuilder b,SocketGuildUser u,string key,string placeholder,IEnumerable<(string Label,string Value,string? Desc)> options,int row=0){
         var choices=options.Take(25).ToArray();if(choices.Length==0)return;
         var m=new SelectMenuBuilder().WithCustomId(Id(u,key)).WithPlaceholder(placeholder);
@@ -42,7 +42,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     private static ModalBuilder Modal(SocketGuildUser u,string key,string title)=>new ModalBuilder().WithCustomId(Id(u,key)).WithTitle(title);
     private static void Choice(ModalBuilder m,string label,string key,IEnumerable<(string,string)> values)=>m.AddSelectMenu(label,key,values.Select(x=>new SelectMenuOptionBuilder().WithLabel(x.Item1).WithValue(x.Item2)).ToList(),placeholder:"Wybierz");
     public async Task OpenAsync(SocketSlashCommand c){try{var u=Authorize(c);await Ack(c);await Render(c,u,Route(c.Data.Name));}catch(Exception e){await Error(c,e);}}
-    private void Require(SocketGuildUser u,string[] key){var f=FeatureAccessService.SocialAction(key);if(f is {} feature)FeatureAccessService.Require(store.ReadAccess(),feature,(IGuildUser)u);}
+    private void Require(SocketGuildUser u,string[] key){var policy=store.ReadAccess();var f=FeatureAccessService.SocialAction(key);if(f is {} feature)FeatureAccessService.Require(policy,feature,(IGuildUser)u);if(ReleaseAccessRules.RequiresLibrary(key))FeatureAccessService.Require(policy,Feature.Library,(IGuildUser)u);}
     private async Task Render(SocketInteraction i,SocketGuildUser u,string key)
     {
         Require(u,[key]);
@@ -68,12 +68,12 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
                 var items=modern?new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.CommunityStatistics,"stats")}:
                     new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
                 var lines=new List<string>();
-                int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
+                int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(item.Feature==Feature.RandomTbr&&!Can(u,policy,Feature.Library))access=FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
                 if(modern){
                     if(new[]{Feature.BuddyRead,Feature.Bingo,Feature.Challenges}.Any(f=>FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,f,(IGuildUser)u),Admin(u))))buttons.WithButton("Aktywności czytelnicze",Id(u,"activities"),row:1);
                     if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.LiteraryContests,(IGuildUser)u),Admin(u)))buttons.WithButton("Dla piszących",Id(u,"writers"),row:1);
                     if(FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)u).Allowed)buttons.WithButton("Biblioteczka",$"panel:{u.Id}:nav:books",row:2);
-                    else if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u),Admin(u)))buttons.WithButton("Losuj z TBR",Id(u,"tbr"),disabled:!FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u).Allowed,row:2);
+                    else if(Admin(u))buttons.WithButton("🔒 Biblioteczka",$"panel:{u.Id}:nav:books",disabled:true,row:2);
                 }
                 var eventOptions=store.ReadIntegrations().Club;
                 if(eventOptions.ReadingSessions||eventOptions.JournalSharing||eventOptions.ReadingChronicle)buttons.WithButton("Wydarzenia czytelnicze",Id(u,"events"),row:3);
@@ -101,7 +101,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     private async Task ProfileSettings(SocketInteraction i,SocketGuildUser u){
         var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var canProfile=FeatureAccessService.Evaluate(policy,Feature.ReaderProfile,(IGuildUser)u).Allowed;var canStats=FeatureAccessService.Evaluate(policy,Feature.CommunityStatistics,(IGuildUser)u).Allowed;
         var p=store.ReadProfile(u.Id);
-        var buttons=Back(u);
+        var buttons=Back(u,store.ReadIntegrations().Club.ReaderCards&&canProfile?"profile":"home");
         void PermissionButton(string label,string key,bool allowed,int row){if(allowed||Admin(u))buttons.WithButton((allowed?"":"🔒 ")+label,Id(u,key),disabled:!allowed,row:row);}
         PermissionButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil","privacy.profile."+(p.ShareProfile?"0":"1"),p.ShareProfile||canProfile,0);
         PermissionButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki","privacy.library."+(p.ShareLibrary?"0":"1"),p.ShareLibrary||p.ShareProfile&&canProfile,0);
@@ -122,13 +122,24 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         var p=store.ReadProfile(owner);
         if(!p.ShareProfile){await Show(i,"👤 Profil czytelnika","Ten czytelnik nie udostępnia swojego profilu. Wybierz inną osobę.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
         var target=await ((IGuild)u.Guild).GetUserAsync(owner,CacheMode.AllowDownload);if(target is null||target.IsBot){await Show(i,"👤 Profil czytelnika","Czytelnik nie jest dostępny na tym serwerze.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
-        var books=p.ShareLibrary?await library.ReadAsync(owner,d=>d.Books.OrderByDescending(x=>x.Id).ToArray()):[];
-        var current=store.ReadProfile(owner);
+        var policy=store.ReadAccess();
+        bool Allowed(FeaturePolicy access,Feature feature,IGuildUser member)=>FeatureAccessService.Evaluate(access,feature,member).Allowed;
+        if(!ReleaseAccessRules.CanViewProfile(p,Allowed(policy,Feature.ReaderProfile,u),Allowed(policy,Feature.ReaderProfile,target)))
+            throw new ArgumentException("Profil niedostępny.");
+        var books=ReleaseAccessRules.CanViewShelf(p,true,true,Allowed(policy,Feature.Library,u),Allowed(policy,Feature.Library,target))?
+            await library.ReadAsync(owner,d=>d.Books.Where(x=>x.Owner==owner).OrderByDescending(x=>x.Id).Select(x=>SharedReading.From(x)).ToArray()):[];
+        var live=u.Guild.GetUser(owner) as IGuildUser;
+        if(live is null)live=await ((IGuild)u.Guild).GetUserAsync(owner,CacheMode.AllowDownload);
+        if(live is null||live.IsBot)throw new ArgumentException("Czytelnik niedostępny.");
+        policy=store.ReadAccess();var current=store.ReadProfile(owner);
+        if(!ReleaseAccessRules.CanViewProfile(current,Allowed(policy,Feature.ReaderProfile,u),Allowed(policy,Feature.ReaderProfile,live)))
+            throw new ArgumentException("Profil niedostępny.");
+        var showShelf=ReleaseAccessRules.CanViewShelf(current,true,true,Allowed(policy,Feature.Library,u),Allowed(policy,Feature.Library,live));
         if(directory&&(!store.ReadIntegrations().Club.ReaderDirectory||!DirectoryAvailable(u,owner)||!ReaderCardRules.Listed(current)))throw new ArgumentException("Czytelnik nie jest już dostępny w katalogu.");
         if(!current.ShareProfile){await Show(i,"👤 Profil czytelnika","Ten czytelnik nie udostępnia już swojego profilu.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
-        if(!current.ShareLibrary)books=[];
+        if(!showShelf)books=[];
         var b=Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0);if(directory)b.WithButton("Katalog",Id(u,"directory.0"),row:0);if(books.Length>12)page=Page(b,u,(directory?"directorypage.":"readerpage.")+owner,page,books.Length,12);else page=0;
-        var body=(store.ReadIntegrations().Club.ReaderCards?ReaderCardBody(current):Safe(current.Bio))+(current.ShareLibrary?$"\n\nUdostępnione książki: {books.Length}\n"+string.Join("\n",books.Skip(page*12).Take(12).Select(x=>$"• {Safe(Clip(x.Title,100))} — {Safe(Clip(x.Author,70))} ({x.Status})")):"\n\nBiblioteczka prywatna.");
+        var body=(store.ReadIntegrations().Club.ReaderCards?ReaderCardBody(current):Safe(current.Bio))+(showShelf?$"\n\nUdostępnione książki: {books.Length}\n"+string.Join("\n",books.Skip(page*12).Take(12).Select(x=>$"• {Safe(Clip(x.Title,100))} — {Safe(Clip(x.Author,70))} ({x.Status})")):"\n\nBiblioteczka prywatna.");
         await Show(i,"👤 "+target.Username,body,b);
     }
     private async Task StatsMenu(SocketInteraction i,SocketGuildUser u){
@@ -156,15 +167,17 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
             _aggregateCache[key]=(totals,DateTimeOffset.UtcNow.AddSeconds(30));return totals;
         }finally{_aggregateGate.Release();}
     }
+    private HashSet<ulong> VisibleStatsOwners(SocketGuildUser u)=>store.ReadSocial(d=>ReleaseAccessRules.StatisticsOwners(d.Social,id=>u.Guild.GetUser(id) is {} member&&!member.IsBot&&Can(member,d.Access,Feature.CommunityStatistics)));
     private async Task Stats(SocketInteraction i,SocketGuildUser u,string period){
         var today=Today;var month=new DateOnly(today.Year,today.Month,1);
         var (start,end)=period switch{"month"=>(month,today),"previous"=>(month.AddMonths(-1),month.AddDays(-1)),"year"=>(new DateOnly(today.Year,1,1),today),"lastyear"=>(new DateOnly(today.Year-1,1,1),new DateOnly(today.Year-1,12,31)),_=>throw new ArgumentException("Nieznany okres.")};
-        var owners=store.StatsOwners();
+        var owners=VisibleStatsOwners(u);
         var totals=owners.Count>=5?await SharedTotals(owners,start,end):new ReadingTotals(0,0,0);
-        if(!store.StatsOwners().SetEquals(owners))throw new ArgumentException("Zgody się zmieniły. Odśwież panel.");
+        if(!VisibleStatsOwners(u).SetEquals(owners)||!Can(u,store.ReadAccess(),Feature.CommunityStatistics))throw new ArgumentException("Zgody się zmieniły. Odśwież panel.");
         await Show(i,"📊 Oaza • "+Day(start)+" – "+Day(end),totals.Readers<5?"Za mało aktywnych uczestników, aby pokazać wyniki.":$"Uczestnicy z ukończonymi książkami: **{totals.Readers}**\nKsiążki: **{totals.Books}**\nStrony: **{totals.Pages}**",Back(u,"stats"));
     }
     private async Task Tbr(SocketInteraction i,SocketGuildUser u,int exclude){
+        FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);
         var books=await library.ReadAsync(u.Id,d=>d.Books.Where(b=>b.Status=="planowana").ToArray());
         if(books.Length==0){await Show(i,"🎲 Losowanie z TBR","Twoja półka planowanych książek jest pusta.",Back(u));return;}
         var candidates=books.Length>1?books.Where(b=>b.Id!=exclude).ToArray():books;var book=candidates[Random.Shared.Next(candidates.Length)];

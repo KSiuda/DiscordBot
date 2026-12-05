@@ -31,3 +31,8 @@
 - Kryterium ukończenia: instrukcje sprawdzone krok po kroku na docelowej wersji, aktualne linki, zależności i domyślne ustawienia opisane, brak obietnic funkcji niewdrożonych. Dokumentacja sama w sobie nie jest potwierdzeniem produkcyjnego wdrożenia.
 
 Dokument planistyczny, nie instrukcja aktualnego wydania.
+
+
+## Bramka 1.0 — stabilizacja
+
+Reading Events: #23–#26 scalone, 276 testów na ostatnim CI #565. Bez nowych funkcji do 1.0. Przed dokumentacją: poprawki regresji, automatyczne testy, próby Discord desktop/mobile, konfiguracja ról i przełączników, sprawdzenie wdrożenia i oddzielnego trwałego rejestru usuwania danych. Nie oznaczać wydania jako gotowego bez potwierdzenia tych prób.
