@@ -288,6 +288,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     return $"Zapisano książkę #{id} ({state}).";});
         }
     }
+    private void ClubAdmin(SocketGuildUser user)
+    {
+        if(!FeatureAccessService.CanManageClub(store,user))throw new ArgumentException("Wymagana rola organizatora klubu.");
+    }
     private async Task<string> ClubCommand(ActionArgs sub, SocketGuildUser user)
     {
         switch (sub.Name)
@@ -302,10 +306,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     int id=d.NextId++; d.Proposals.Add(new Proposal(id,user.Id,title,author)); return $"Dodano propozycję #{id}."; });
             case "glosuj": return await store.ChangeAsync(d=>CommunityRules.Vote(d,user.Id,Int(sub,"id"))) ? "Zapisano Twój głos." : "Głosowanie zamknięte lub brak propozycji.";
             case "otworz":
-                Admin(user); return await store.ChangeAuditedAsync(user.Id,"Otwarcie głosowania","klub",d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
+                ClubAdmin(user); return await store.ChangeAuditedAsync(user.Id,"Otwarcie głosowania","klub",d=>{ if (d.Proposals.Count < 2) throw new ArgumentException("Potrzeba co najmniej dwóch propozycji.");
                     if (d.VotingOpen) return "Głosowanie już otwarte."; ClubLifecycle.CheckRound(d,Str(sub,"round")); ClubLifecycle.Open(d,Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100),Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec"))); return "Otwarto głosowanie. Opublikuj /klub-komendy karta."; });
             case "zamknij":
-                Admin(user); return await store.ChangeAuditedAsync(user.Id,"Zamknięto głosowanie","klub",d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));return CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow);})?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
+                ClubAdmin(user); return await store.ChangeAuditedAsync(user.Id,"Zamknięto głosowanie","klub",d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));return CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow);})?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
             case "karta":
                 Admin(user);
                 var target=Channel(sub,"kanal",user);
@@ -334,9 +338,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             case "wycofaj":
                 return await store.ChangeAsync(d=>{return ClubLifecycle.RemoveProposal(d,Int(sub,"id"),user.Id,false);})?"Wycofano.":"Nie znaleziono.";
             case "moderuj":
-                Admin(user); return await store.ChangeAuditedAsync(user.Id,"Moderacja propozycji","klub",d=>ClubLifecycle.RemoveProposal(d,Int(sub,"id"),user.Id,true))?"Usunięto propozycję.":"Nie znaleziono propozycji.";
+                ClubAdmin(user); return await store.ChangeAuditedAsync(user.Id,"Moderacja propozycji","klub",d=>ClubLifecycle.RemoveProposal(d,Int(sub,"id"),user.Id,true))?"Usunięto propozycję.":"Nie znaleziono propozycji.";
             case "reset":
-                Admin(user); await store.ChangeAuditedAsync(user.Id,"Nowa runda","klub",d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));ClubLifecycle.NewRound(d);return true;}); return "Rozpoczęto zbieranie nowych propozycji. Aktualna lektura i historia pozostają.";
+                ClubAdmin(user); await store.ChangeAuditedAsync(user.Id,"Nowa runda","klub",d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));ClubLifecycle.NewRound(d);return true;}); return "Rozpoczęto zbieranie nowych propozycji. Aktualna lektura i historia pozostają.";
             case "dyskusja":
                 Admin(user);var discussion=Channel(sub,"kanal",user,false);
                 await store.ChangeAuditedAsync(user.Id,"Kanał dyskusji",discussion.Id.ToString(),d=>{d.ClubDiscussionChannel=discussion.Id;return true;});return "Ustawiono kanał dyskusji.";
