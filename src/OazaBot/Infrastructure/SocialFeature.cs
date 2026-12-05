@@ -29,7 +29,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         else if(i is SocketMessageComponent component)await component.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});
         else await i.RespondAsync(embed:e,components:c,ephemeral:true,allowedMentions:AllowedMentions.None);
     }
-    private static Task Ack(SocketInteraction i)=>i.HasResponded?Task.CompletedTask:InteractionTelemetry.ObserveAsync(i,i.DeferAsync(ephemeral:i is SocketSlashCommand));
+    private static Task Ack(SocketInteraction i)=>i.HasResponded?Task.CompletedTask:InteractionTelemetry.ObserveAsync(i,i.DeferAsync(ephemeral:i is SocketSlashCommand||i is SocketModal modal&&modal.Message is null));
     private static void Select(ComponentBuilder b,SocketGuildUser u,string key,string placeholder,IEnumerable<(string Label,string Value,string? Desc)> options,int row=0){
         var choices=options.Take(25).ToArray();if(choices.Length==0)return;
         var m=new SelectMenuBuilder().WithCustomId(Id(u,key)).WithPlaceholder(placeholder);
@@ -42,7 +42,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     private static ModalBuilder Modal(SocketGuildUser u,string key,string title)=>new ModalBuilder().WithCustomId(Id(u,key)).WithTitle(title);
     private static void Choice(ModalBuilder m,string label,string key,IEnumerable<(string,string)> values)=>m.AddSelectMenu(label,key,values.Select(x=>new SelectMenuOptionBuilder().WithLabel(x.Item1).WithValue(x.Item2)).ToList(),placeholder:"Wybierz");
     public async Task OpenAsync(SocketSlashCommand c){try{var u=Authorize(c);await Ack(c);await Render(c,u,Route(c.Data.Name));}catch(Exception e){await Error(c,e);}}
-    private void Require(SocketGuildUser u,string[] key){var f=FeatureAccessService.SocialAction(key);if(f is {} feature)FeatureAccessService.Require(store.ReadAccess(),feature,(IGuildUser)u);}
+    private void Require(SocketGuildUser u,string[] key){var policy=store.ReadAccess();var f=FeatureAccessService.SocialAction(key);if(f is {} feature)FeatureAccessService.Require(policy,feature,(IGuildUser)u);if(ReleaseAccessRules.RequiresLibrary(key))FeatureAccessService.Require(policy,Feature.Library,(IGuildUser)u);}
     private async Task Render(SocketInteraction i,SocketGuildUser u,string key)
     {
         Require(u,[key]);
@@ -68,12 +68,12 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
                 var items=modern?new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.CommunityStatistics,"stats")}:
                     new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
                 var lines=new List<string>();
-                int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
+                int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(item.Feature==Feature.RandomTbr&&!Can(u,policy,Feature.Library))access=FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
                 if(modern){
                     if(new[]{Feature.BuddyRead,Feature.Bingo,Feature.Challenges}.Any(f=>FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,f,(IGuildUser)u),Admin(u))))buttons.WithButton("Aktywności czytelnicze",Id(u,"activities"),row:1);
                     if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.LiteraryContests,(IGuildUser)u),Admin(u)))buttons.WithButton("Dla piszących",Id(u,"writers"),row:1);
                     if(FeatureAccessService.Evaluate(policy,Feature.Library,(IGuildUser)u).Allowed)buttons.WithButton("Biblioteczka",$"panel:{u.Id}:nav:books",row:2);
-                    else if(FeatureAccessService.ShowButton(FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u),Admin(u)))buttons.WithButton("Losuj z TBR",Id(u,"tbr"),disabled:!FeatureAccessService.Evaluate(policy,Feature.RandomTbr,(IGuildUser)u).Allowed,row:2);
+                    else if(Admin(u))buttons.WithButton("🔒 Biblioteczka",$"panel:{u.Id}:nav:books",disabled:true,row:2);
                 }
                 var eventOptions=store.ReadIntegrations().Club;
                 if(eventOptions.ReadingSessions||eventOptions.JournalSharing||eventOptions.ReadingChronicle)buttons.WithButton("Wydarzenia czytelnicze",Id(u,"events"),row:3);
@@ -101,7 +101,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     private async Task ProfileSettings(SocketInteraction i,SocketGuildUser u){
         var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var canProfile=FeatureAccessService.Evaluate(policy,Feature.ReaderProfile,(IGuildUser)u).Allowed;var canStats=FeatureAccessService.Evaluate(policy,Feature.CommunityStatistics,(IGuildUser)u).Allowed;
         var p=store.ReadProfile(u.Id);
-        var buttons=Back(u);
+        var buttons=Back(u,store.ReadIntegrations().Club.ReaderCards&&canProfile?"profile":"home");
         void PermissionButton(string label,string key,bool allowed,int row){if(allowed||Admin(u))buttons.WithButton((allowed?"":"🔒 ")+label,Id(u,key),disabled:!allowed,row:row);}
         PermissionButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil","privacy.profile."+(p.ShareProfile?"0":"1"),p.ShareProfile||canProfile,0);
         PermissionButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki","privacy.library."+(p.ShareLibrary?"0":"1"),p.ShareLibrary||p.ShareProfile&&canProfile,0);

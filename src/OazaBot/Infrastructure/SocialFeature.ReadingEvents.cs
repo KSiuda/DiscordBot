@@ -123,7 +123,7 @@ public sealed partial class SocialFeature
         if(!SessionAccess(u,s,r))throw new ArgumentException("Termin niedostępny.");
         var b=Back(u,"sessions.0");
         var reminder=store.Read(d=>d.Reminders.Any(x=>x.Owner==u.Id&&x.Channel==0&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id));
-        if(!r.Cancelled&&r.Start.AddHours(-1)>DateTimeOffset.UtcNow&&Can(u,store.ReadAccess(),Feature.Reminders))
+        if(reminder||!r.Cancelled&&r.Start.AddHours(-1)>DateTimeOffset.UtcNow&&Can(u,store.ReadAccess(),Feature.Reminders))
             b.WithButton(reminder?"Anuluj moje przypomnienie":"Przypomnij mi godzinę wcześniej",Id(u,(reminder?"sessionunrem.":"sessionrem.")+id),row:0);
         if(Admin(u)){
             if(!r.Cancelled&&r.Start>DateTimeOffset.UtcNow)b.WithButton("Odwołaj",Id(u,"sessionconfirm.cancel."+id),ButtonStyle.Danger,row:1);
@@ -137,7 +137,7 @@ public sealed partial class SocialFeature
             var r=ReadingEventRules.Session(d.Integrations,id);
             if(!SessionAccess(u,d.Integrations,r))throw new ArgumentException("Termin niedostępny.");
             var text=ReadingEventRules.ReminderText(r);
-            if(remove){d.Reminders.RemoveAll(x=>x.Owner==u.Id&&x.Channel==0&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id);return true;}
+            if(remove){d.Reminders.RemoveAll(x=>x.Owner==u.Id&&x.Channel==0&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id);d.ReminderDeliveries.RemoveAll(x=>x.Owner==u.Id&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id);return true;}
             FeatureAccessService.Require(d.Access,Feature.Reminders,(IGuildUser)u);
             var due=ReadingEventRules.ReminderDue(r,DateTimeOffset.UtcNow);
             if(!d.Reminders.Any(x=>x.Owner==u.Id&&x.Channel==0&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id))CommunityRules.AddReminder(d,u.Id,0,due,text,readingSessionId:id);

@@ -15,7 +15,8 @@ public sealed partial class SocialFeature
     }
     private async Task Buddies(SocketInteraction i,SocketGuildUser u,int page){
         var list=store.ReadSocial(d=>d.Social.Buddies.Where(x=>!x.Closed&&VisibleBuddy(u,x)).OrderByDescending(x=>x.Id).ToArray());
-        var b=Back(u).WithButton("Utwórz wspólną lekturę",Id(u,"buddycreate"),ButtonStyle.Success,row:1);
+        var b=Back(u,store.ReadIntegrations().Club.CommunityDiscoveryHome?"activities":"home");
+        if(Can(u,store.ReadAccess(),Feature.Library))b.WithButton("Utwórz wspólną lekturę",Id(u,"buddycreate"),ButtonStyle.Success,row:1);
         page=Page(b,u,"buddypage",page,list.Length);
         Select(b,u,"buddyselect","Wybierz lekturę",list.Skip(page*20).Take(20).Select(x=>(x.Title,x.Id.ToString(),(string?)x.Author)));
         await Show(i,"🤝 Buddy Read",list.Length==0?"Brak aktywnych wspólnych lektur. Utwórz pierwszą z własnej biblioteczki.":$"{list.Length} aktywnych lektur. Dołączając, udostępniasz swój postęp pozostałym uczestnikom.",b);
@@ -48,7 +49,7 @@ public sealed partial class SocialFeature
     private async Task Boards(SocketInteraction i,SocketGuildUser u,int page,string filter="all"){
         var advanced=store.ReadIntegrations().Club.AdvancedBingo;
         if(!advanced&&filter!="all")throw new ArgumentException("Rozbudowane filtry są wyłączone.");
-        var list=store.ReadSocial(d=>BingoV2Rules.Filter(d.Social.Boards,filter,Today));var b=Back(u);
+        var list=store.ReadSocial(d=>BingoV2Rules.Filter(d.Social.Boards,filter,Today));var b=Back(u,store.ReadIntegrations().Club.CommunityDiscoveryHome?"activities":"home");
         if(advanced)Select(b,u,"bingofilter","Filtr: "+(filter switch{"active"=>"Aktywne","upcoming"=>"Nadchodzące","ended"=>"Zakończone",_=>"Wszystkie"}),new[]{("Wszystkie","all",(string?)null),("Aktywne","active",null),("Nadchodzące","upcoming",null),("Zakończone","ended",null)},2);
         page=Page(b,u,advanced?"bingofilterpage."+filter:"bingopage",page,list.Length);Select(b,u,"boardselect","Wybierz planszę",list.Skip(page*20).Take(20).Select(x=>(x.Name,x.Id.ToString(),(string?)$"{Day(x.Start)} – {Day(x.End)}")));
         if(Admin(u)){b.WithButton("Nowa plansza",Id(u,"boardcreate"),ButtonStyle.Success,row:1);if(advanced)b.WithButton("Szablony i własny okres",Id(u,"boardtemplates"),ButtonStyle.Primary,row:1);}
@@ -69,7 +70,7 @@ public sealed partial class SocialFeature
         var advanced=store.ReadIntegrations().Club.AdvancedChallenges;
         if(!advanced&&filter!="all")throw new ArgumentException("Rozbudowane filtry są wyłączone.");
         var list=store.ReadSocial(d=>ChallengeV2Rules.Filter(d.Social.Challenges,u.Id,filter,Today));
-        var b=Back(u).WithButton("Nowe wyzwanie",Id(u,"challengecreate"),ButtonStyle.Success,row:1);
+        var b=Back(u,store.ReadIntegrations().Club.CommunityDiscoveryHome?"activities":"home").WithButton("Nowe wyzwanie",Id(u,"challengecreate"),ButtonStyle.Success,row:1);
         if(advanced){
             b.WithButton("Własny okres i kryterium",Id(u,"challengeadvanced"),ButtonStyle.Primary,row:1);
             Select(b,u,"challengefilter","Filtr: "+(filter switch{"active"=>"Aktywne","upcoming"=>"Nadchodzące","ended"=>"Zakończone","mine"=>"Moje",_=>"Wszystkie"}),new[]{("Wszystkie","all",(string?)null),("Aktywne","active",null),("Nadchodzące","upcoming",null),("Zakończone","ended",null),("Utworzone przeze mnie","mine",null)},2);

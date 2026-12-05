@@ -37,7 +37,19 @@ public sealed partial class SocialFeature
             switch(a[0]){
                 case "privacysettings":await ProfileSettings(c,u);break;
                 case "home":case "tools":case "activities":case "writers":case "places":case "profile":case "buddy":case "bingo":case "challenge":case "contest":case "stats":case "tbr":await Render(c,u,a[0]);break;
-                case "privacy":await store.ChangeSocialAsync(d=>{var p=SocialRules.Profile(d.Social,u.Id);SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=a[2]=="1"},"library"=>p with{ShareLibrary=p.ShareProfile&&a[2]=="1"},"stats"=>p with{ShareStats=a[2]=="1"},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});await Profile(c,u);break;
+                case "privacy":{
+                    if(a.Length!=3||a[2] is not ("0" or "1")||a[1] is not ("profile" or "library" or "stats"))throw new ArgumentException("Nieprawidłowa zgoda.");
+                    await store.ChangeSocialAsync(d=>{
+                        var p=SocialRules.Profile(d.Social,u.Id);var enabled=a[2]=="1";
+                        if(enabled){
+                            FeatureAccessService.Require(d.Access,a[1]=="stats"?Feature.CommunityStatistics:Feature.ReaderProfile,(IGuildUser)u);
+                            if(a[1]=="library"){
+                                FeatureAccessService.Require(d.Access,Feature.Library,(IGuildUser)u);
+                                if(!p.ShareProfile)throw new ArgumentException("Najpierw udostępnij profil.");
+                            }
+                        }
+                        SocialRules.SetProfile(d.Social,u.Id,a[1] switch{"profile"=>p with{ShareProfile=enabled},"library"=>p with{ShareLibrary=enabled},"stats"=>p with{ShareStats=enabled},_=>throw new ArgumentException("Nieznana zgoda.")});return true;});
+                    await ProfileSettings(c,u);break;}
                 case "readerpage":await Reader(c,u,UserId(a[1]),Num(a[2]));break;
                 case "common":await CommonReadings(c,u,Num(a[1]));break;
                 case "commonreader":await CommonReader(c,u,UserId(v),0);break;
@@ -82,7 +94,7 @@ public sealed partial class SocialFeature
                 case "board":await BoardDetail(c,u,Num(a[1]));break;
                 case "cell":await PickBook(c,u,"bingo",Num(a[1]),Num(v),0);break;
                 case "pick":await PickBook(c,u,a[1],Num(a[2]),Num(a[3]),Num(a[4]));break;
-                case "pickbook":{FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);var book=await library.GetAsync(u.Id,Num(v))??throw new ArgumentException("Książka nie istnieje.");int board=Num(a[2]);await store.ChangeSocialAsync(d=>{SocialRules.Assign(d.Social,board,u.Id,Num(a[3]),book,Today);return true;});await BoardDetail(c,u,board);break;}
+                case "pickbook":{FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);var book=await library.GetAsync(u.Id,Num(v))??throw new ArgumentException("Książka nie istnieje.");int board=Num(a[2]);await store.ChangeSocialAsync(d=>{FeatureAccessService.Require(d.Access,Feature.Library,(IGuildUser)u);FeatureAccessService.Require(d.Access,Feature.Bingo,(IGuildUser)u);SocialRules.Assign(d.Social,board,u.Id,Num(a[3]),book,Today);return true;});await BoardDetail(c,u,board);break;}
                 case "clearcell":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{SocialRules.Board(d.Social,id);return d.Social.BingoEntries.RemoveAll(e=>e.Board==id&&e.Owner==u.Id&&e.Cell==Num(v));});await BoardDetail(c,u,id);break;}
                 case "graphic":{int id=Num(a[1]);var (board,entries)=store.ReadBingo(id,u.Id);var bytes=await graphics.BuildAsync(board,entries);using var stream=new MemoryStream(bytes);await c.FollowupWithFileAsync(stream,"bingo-oaza.svg",text:"Twoja prywatna plansza SVG (otwórz w przeglądarce).",ephemeral:true,allowedMentions:AllowedMentions.None);await BoardDetail(c,u,id);break;}
                 case "challengepage":await Challenges(c,u,Num(a[1]));break;
@@ -156,7 +168,7 @@ public sealed partial class SocialFeature
                 case "bio":await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,u.Id,SocialRules.Profile(d.Social,u.Id) with{Bio=Get("bio")});return true;});await Profile(m,u);break;
                 case "reader":await Reader(m,u,UserId(Get("user")),0);break;
                 case "watch":await ConfigureContestWatch(m,u,UserId(Get("channel")),Get("filter"));break;
-                case "buddycreate":{FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);var book=await library.GetAsync(u.Id,Num(a[1]))??throw new ArgumentException("Książka nie istnieje.");var ch=Channel(u,UserId(Get("channel")),true);var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBuddy(d,u.Id,book,ch.Id));await BuddyDetail(m,u,id);break;}
+                case "buddycreate":{FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);var book=await library.GetAsync(u.Id,Num(a[1]))??throw new ArgumentException("Książka nie istnieje.");var ch=Channel(u,UserId(Get("channel")),true);var id=await store.ChangeSocialAsync(d=>{FeatureAccessService.Require(d.Access,Feature.Library,(IGuildUser)u);FeatureAccessService.Require(d.Access,Feature.BuddyRead,(IGuildUser)u);Channel(u,ch.Id,true);return SocialRules.CreateBuddy(d,u.Id,book,ch.Id);});await BuddyDetail(m,u,id);break;}
                 case "sessioncreate":await SaveSession(m,u,Get("title"),Get("start"));break;
                 case "boardadvanced":await SaveAdvancedBoard(m,u,Get);break;
                 case "boardcreate":{RequireAdmin(u);int days=Num(Get("days"));if(days is not(30 or 90 or 180 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowa plansza.");var start=Get("start") switch{"today"=>Today,"tomorrow"=>Today.AddDays(1),"month"=>new DateOnly(Today.Year,Today.Month,1),"year"=>new DateOnly(Today.Year,1,1),_=>throw new ArgumentException("Nieprawidłowy początek.")};var id=await store.ChangeAuditedAsync(u.Id,"Utworzono bingo","plansza",d=>SocialRules.CreateBoard(d,Get("name"),Get("cells"),start,start.AddDays(days-1)),social:true);await BoardDetail(m,u,id);break;}

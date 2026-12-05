@@ -95,7 +95,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         action.Module=="club"&&!FeatureAccessService.ClubActionRequiresServerAdmin(action.Id)&&ClubAdmin(user);
     private static string Id(ulong owner,string kind,string value)=>$"panel:{owner}:{kind}:{value}";
     private static string Clip(string s,int n)=>s.Length<=n?s:s[..(char.IsHighSurrogate(s[n-1])?n-1:n)];
-    private static Embed EmbedFor(string title,string description)=>new EmbedBuilder().WithTitle(title).WithDescription(Clip(description,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
+    private static Embed EmbedFor(string title,string description)=>new EmbedBuilder().WithTitle(Clip(title,250)).WithDescription(Clip(description,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
     private async Task<(Embed,MessageComponent)> Render(SocketGuildUser user,string route,string? result=null)
     {
         var b=PanelRows.Create();string title,description;
@@ -288,7 +288,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(action is null||!ActionMatchesRoute(action,p[3])||(action.Admin&&!CanExecuteAdminAction(action,user))||!Visible(action,user))throw new ArgumentException("Operacja niedostępna na tym etapie.");
             if(await StartUxAsync(component,user,action))return;
             if(action.Fields.Length>0){
-                var modal=new ModalBuilder().WithTitle(action.Label).WithCustomId(Id(user.Id,"modal",p[3]+"."+action.Id));
+                var modal=new ModalBuilder().WithTitle(Clip(action.Label,45)).WithCustomId(Id(user.Id,"modal",p[3]+"."+action.Id));
                 foreach(var field in action.Fields)BuildField(modal,action,field);
                 await component.RespondWithModalAsync(modal.Build());return;
             }

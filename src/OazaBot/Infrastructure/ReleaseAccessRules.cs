@@ -2,6 +2,7 @@ namespace OazaBot.Infrastructure;
 
 public static class ReleaseAccessRules
 {
+    public static bool RequiresLibrary(string[] route)=>route.Length>0&&(route[0] is "tbr" or "reroll" or "startbook" or "buddycreate" or "pick" or "pickbook"||route.Length==3&&route[0]=="privacy"&&route[1]=="library"&&route[2]=="1");
     public static bool CanViewProfile(ReaderProfile p,bool viewerAccess,bool ownerAccess)
         =>p.ShareProfile&&viewerAccess&&ownerAccess;
     public static bool CanViewShelf(ReaderProfile p,bool viewerProfile,bool ownerProfile,bool viewerLibrary,bool ownerLibrary)

@@ -34,3 +34,10 @@ Zapisuj datę, wersję/commit, konto testowe i rolę, oczekiwany/rzeczywisty rez
 ## Wyjście
 - [ ] Brak otwartych błędów blokujących, CI zielone, deployment sprawdzony.
 - [ ] Dokumentacja PL i rzeczywiste zrzuty, finalna lista zmian, RC i decyzja o wydaniu.
+
+## Dodatkowe regresje UX / zapis
+- [ ] Wyłącz Biblioteczkę, pozostaw Losuj z TBR, Buddy Read i Bingo: stare selektory książek odrzucają operację, istniejące grupy/plansze pozostają dostępne.
+- [ ] Zmiana zgody pozostawia panel widoczności; Wstecz prowadzi do wizytówki, jeśli jest włączona.
+- [ ] Z podmenu aktywności wróć z Bingo, Buddy Read i Wyzwań; przełącz nową nawigację na starą.
+- [ ] Zmieniaj profil przy dużej liczbie głosów TBR; sprawdź zapis zmienionych partycji i restart.
+- [ ] Po błędzie formularza sprawdź, że odpowiedź jest prywatna, a panel nadal dostępny.
