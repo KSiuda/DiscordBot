@@ -43,7 +43,7 @@ public sealed class ProductionFoundationTests
             var first=await library.ChangeAsync(17,d=>{var id=d.NextId++;d.Books.Add(new Book(id,17,"One","Author",200,DateTimeOffset.UtcNow));return id;});
             var deleted=await library.ChangeAsync(17,d=>{var id=d.NextId++;d.Books.Add(new Book(id,17,"Deleted","Author",100,DateTimeOffset.UtcNow));return id;});
             await library.ChangeAsync(17,d=>d.Books.RemoveAll(b=>b.Id==deleted));
-            await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,17,new(true,true,true,"bio"));var board=SocialRules.CreateBoard(d,"Bingo",string.Join("\n",Enumerable.Range(1,9).Select(i=>"Category "+i)),new(2026,1,1),new(2027,12,31));d.Social.BingoEntries.Add(new(board,17,0,first,"One","Author",null));return true;});
+            await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,17,new(true,true,true,"bio"));var board=SocialRules.CreateBoard(d,"Bingo",string.Join("\n",Enumerable.Range(1,9).Select(i=>"Category "+i)),new(2026,1,1),new(2026,12,31));d.Social.BingoEntries.Add(new(board,17,0,first,"One","Author",null));return true;});
             var backup=await store.ExportAsync(guild,channels);
             // Exercise the real on-disk JSON format used by the backup worker.
             var file=Path.Combine(dir,"backup.json");

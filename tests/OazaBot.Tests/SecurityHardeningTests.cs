@@ -18,6 +18,10 @@ public sealed class SecurityHardeningTests
     [InlineData("panel:123:ux:question")]
     [InlineData("panel:123:modal:ux.threadsave.456")]
     [InlineData("panel:123:nav:admin")]
+    [InlineData("panel:123:nav:reminderadmin")]
+    [InlineData("panel:123:modal:reminderadmin.termin-grupowy")]
+    [InlineData("panel:123:ux:calendar.event.20270101")]
+    [InlineData("panel:123:modal:ux.date.event.20270101")]
     [InlineData("panel:123:ux:date.round-old.0")]
     [InlineData("panel:123:ux:modlist.0")]
     public void AdminOperationsCannotBeOpenedByOrdinaryUser(string id)

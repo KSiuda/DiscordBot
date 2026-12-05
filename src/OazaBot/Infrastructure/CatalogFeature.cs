@@ -103,7 +103,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
             Require(interaction,mode=="klub"?Feature.BookClub:Feature.Library);
             var resultSearch=await catalog.SearchAsync(query);
             foreach(var pair in _sessions)if(pair.Value.Expires<=DateTimeOffset.UtcNow)_sessions.TryRemove(pair.Key,out _);
-            if(resultSearch.Books.Count==0){await interaction.ModifyOriginalResponseAsync(m=>{m.Content="Brak wyników. "+string.Join(", ",resultSearch.Unavailable);m.Embeds=Array.Empty<Embed>();m.Components=new ComponentBuilder().WithButton("Wróć do panelu",$"panel:{interaction.User.Id}:nav:{(mode=="klub"?"club":"books")}").Build();});return;}
+            if(resultSearch.Books.Count==0){await interaction.ModifyOriginalResponseAsync(m=>{m.Content="Brak wyników. "+string.Join(", ",resultSearch.Unavailable);m.Embeds=Array.Empty<Embed>();m.Components=new ComponentBuilder().WithButton("Wstecz",$"panel:{interaction.User.Id}:nav:{(mode=="klub"?"club":"books")}").Build();});return;}
             if(_sessions.Count>=500)throw new ArgumentException("Wyszukiwarka zajęta. Spróbuj później.");
             var key=Guid.NewGuid().ToString("N");var books=resultSearch.Books.ToArray();
             _sessions[key]=new(interaction.User.Id,mode,books,DateTimeOffset.UtcNow.AddMinutes(10));
@@ -116,7 +116,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
         for(int i=0;i<session.Books.Length;i++){
             var b=session.Books[i];menu.AddOption(Clip(b.Title,100),i.ToString(),Clip($"{b.Author} • {b.Language??b.Source} • {b.Publisher??b.Year??"?"}",100));
         }
-        var buttons=new ComponentBuilder().WithSelectMenu(menu).WithButton("Wróć do panelu",$"panel:{session.Owner}:nav:{(session.Mode=="klub"?"club":"books")}",ButtonStyle.Secondary,row:1)
+        var buttons=new ComponentBuilder().WithSelectMenu(menu).WithButton("Wstecz",$"panel:{session.Owner}:nav:{(session.Mode=="klub"?"club":"books")}",ButtonStyle.Secondary,row:1)
             .WithButton("Zamknij",Id(key,"close"),ButtonStyle.Secondary,row:1);
         if(session.Parent is {} parent)buttons.WithButton("Poprzednie wyniki",Id(parent,"results"),ButtonStyle.Secondary,row:1);
         return buttons.Build();
@@ -156,7 +156,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
                 if(session.Mode=="klub")buttons.WithButton("Zaproponuj w klubie",Id(p[1],"club-"+i),ButtonStyle.Success);
                 else buttons.WithButton("Chcę przeczytać",Id(p[1],"planowana-"+i),ButtonStyle.Success).WithButton("Czytam",Id(p[1],"czytana-"+i)).WithButton("Przeczytana",Id(p[1],"przeczytana-"+i));
                 if(session.Books[i].Source=="openlibrary")buttons.WithButton("Wybierz wydanie",Id(p[1],"editions-"+i),ButtonStyle.Primary,row:1);
-                buttons.WithButton("Wróć do wyników",Id(p[1],"results"),ButtonStyle.Secondary,row:1).WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary,row:1);
+                buttons.WithButton("Wyniki wyszukiwania",Id(p[1],"results"),ButtonStyle.Secondary,row:1).WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary,row:1);
                 await component.UpdateAsync(m=>{m.Content="Wybrana książka";m.Embed=Card(session.Books[i]);m.Components=buttons.Build();});return;
             }
             var action=p[2].Split('-');
@@ -176,7 +176,7 @@ public sealed class CatalogFeature(BotSettings settings,BookCatalog catalog,Comm
                 if(d.Books.Count(x=>x.Owner==owner)>=5000)throw new ArgumentException("Limit 5000 książek.");
                 d.Books.Add(entry with{Id=d.NextId++});return "Dodano do biblioteczki.";
             });
-            await component.ModifyOriginalResponseAsync(m=>{m.Content=message;m.Components=new ComponentBuilder().WithButton("Wróć do wyników",Id(p[1],"results"),ButtonStyle.Secondary).WithButton("Wróć do panelu",$"panel:{owner}:nav:{(session.Mode=="klub"?"club":"books")}").WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary).Build();});
+            await component.ModifyOriginalResponseAsync(m=>{m.Content=message;m.Components=new ComponentBuilder().WithButton("Wyniki wyszukiwania",Id(p[1],"results"),ButtonStyle.Secondary).WithButton("Wstecz",$"panel:{owner}:nav:{(session.Mode=="klub"?"club":"books")}").WithButton("Zamknij",Id(p[1],"close"),ButtonStyle.Secondary).Build();});
         }catch(Exception ex){await Error(component,ex);}
     }
     private async Task Error(SocketInteraction i,Exception ex)

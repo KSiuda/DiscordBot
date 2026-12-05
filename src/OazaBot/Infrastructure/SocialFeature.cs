@@ -21,7 +21,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     public static IEnumerable<SlashCommandBuilder> Commands()=>new[]{"spolecznosc","profil","buddyread","bingo","wyzwania","konkursy","statystyki-oazy","losuj-ksiazke"}.Select(n=>new SlashCommandBuilder().WithName(n).WithDescription("Otwórz prywatny panel społeczności czytelniczej"));
     public static bool IsCommand(string n)=>n is "spolecznosc" or "profil" or "buddyread" or "bingo" or "wyzwania" or "konkursy" or "statystyki-oazy" or "losuj-ksiazke";
     private static string Route(string n)=>n switch{"profil"=>"profile","buddyread"=>"buddy","bingo"=>"bingo","wyzwania"=>"challenge","konkursy"=>"contest","statystyki-oazy"=>"stats","losuj-ksiazke"=>"tbr",_=>"home"};
-    private static ComponentBuilder Back(SocketGuildUser u,string parent="home")=>PanelRows.Create().WithButton("Wstecz",Id(u,parent),ButtonStyle.Secondary,row:4).WithButton("Menu Oazy",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
+    private static ComponentBuilder Back(SocketGuildUser u,string parent="home")=>PanelRows.Create().WithButton("Wstecz",Id(u,parent),ButtonStyle.Secondary,row:4).WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
     private static Embed Card(string title,string body)=>new EmbedBuilder().WithTitle(Clip(title,250)).WithDescription(BookIdentity.Clip(body,4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
     private static async Task Show(SocketInteraction i,string title,string body,ComponentBuilder b){
         var e=Card(title,body);var c=PanelRows.Build(b);
@@ -48,7 +48,7 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         Require(u,[key]);
         switch(key){
             case "home":{
-                var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var buttons=Back(u);
+                var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var buttons=PanelRows.Create().WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
                 var items=new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
                 var lines=new List<string>();
                 int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}

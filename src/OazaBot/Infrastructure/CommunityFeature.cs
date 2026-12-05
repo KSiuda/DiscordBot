@@ -191,7 +191,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         {
             bool group = sub.Name == "lista-grupowa";
             if(group) Admin(user);
-            return store.Read(d => string.Join("\n",d.Reminders.Where(x=>group ? x.Channel!=0 : x.Owner==user.Id)
+            return store.Read(d => string.Join("\n",d.Reminders.Where(x=>group ? x.Channel!=0 : x.Owner==user.Id&&x.Channel==0)
                 .OrderBy(x=>x.Due).Take(100).Select(x=>$"#{x.Id} <t:{x.Due.ToUnixTimeSeconds()}:F> — {x.Text}{(x.Channel==0?"":$" (<#{x.Channel}>)")}{(x.RepeatMinutes!=0?$" [{CommunityRules.RepeatLabel(x.RepeatMinutes)}]":"")}")));
         }
         if (sub.Name == "anuluj") return await store.ChangeAsync(d => CommunityRules.CancelReminder(d, Int(sub,"id"), user.Id,user.GuildPermissions.ManageGuild))

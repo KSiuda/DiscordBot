@@ -81,7 +81,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             description=route=="admin"?AdminSummary(user):route=="help"?BotHelp.Build(store.ReadAccess(),((IGuildUser)user).RoleIds,Admin(user)):await HomeSummary(user);
             if(route=="home"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
-                b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Success,row:1);
+                b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="help"){
@@ -89,19 +89,19 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 b.WithButton("Społeczność",$"social:{user.Id}:home",row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
                 b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1);
-                b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminders",0);
+                b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminderadmin",0,"Przypomnienia grupowe");
             }
         }else{
-            title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
+            title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia prywatne","reminderadmin"=>"🔔 Przypomnienia grupowe","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=await library.ReadAsync(user.Id,d=>{var own=d.Books.ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
             if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,(IGuildUser)user);if(FeatureAccessService.ShowButton(decision,Admin(user)))b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
             if(route is "club" or "clubadmin")description=ClubSummary(user,route=="clubadmin");
-            if(route=="reminders")description=ReminderSummary(user);
+            if(route is "reminders" or "reminderadmin")description=ReminderSummary(user,route=="reminderadmin");
             if(route=="daily")description=DailySummary();
             if(route=="threads")description=ThreadSummary();
             var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz operację");
-            foreach(var a in Actions.Where(a=>a.Module==Module(route)&&(route=="clubadmin"?a.Admin||a.Id is "lista" or "historia":route=="club"?!a.Admin:!a.Admin||Admin(user))&&Visible(a,user)))menu.AddOption(a.Label,a.Id);
+            foreach(var a in Actions.Where(a=>a.Module==Module(route)&&(route=="clubadmin"?a.Admin||a.Id is "lista" or "historia":route is "club" or "reminders"?!a.Admin:route=="reminderadmin"?a.Admin:!a.Admin||Admin(user))&&Visible(a,user)))menu.AddOption(a.Label,a.Id);
             b.WithSelectMenu(menu,row:0);
             if(route=="club"){
                 var d=store.Read(d=>d);
@@ -117,8 +117,9 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         }
         if(route=="club"&&Admin(user))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
         if(route=="clubadmin")b.WithButton("Panel uczestnika",Id(user.Id,"nav","club"),ButtonStyle.Secondary,row:3);
-        if(route is "daily" or "threads")b.WithButton("Wstecz",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
-        b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3).WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
+        if(route is "daily" or "threads" or "clubadmin" or "reminderadmin")b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
+        if(route!="home")b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
+        b.WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
         return (EmbedFor(title,result is null?description:description+"\n\n"+result),PanelRows.Build(b));
     }
     private void AddAccessButton(ComponentBuilder b,SocketGuildUser u,Feature feature,string route,int row,string? label=null)
@@ -134,8 +135,9 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     }
     private static string[] Parse(string id)=>id.Split(':');
     private static bool Owner(string[] parts,SocketGuildUser user)=>parts.Length==4&&parts[0]=="panel"&&parts[1]==user.Id.ToString();
-    private static string Module(string route)=>route=="clubadmin"?"club":route;
-    private static bool AllowedRoute(string route,SocketGuildUser user)=>Routes.ContainsValue(route)||route is "daily" or "threads" or "clubadmin" ? (route is not ("admin" or "daily" or "threads" or "clubadmin")||Admin(user)):false;
+    private static string Module(string route)=>route switch{"clubadmin"=>"club","reminderadmin"=>"reminders",_=>route};
+    private static bool ActionMatchesRoute(Action action,string route)=>route switch{"reminderadmin"=>action.Admin,"reminders"=>!action.Admin,_=>true};
+    private static bool AllowedRoute(string route,SocketGuildUser user)=>Routes.ContainsValue(route)||route is "daily" or "threads" or "clubadmin" or "reminderadmin" ? (route is not ("admin" or "daily" or "threads" or "clubadmin" or "reminderadmin")||Admin(user)):false;
     public async Task OpenAsync(SocketSlashCommand command)
     {
         try{
@@ -165,7 +167,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(p[2]!="action")throw new ArgumentException("Nieznana operacja.");
             if(!AllowedRoute(p[3],user))throw new ArgumentException("Brak dostępu.");
             var action=Actions.SingleOrDefault(a=>a.Module==Module(p[3])&&a.Id==component.Data.Values.SingleOrDefault());
-            if(action is null||(action.Admin&&!Admin(user))||!Visible(action,user))throw new ArgumentException("Operacja niedostępna na tym etapie.");
+            if(action is null||!ActionMatchesRoute(action,p[3])||(action.Admin&&!Admin(user))||!Visible(action,user))throw new ArgumentException("Operacja niedostępna na tym etapie.");
             if(await StartUxAsync(component,user,action))return;
             if(action.Fields.Length>0){
                 var modal=new ModalBuilder().WithTitle(action.Label).WithCustomId(Id(user.Id,"modal",p[3]+"."+action.Id));
@@ -186,7 +188,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(await HandleUxModalAsync(modal,user,p[3]))return;
             var route=p[3].Split('.')[0];if(!AllowedRoute(route,user))throw new ArgumentException("Brak dostępu.");
             var action=Actions.SingleOrDefault(a=>a.Module==Module(route)&&a.Id==p[3].Split('.').Last());
-            if(action is null||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
+            if(action is null||!ActionMatchesRoute(action,route)||(action.Admin&&!Admin(user)))throw new ArgumentException("Brak dostępu.");
             var values=modal.Data.Components.Select(c=>(c.CustomId,Value:c.Values?.SingleOrDefault()??c.Value)).Where(c=>!string.IsNullOrWhiteSpace(c.Value)).ToDictionary(c=>c.CustomId,c=>(object?)c.Value!.Trim());
             var actionId=NormalizeAction(action,values);
             if(action.Id=="reset"&&(!values.TryGetValue("confirm",out var confirm)||!Equals(confirm,"RESET")))throw new ArgumentException("Nie potwierdzono resetu.");
