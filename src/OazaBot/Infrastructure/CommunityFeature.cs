@@ -9,6 +9,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     private readonly ClubCardPublisher _clubCards=new(store,settings.GuildId);
     private readonly ClubEventPublisher _clubEvents=new(store,settings.GuildId);
     private readonly ClubNoticePublisher _clubNotices=new(store,settings.GuildId);
+    internal ClubArchivePublisher ArchivePublisher {get;}=new(store,settings.GuildId);
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
     private static readonly string[] Names = ["przypomnienie", "pytaniednia", "ksiazki", "klub-komendy"];
     public static bool IsCommand(string name) => Names.Contains(name);
@@ -327,6 +328,14 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     if(!FeatureAccessService.CanManageClub(d.Access,((IGuildUser)user).RoleIds,FeatureAccessService.IsAdmin(user),d.Integrations.Get(IntegrationSlot.ClubOrganizerRole)))throw new ArgumentException("Brak uprawnień.");
                     ClubMeetingPollRules.Create(d,Text(sub,"terminy",500),Warsaw,DateTimeOffset.UtcNow);return true;});
                 return "Otwarto ankietę. Uczestnicy mogą wybrać terminy w /klub.";
+            case "archiwum-odzyskaj":
+                Admin(user);
+                if(!ulong.TryParse(Str(sub,"wiadomosc"),out var archiveMessageId)||archiveMessageId==0)throw new ArgumentException("Podaj ID wiadomości.");
+                return await ArchivePublisher.RecoverAsync(user,archiveMessageId,false);
+            case "archiwum-zwolnij":
+                Admin(user);
+                if(Str(sub,"potwierdz")!="USUŃ")throw new ArgumentException("Sprawdź kanał i wpisz USUŃ.");
+                return await ArchivePublisher.RecoverAsync(user,0,true);
             case "archiwum-dodaj":
                 ClubAdmin(user);
                 var archived=await store.ChangeAuditedAsync(user.Id,"Dodano starszą lekturę","klub",d=>{
