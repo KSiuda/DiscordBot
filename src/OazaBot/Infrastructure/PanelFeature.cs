@@ -85,7 +85,15 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private async Task<(Embed,MessageComponent)> Render(SocketGuildUser user,string route,string? result=null)
     {
         var b=PanelRows.Create();string title,description;
-        if(route=="integrations"){
+        if(route=="cluboptions"){
+            title="⚙️ Opcjonalne funkcje";
+            var settings=store.ReadIntegrations().Club;
+            description="Zmieniaj każdą funkcję osobno. Wyłączenie zatrzymuje jej działanie, ale zachowuje ustawienia i dotychczasowe dane.\n\n"+string.Join("\n",ClubOptions.Definitions.Select(x=>$"**{x.Label}** — {settings.Label(x)}"));
+            var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action","cluboptions")).WithPlaceholder("Wybierz ustawienie");
+            foreach(var x in ClubOptions.Definitions)menu.AddOption(x.Label,x.Option.ToString(),settings.Label(x));
+            b.WithSelectMenu(menu,row:0);
+            b.WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
+        }else if(route=="integrations"){
             title="🔗 Integracje z serwerem";
             var settings=store.ReadIntegrations();
             description="Powiąż bota z istniejącymi kanałami i rolami. Zapis nie publikuje wiadomości ani nie tworzy kanałów.\n\n"+string.Join("\n",ServerIntegrationRules.Definitions.Select(x=>{
@@ -98,6 +106,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             b.WithSelectMenu(menu,row:0);
             description+=$"\n\nPowiązane posty książkowe: {settings.BookPosts.Count}.";
             b.WithButton("Sprawdź uprawnienia",Id(user.Id,"nav","integrations"),row:1);
+            b.WithButton("Opcjonalne funkcje",Id(user.Id,"nav","cluboptions"),row:1);
             b.WithButton("Powiąż post z książką",Id(user.Id,"nav","integrationlink"),row:2);
             b.WithButton("Usuń powiązanie",Id(user.Id,"nav","integrationunlink"),row:2);
         }else if(route=="home"||route=="admin"||route=="help"){
@@ -142,7 +151,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         }
         if(route=="club"&&ClubAdmin(user))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
         if(route=="clubadmin")b.WithButton("Panel uczestnika",Id(user.Id,"nav","club"),ButtonStyle.Secondary,row:3);
-        if(Admin(user)&&route is ("daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations"))b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
+        if(Admin(user)&&route is ("daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations" or "cluboptions"))b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         if(route!="home")b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
         b.WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
         return (EmbedFor(title,result is null?description:description+"\n\n"+result),PanelRows.Build(b));
@@ -164,7 +173,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private static bool ActionMatchesRoute(Action action,string route)=>route switch{"reminderadmin"=>action.Admin,"reminders"=>!action.Admin,_=>true};
     private bool AllowedRoute(string route,SocketGuildUser user)=>route switch{
         "clubadmin"=>ClubAdmin(user),
-        "admin" or "daily" or "threads" or "reminderadmin" or "integrations"=>Admin(user),
+        "admin" or "daily" or "threads" or "reminderadmin" or "integrations" or "cluboptions"=>Admin(user),
         _=>Routes.ContainsValue(route)
     };
     public async Task OpenAsync(SocketSlashCommand command)
@@ -191,6 +200,17 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                     modal.AddTextInput("Autor","author",maxLength:120);
                     modal.AddTextInput("ISBN (opcjonalnie)","isbn",required:false,maxLength:30);
                 }
+                await component.RespondWithModalAsync(modal.Build());return;
+            }
+            if(p[2]=="action"&&p[3]=="cluboptions"){
+                if(!Admin(user)||!ClubOptions.TryOption(component.Data.Values.SingleOrDefault(),out var option))throw new ArgumentException("Brak dostępu lub nieznana opcja.");
+                var definition=ClubOptions.Definitions.Single(x=>x.Option==option);
+                var modal=new ModalBuilder().WithTitle(Clip(definition.Label,45)).WithCustomId(Id(user.Id,"modal","cluboptions."+option));
+                var current=store.ReadIntegrations().Club.Value(option);
+                if(definition.Numeric)modal.AddTextInput("Limit (0–30; 0 = bez limitu osobistego)","value",value:current,maxLength:2);
+                else modal.AddSelectMenu("Stan funkcji","value",new List<SelectMenuOptionBuilder>{
+                    new SelectMenuOptionBuilder().WithLabel("Włączone").WithValue("1").WithDefault(current=="1"),
+                    new SelectMenuOptionBuilder().WithLabel("Wyłączone").WithValue("0").WithDefault(current=="0")});
                 await component.RespondWithModalAsync(modal.Build());return;
             }
             if(p[2]=="action"&&p[3]=="integrations"){
@@ -237,6 +257,15 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             var p=Parse(modal.Data.CustomId);
             if(!Authorized(modal,out var user)||!Owner(p,user)||p[2]!="modal")throw new ArgumentException("Brak dostępu.");
+            if(p[3].StartsWith("cluboptions.",StringComparison.Ordinal)){
+                if(!Admin(user)||!ClubOptions.TryOption(p[3]["cluboptions.".Length..],out var option))throw new ArgumentException("Brak dostępu lub nieznana opcja.");
+                var field=modal.Data.Components.SingleOrDefault(x=>x.CustomId=="value");
+                var value=field?.Values?.SingleOrDefault()??field?.Value??"";
+                await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
+                await ClubOptions.ChangeAsync(store,user.Id,option,value.Trim());
+                var (e,c)=await Render(user,"cluboptions","Zapisano ustawienie.");
+                await Finish(modal,e,c);return;
+            }
             if(p[3] is "integrations.link" or "integrations.unlink"){
                 if(!Admin(user))throw new ArgumentException("Brak dostępu.");
                 string Get(string key)=>modal.Data.Components.SingleOrDefault(x=>x.CustomId==key)?.Value??"";
