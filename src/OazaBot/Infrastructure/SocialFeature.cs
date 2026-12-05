@@ -72,17 +72,20 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
         PermissionButton(p.ShareProfile?"Ukryj profil":"Udostępnij profil","privacy.profile."+(p.ShareProfile?"0":"1"),p.ShareProfile||canProfile,0);
         PermissionButton(p.ShareLibrary?"Ukryj półki":"Udostępnij półki","privacy.library."+(p.ShareLibrary?"0":"1"),p.ShareLibrary||p.ShareProfile&&canProfile,0);
         PermissionButton(p.ShareStats?"Wyłącz statystyki":"Dołącz do statystyk","privacy.stats."+(p.ShareStats?"0":"1"),p.ShareStats||canStats,1);
-        PermissionButton("Edytuj opis","bio",canProfile,1);PermissionButton("Profil czytelnika","reader",canProfile,1);
+        PermissionButton("Edytuj opis","bio",canProfile,1);PermissionButton("Zobacz profil czytelnika","reader",canProfile,1);
         buttons.WithButton("Usuń moje dane społecznościowe",Id(u,"erase"),ButtonStyle.Danger,row:2);
-        await Show(i,"👤 Mój profil",$"Profil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",buttons);
+        await Show(i,"👤 Mój profil",$"Przycisk Zobacz profil czytelnika pozwala obejrzeć udostępniony profil innej osoby.\n\nProfil dla członków serwera: **{On(p.ShareProfile)}**\nUdostępnianie tytułów, autorów i półek: **{On(p.ShareLibrary)}**\nUdział w zbiorczych statystykach: **{On(p.ShareStats)}**\n\n{Safe(p.Bio)}\n\nNotatki, oceny i daty ukończenia nie są udostępniane. Zgody możesz wycofać w każdej chwili.",buttons);
     }
     private async Task Reader(SocketInteraction i,SocketGuildUser u,ulong owner,int page){
-        var p=store.ReadPublicProfile(owner);
-        var target=await ((IGuild)u.Guild).GetUserAsync(owner,CacheMode.AllowDownload);if(target is null||target.IsBot)throw new ArgumentException("Czytelnik nie jest dostępny.");
+        if(owner==u.Id){await Profile(i,u);return;}
+        var p=store.ReadProfile(owner);
+        if(!p.ShareProfile){await Show(i,"👤 Profil czytelnika","Ten czytelnik nie udostępnia swojego profilu. Wybierz inną osobę.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
+        var target=await ((IGuild)u.Guild).GetUserAsync(owner,CacheMode.AllowDownload);if(target is null||target.IsBot){await Show(i,"👤 Profil czytelnika","Czytelnik nie jest dostępny na tym serwerze.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
         var books=p.ShareLibrary?await library.ReadAsync(owner,d=>d.Books.OrderByDescending(x=>x.Id).ToArray()):[];
-        var current=store.ReadPublicProfile(owner);
+        var current=store.ReadProfile(owner);
+        if(!current.ShareProfile){await Show(i,"👤 Profil czytelnika","Ten czytelnik nie udostępnia już swojego profilu.",Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0));return;}
         if(!current.ShareLibrary)books=[];
-        var b=Back(u,"profile");page=Page(b,u,"readerpage."+owner,page,books.Length,12);
+        var b=Back(u,"profile").WithButton("Wybierz czytelnika",Id(u,"reader"),row:0);if(books.Length>12)page=Page(b,u,"readerpage."+owner,page,books.Length,12);else page=0;
         var body=Safe(current.Bio)+(current.ShareLibrary?$"\n\nUdostępnione książki: {books.Length}\n"+string.Join("\n",books.Skip(page*12).Take(12).Select(x=>$"• {Safe(Clip(x.Title,100))} — {Safe(Clip(x.Author,70))} ({x.Status})")):"\n\nBiblioteczka prywatna.");
         await Show(i,"👤 "+target.Username,body,b);
     }
