@@ -106,4 +106,43 @@ public sealed class ConnectedContentTests
         Assert.True(op.AdminOnly);
         Assert.False(FeatureAccessService.Authorize(new FeaturePolicy(),op,Array.Empty<ulong>(),false).Allowed);
     }
+
+    [Theory]
+    [InlineData(true,true,10UL,10UL,true)]
+    [InlineData(false,true,10UL,10UL,false)]
+    [InlineData(true,false,10UL,10UL,false)]
+    [InlineData(true,true,10UL,20UL,false)]
+    [InlineData(true,true,0UL,0UL,false)]
+    public void AuthorLinkingRequiresOptInAccessAndActualOwnership(bool enabled,bool allowed,ulong actor,ulong owner,bool expected)
+        =>Assert.Equal(expected,ConnectedContentService.CanLinkOwn(enabled,allowed,actor,owner));
+
+    [Fact]
+    public void EditionMatchingIsIndependentAndNeverMatchesDifferentTitlesOrAuthors()
+    {
+        var settings=new ServerIntegrations();settings.Set(IntegrationSlot.BuddyRead,10);
+        var book=ConnectedBook.Create("Title","Author","9780306406157");
+        ConnectedContentRules.Link(settings,new(IntegrationSlot.BuddyRead,1,10,20,book),1);
+        Assert.Empty(ConnectedContentRules.Candidates(settings,1,"Title","Author","9780140328721"));
+        Assert.False(settings.Club.AuthorBookLinks);
+        Assert.False(settings.Club.MatchBookEditions);
+        settings.Club=settings.Club.Set(ClubOption.MatchBookEditions,"1");
+        Assert.Single(ConnectedContentRules.Candidates(settings,1," TITLE ","author","9780140328721"));
+        Assert.Empty(ConnectedContentRules.Candidates(settings,1,"Different","Author","9780140328721"));
+        Assert.Empty(ConnectedContentRules.Candidates(settings,1,"Title","Different","9780140328721"));
+        Assert.False(settings.Club.AuthorBookLinks);
+        Assert.False(settings.Club.LinkedDiscovery);
+        Assert.True(settings.Snapshot().Club.MatchBookEditions);
+    }
+    [Theory]
+    [InlineData("panel:123:modal:books.linkpost")]
+    [InlineData("panel:123:modal:books.unlinkpost")]
+    public void AuthorLinkRoutesRequireLibraryAccess(string route)
+    {
+        var op=FeatureAccessService.PanelAccess(route);
+        Assert.True(op.Known);
+        Assert.Equal(Feature.Library,op.Feature);
+        Assert.False(op.AdminOnly);
+        var policy=new FeaturePolicy();policy.Set(Feature.Library,AccessMode.Disabled);
+        Assert.False(FeatureAccessService.Authorize(policy,op,Array.Empty<ulong>(),false).Allowed);
+    }
 }
