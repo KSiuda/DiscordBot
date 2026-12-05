@@ -5,7 +5,7 @@ namespace OazaBot.Infrastructure;
 // A record of a selected club reading, not an inferred voting winner.
 // No proposer, voter or attendee identity is stored in this archive.
 public sealed record ClubArchiveEntry(string Id,int? SourceBookId,string Title,string Author,string? CoverUrl,DateOnly Month,
-    DateTimeOffset? Meeting,ulong EventId,int? VotesForBook,int? VotesTotal);
+    DateTimeOffset? Meeting,ulong EventId,int? VotesForBook,int? VotesTotal,int Revision=0);
 public static class ClubArchiveRules
 {
     private static readonly TimeZoneInfo Warsaw=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
@@ -44,12 +44,36 @@ public static class ClubArchiveRules
         var item=new ClubArchiveEntry(Guid.NewGuid().ToString("N"),null,title,author,safe,date,null,0,null,null);
         d.ReadingArchive.Add(item);return item;
     }
+    public static ClubArchiveEntry Get(CommunityData d,string id,int revision)
+    {
+        if(!d.Integrations.Club.ReadingArchive)throw new ArgumentException("Archiwum lektur jest wyłączone.");
+        var entry=d.ReadingArchive.SingleOrDefault(x=>x.Id==id&&x.Revision==revision);
+        return entry??throw new ArgumentException("Wpis zmienił się. Otwórz archiwum ponownie.");
+    }
+    public static ClubArchiveEntry Edit(CommunityData d,string id,int revision,string title,string author,string month,string? cover)
+    {
+        var old=Get(d,id,revision);
+        if(d.Integrations.PendingArchiveCard?.EntryId==id)throw new ArgumentException("Najpierw odzyskaj publikację karty.");
+        var index=d.ReadingArchive.IndexOf(old);
+        // Reuse import validation in a detached state, preserving aggregate history and source identity.
+        var validation=d.Snapshot();validation.ReadingArchive.RemoveAll(x=>x.Id==id);
+        var value=Import(validation,title,author,month,cover);
+        var updated=old with{Title=value.Title,Author=value.Author,Month=value.Month,CoverUrl=value.CoverUrl,Revision=checked(old.Revision+1)};
+        d.ReadingArchive[index]=updated;return updated;
+    }
+    public static void Remove(CommunityData d,string id,int revision)
+    {
+        var old=Get(d,id,revision);
+        if(d.Integrations.PendingArchiveCard?.EntryId==id)throw new ArgumentException("Najpierw odzyskaj publikację karty.");
+        d.ReadingArchive.Remove(old);
+        // Retain the publication reference. Removing metadata does not delete a Discord message.
+    }
     public static ClubArchiveEntry[] Entries(CommunityData d)=>d.ReadingArchive.OrderByDescending(x=>x.Month).ThenBy(x=>x.Title,StringComparer.OrdinalIgnoreCase).ThenBy(x=>x.Id).ToArray();
-    public static Embed Render(ClubArchiveEntry entry,ulong guildId,int position,int total)
+    public static Embed Render(ClubArchiveEntry entry,ulong guildId,int position,int total,string? marker=null)
     {
         var e=new EmbedBuilder().WithAuthor("📚 Archiwum lektur klubowych").WithTitle(BookIdentity.Clip(entry.Title,256)).WithDescription(BookIdentity.Clip(entry.Author,120))
             .WithColor(new Color(0xD6A34A)).AddField("Miesiąc",entry.Month.ToString("MMMM yyyy",System.Globalization.CultureInfo.GetCultureInfo("pl-PL")))
-            .WithFooter($"{position}/{total}");
+            .WithFooter(marker??$"{position}/{total}");
         if(entry.Meeting is {} date)e.AddField("Spotkanie", $"<t:{date.ToUnixTimeSeconds()}:F>");
         if(entry.VotesForBook is int votes&&entry.VotesTotal is int totalVotes)e.AddField("Głosy w rundzie",$"{votes} z {totalVotes}",true);
         if(CatalogJson.SafeCover(entry.CoverUrl) is {} cover)e.WithThumbnailUrl(cover);
