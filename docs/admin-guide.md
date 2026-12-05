@@ -21,7 +21,7 @@
 |---|---|---|
 | Automatyczne wątki | /administracja → Automatyczne wątki | Wybierz kanał, włącz; ustaw nazwę, powitanie i archiwizację |
 | Pytanie dnia | /administracja → Pytanie dnia | Dodaj pulę pytań, wybierz kanał i godzinę, sprawdź publikację |
-| Przypomnienie grupowe | /przypomnienia | Wybierz grupowe, kanał, termin i treść |
+| Przypomnienie grupowe | /administracja → Przypomnienia grupowe | Wybierz kanał, termin i treść |
 | Klub książki | /administracja → Zarządzaj klubem | Zbierz propozycje, otwórz rundę, opublikuj kartę, zamknij, wybierz lekturę i utwórz spotkanie |
 | Bingo | /bingo | Stwórz planszę z 9 lub 25 kategoriami, wybierz okres, zamknij po zakończeniu |
 | Konkursy | /konkursy | Ustaw powiadomienia, kanał i filtr; bot ogłasza nowe otwarte nabory, nie całą istniejącą listę |
@@ -49,3 +49,7 @@ Zbieranie propozycji → głosowanie → wyniki → lektura. Nowa runda wymaga �
 - [ ] Operator potwierdził readiness, izolację serwerów i kopię zapasową.
 
 Zalecane stopniowe odblokowywanie modułów. Dokumentacja operatora: [panel](operator-dashboard.md), [fundamenty](production-foundations.md), [uprawnienia](feature-access.md).
+
+## Nawigacja
+
+Menu główne prowadzi zawsze do /oaza, Administracja do panelu administracyjnego, Wstecz do panelu nadrzędnego. Zamknij usuwa bieżący prywatny panel. Przypomnienia prywatne są w /przypomnienia, a grupowe w Administracja → Przypomnienia grupowe. Administrator nie może odczytywać ani kasować cudzych prywatnych przypomnień. Po utracie uprawnień administracyjnych nie można zarządzać nawet własnym wcześniejszym przypomnieniem grupowym.

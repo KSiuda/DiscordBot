@@ -2,40 +2,43 @@ using System.Text.Json;
 namespace OazaBot.Infrastructure;
 
 // Logical export for single-instance deployment. PostgreSQL native backup/PITR is still recommended.
-public sealed class StorageBackupService(GuildRuntimeRegistry registry,IConfiguration config,IHostEnvironment environment,ILogger<StorageBackupService> logger):BackgroundService
+public sealed class StorageBackupService(GuildRuntimeRegistry registry,IConfiguration config,IHostEnvironment environment,BackupDiagnostics diagnostics,ILogger<StorageBackupService> logger):BackgroundService
 {
-    
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        var configured=config["Storage:BackupPath"];
-        if(string.IsNullOrWhiteSpace(configured))return;
-        if(!Path.IsPathFullyQualified(configured)){logger.LogError("Storage backup requires an absolute private directory");return;}
-        var directory=Path.GetFullPath(configured);
-        var relative=Path.GetRelativePath(environment.ContentRootPath,directory);
-        if(relative!=".."&&!relative.StartsWith(".."+Path.DirectorySeparatorChar,StringComparison.Ordinal)&&!Path.IsPathRooted(relative)){
-            logger.LogError("Storage backup must be outside the deployed application directory");return;
+        string? directory;
+        try{directory=PrivateStoragePaths.BackupDirectory(environment.ContentRootPath,config["Storage:BackupPath"]);}
+        catch(Exception ex) when(ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException){
+            diagnostics.Configure("invalid");logger.LogError("Invalid private backup configuration: {Type}",ex.GetType().Name);return;
         }
+        diagnostics.Configure(directory is null?"disabled":"enabled");
+        if(directory is null)return;
+        while(!registry.Initialized&&!ct.IsCancellationRequested)await Task.Delay(TimeSpan.FromSeconds(2),ct);
         while(!ct.IsCancellationRequested){
             foreach(var g in registry.All){
-            var store=g.Store;var library=g.Library;var channels=g.Channels;var settings=g.Settings;
-            try{
-                if(!await store.ProbeAsync(ct))throw new InvalidOperationException("Storage is not healthy.");
-                Directory.CreateDirectory(directory);
-                var backup=await store.ExportAsync(settings.GuildId,channels,ct);
-                var target=Path.Combine(directory,$"oazabot-{settings.GuildId}-{backup.Created:yyyyMMddTHHmmssfffZ}.json");
-                var temp=target+".tmp";
+                var store=g.Store;var settings=g.Settings;var id=settings.GuildId;
                 try{
-                    var options=new FileStreamOptions{Mode=FileMode.CreateNew,Access=FileAccess.Write,Share=FileShare.None,Options=FileOptions.Asynchronous};
-                    if(!OperatingSystem.IsWindows())options.UnixCreateMode=UnixFileMode.UserRead|UnixFileMode.UserWrite;
-                    await using(var stream=new FileStream(temp,options)){await JsonSerializer.SerializeAsync(stream,backup,cancellationToken:ct);await stream.FlushAsync(ct);stream.Flush(true);}
-                    File.Move(temp,target);
-                    foreach(var old in Directory.EnumerateFiles(directory,$"oazabot-{settings.GuildId}-*.json").OrderByDescending(x=>x,StringComparer.Ordinal).Skip(28))File.Delete(old);
-                    logger.LogInformation("Logical backup completed");
-                }finally{if(File.Exists(temp))File.Delete(temp);}
-            }catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
-            catch(Exception ex){logger.LogError(ex,"Logical backup failed");}
+                    Directory.CreateDirectory(directory);
+                    // Recover the timestamp of a completed local file after an app restart.
+                    var previous=Directory.EnumerateFiles(directory,$"oazabot-{id}-*.json").OrderByDescending(x=>x,StringComparer.Ordinal).FirstOrDefault();
+                    if(previous is not null)diagnostics.Discovered(id,new DateTimeOffset(File.GetLastWriteTimeUtc(previous)));
+                    diagnostics.Attempt(id,DateTimeOffset.UtcNow);
+                    if(!await store.ProbeAsync(ct))throw new InvalidOperationException("Storage is not healthy.");
+                    var backup=await store.ExportAsync(id,g.Channels,ct);
+                    var target=Path.Combine(directory,$"oazabot-{id}-{backup.Created:yyyyMMddTHHmmssfffZ}.json");var temp=target+".tmp";
+                    try{
+                        var options=new FileStreamOptions{Mode=FileMode.CreateNew,Access=FileAccess.Write,Share=FileShare.None,Options=FileOptions.Asynchronous};
+                        if(!OperatingSystem.IsWindows())options.UnixCreateMode=UnixFileMode.UserRead|UnixFileMode.UserWrite;
+                        await using(var stream=new FileStream(temp,options)){await JsonSerializer.SerializeAsync(stream,backup,cancellationToken:ct);await stream.FlushAsync(ct);stream.Flush(true);}
+                        File.Move(temp,target);diagnostics.Success(id,DateTimeOffset.UtcNow,new FileInfo(target).Length);
+                        foreach(var old in Directory.EnumerateFiles(directory,$"oazabot-{id}-*.json").OrderByDescending(x=>x,StringComparer.Ordinal).Skip(28))File.Delete(old);
+                        logger.LogInformation("Logical backup completed for guild {GuildId}",id);
+                    }finally{if(File.Exists(temp))File.Delete(temp);}
+                }catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
+                catch(Exception ex){diagnostics.Failure(id,ex.GetType().Name);logger.LogError(ex,"Logical backup failed for guild {GuildId}",id);}
             }
-            await Task.Delay(TimeSpan.FromHours(6),ct);
+            var retry=registry.All.Any(g=>diagnostics.For(g.Settings.GuildId).Error is not null);
+            await Task.Delay(retry?TimeSpan.FromMinutes(5):TimeSpan.FromHours(6),ct);
         }
     }
 }

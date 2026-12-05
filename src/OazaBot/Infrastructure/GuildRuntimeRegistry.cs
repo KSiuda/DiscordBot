@@ -34,10 +34,15 @@ public sealed class GuildRuntime
 }
 public sealed class GuildRuntimeRegistry
 {
-    private readonly Dictionary<ulong,GuildRuntime> _guilds=new();
+    private Dictionary<ulong,GuildRuntime> _guilds=new();
     private readonly ulong _primary;
-    public IReadOnlyCollection<GuildRuntime> All=>_guilds.Values;
-    public GuildRuntime? Find(ulong? id)=>id is {} guild?_guilds.GetValueOrDefault(guild):null;
+    private readonly ulong[] _configured;
+    private readonly Func<Dictionary<ulong,GuildRuntime>> _initialize;
+    private readonly SemaphoreSlim _initialization=new(1,1);
+    public bool Initialized=>Volatile.Read(ref _guilds).Count==_configured.Length;
+    public int ConfiguredCount=>_configured.Length;
+    public IReadOnlyCollection<GuildRuntime> All=>Volatile.Read(ref _guilds).Values;
+    public GuildRuntime? Find(ulong? id)=>id is {} guild?Volatile.Read(ref _guilds).GetValueOrDefault(guild):null;
     public static ulong[] ParseGuilds(ulong primary,string? additional)
     {
         var ids=new HashSet<ulong>{primary};
@@ -59,7 +64,7 @@ public sealed class GuildRuntimeRegistry
     public GuildRuntimeRegistry(BotSettings primary,IConfiguration config,IHostEnvironment environment,DiscordSocketClient client,BookCatalog catalog,ContestCatalog contests,BingoGraphic graphics,IHttpClientFactory factory,ILoggerFactory logs)
     {
         _primary=primary.GuildId;
-        var ids=ParseGuilds(_primary,config["Discord:AdditionalGuildIds"]);
+        var ids=ParseGuilds(_primary,config["Discord:AdditionalGuildIds"]);_configured=ids;
         var provider=config["Storage:Provider"]??"Json";
         if(provider is not ("Json" or "Postgres"))throw new InvalidOperationException("Unknown Storage:Provider.");
         if(ids.Length>1&&provider!="Postgres")throw new InvalidOperationException("Multi-guild requires PostgreSQL.");
@@ -68,13 +73,25 @@ public sealed class GuildRuntimeRegistry
         var import=config.GetValue<bool>("Storage:ImportLegacyJson");
         if(provider=="Postgres"&&import&&(!ulong.TryParse(config["Storage:LegacyGuildId"],out var legacyGuild)||legacyGuild!=_primary))throw new InvalidOperationException("Set Storage__LegacyGuildId to the verified source server ID before importing.");
         var path=Path.GetFullPath(config["Storage:Path"]??"App_Data/autothreads.json",environment.ContentRootPath);
+        _initialize=()=>{
+        var built=new Dictionary<ulong,GuildRuntime>();
         foreach(var id in ids){
             var channelPath=id==_primary?path:path+"."+id.ToString(CultureInfo.InvariantCulture);
             var store=new CommunityStore(channelPath+".community.json",provider=="Postgres"?new PostgresCommunityPersistence(connection!,id,separateLibrary:true):null,import&&id==_primary,channelPath);
             var library=new LibraryRepository(store,provider=="Postgres"?new PostgresLibraryRepository(connection!,id):null);
             var channels=new ChannelStore(channelPath,provider=="Postgres"?store:null);
-            _guilds.Add(id,new GuildRuntime(new BotSettings(primary.Token,id),store,library,channels,client,catalog,contests,graphics,factory,logs));
+            built.Add(id,new GuildRuntime(new BotSettings(primary.Token,id),store,library,channels,client,catalog,contests,graphics,factory,logs));
         }
+        return built;};
     }
-    public async Task<bool> ReadyAsync(DiscordSocketClient client,CancellationToken ct=default){if(client.ConnectionState!=Discord.ConnectionState.Connected||All.Any(g=>client.GetGuild(g.Settings.GuildId) is null||!g.State.CommandsRegistered))return false;return (await Task.WhenAll(All.Select(g=>g.Store.ProbeAsync(ct)))).All(x=>x);}
+    public async Task InitializeAsync(ILogger logger,CancellationToken ct)
+    {
+        await _initialization.WaitAsync(ct);
+        try{
+            if(Initialized)return;
+            var built=await StartupRetry.RunAsync(_=>Task.FromResult(_initialize()),logger,"storage",ct);
+            Volatile.Write(ref _guilds,built);
+        }finally{_initialization.Release();}
+    }
+    public async Task<bool> ReadyAsync(DiscordSocketClient client,CancellationToken ct=default){if(!Initialized||client.ConnectionState!=Discord.ConnectionState.Connected||All.Any(g=>client.GetGuild(g.Settings.GuildId) is null||!g.State.CommandsRegistered))return false;return (await Task.WhenAll(All.Select(g=>g.Store.ProbeAsync(ct)))).All(x=>x);}
 }

@@ -26,13 +26,14 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
         else if(i is SocketMessageComponent c)await c.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         else await i.RespondAsync(embed:e,components:components,ephemeral:true,allowedMentions:AllowedMentions.None);
     }
+    private static ComponentBuilder Navigation(ComponentBuilder b,SocketGuildUser u,bool back)=> (back?b.WithButton("Wstecz",Id(u,"home"),ButtonStyle.Secondary,row:4):b).WithButton("Administracja",$"panel:{u.Id}:nav:admin",ButtonStyle.Secondary,row:4).WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",$"panel:{u.Id}:close:x",ButtonStyle.Secondary,row:4);
     private Task Show(SocketInteraction i,SocketGuildUser u,string? notice=null)
     {
         var p=store.ReadAccess();
         var body="**Dostęp do funkcji**\n"+string.Join("\n",Enum.GetValues<Feature>().Select(f=>FeatureAccessService.Label(f)+": "+Describe(u,p.Rule(f))))+(notice is null?"":"\n\n"+notice);
         var menu=new SelectMenuBuilder().WithCustomId(Id(u,"feature")).WithPlaceholder("Wybierz funkcję");
         foreach(var f in Enum.GetValues<Feature>())menu.AddOption(FeatureAccessService.Label(f),f.ToString());
-        var b=PanelRows.Create().WithSelectMenu(menu,row:0).WithButton("Administracja",$"panel:{u.Id}:nav:admin",ButtonStyle.Secondary,row:1).WithButton("Historia zmian",Id(u,"audit"),row:1);
+        var b=Navigation(PanelRows.Create().WithSelectMenu(menu,row:0).WithButton("Historia zmian",Id(u,"audit"),row:1),u,false);
         return Render(i,"🔐 Role i uprawnienia",body,b);
     }
     private Task FeatureMenu(SocketInteraction i,SocketGuildUser u,Feature f,string? notice=null)
@@ -43,8 +44,8 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
             .WithButton("Wybrane role",Id(u,"roles."+f),row:0);
         if(f!=Feature.BookClub)b.WithButton("Wszyscy",Id(u,"mode."+f+".Everyone"),disabled:rule.Mode==AccessMode.Everyone,row:0);
         b.WithButton("Wyłącz dla wszystkich",Id(u,"mode."+f+".Disabled"),ButtonStyle.Danger,disabled:rule.Mode==AccessMode.Disabled,row:1)
-            .WithButton("Wstecz",Id(u,"home"),ButtonStyle.Secondary,row:2);
-        return Render(i,"🔐 "+FeatureAccessService.Label(f),body,b);
+            ;
+        return Render(i,"🔐 "+FeatureAccessService.Label(f),body,Navigation(b,u,true));
     }
     public async Task OpenAsync(SocketSlashCommand c){try{var u=Admin(c);await Show(c,u);}catch(Exception e){await Error(c,e);}}
     public async Task HandleAsync(SocketMessageComponent c)
@@ -52,7 +53,7 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
         try{
             var u=Admin(c);var a=Parse(u,c.Data.CustomId);
             if(a.Length==1&&a[0]=="home"){await Show(c,u);return;}
-            if(a.Length==1&&a[0]=="audit"){var entries=store.RecentAccessAudit();var body=entries.Length==0?"Brak zapisanych zmian.":string.Join("\n",entries.Select(e=>$"<t:{e.At.ToUnixTimeSeconds()}:f> • <@{e.Actor}> • {e.Target}: {e.Before} → {e.After}"));await Render(c,"Historia administracyjna",body,PanelRows.Create().WithButton("Wstecz",Id(u,"home")));return;}
+            if(a.Length==1&&a[0]=="audit"){var entries=store.RecentAccessAudit();var body=entries.Length==0?"Brak zapisanych zmian.":string.Join("\n",entries.Select(e=>$"<t:{e.At.ToUnixTimeSeconds()}:f> • <@{e.Actor}> • {e.Target}: {e.Before} → {e.After}"));await Render(c,"Historia administracyjna",body,Navigation(PanelRows.Create(),u,true));return;}
             if(a.Length==1&&a[0]=="feature"){await FeatureMenu(c,u,ParseFeature(c.Data.Values.Single()));return;}
             if(a.Length==3&&a[0]=="mode"){
                 var f=ParseFeature(a[1]);if(!Enum.TryParse<AccessMode>(a[2],out var mode)||mode is not(AccessMode.Administration or AccessMode.Everyone or AccessMode.Disabled)||f==Feature.BookClub&&mode==AccessMode.Everyone)throw new ArgumentException("Nieprawidłowy tryb.");
@@ -63,7 +64,7 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
             if(a.Length==2&&a[0]=="roles"){
                 var f=ParseFeature(a[1]);
                 var m=new ModalBuilder().WithCustomId(Id(u,"setroles."+f)).WithTitle("Role — "+FeatureAccessService.Label(f))
-                    .AddSelectMenu("Role Discord (1–25)","roles",type:ComponentType.RoleSelect,minValues:1,maxValues:25);
+                    .AddSelectMenu("Role uprawniające do dostępu","roles",type:ComponentType.RoleSelect,minValues:1,maxValues:25);
                 await c.RespondWithModalAsync(m.Build());return;
             }
             throw new ArgumentException("Nieaktualny panel. Otwórz /uprawnienia ponownie.");

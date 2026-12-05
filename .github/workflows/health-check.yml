@@ -1,0 +1,26 @@
+name: Availability check
+
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: oazabot-availability
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check HTTP and bot readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          for endpoint in live ready; do
+            echo "Checking /health/$endpoint"
+            curl --fail --silent --show-error --max-time 10 --retry 2 --retry-delay 10 --retry-all-errors --proto '=https' --output /dev/null "https://oazabot.runasp.net/health/$endpoint"
+          done

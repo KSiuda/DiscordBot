@@ -71,7 +71,7 @@ public static class FeatureAccessService
         _=>default};
     public static Feature? Command(string key)=>CommandAccess(key).Feature;
     private static OperationAccess PanelRoute(string route)=>route switch{
-        "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),
+        "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),"reminderadmin"=>new(true,Feature.Reminders,true),
         "club"=>new(true,Feature.BookClub),"clubadmin"=>new(true,Feature.BookClub,true),
         "home" or "help"=>new(true,null),"admin" or "daily" or "threads"=>new(true,null,true),_=>default};
     public static OperationAccess PanelAccess(string id)
@@ -94,7 +94,7 @@ public static class FeatureAccessService
             "search" when a.Length==2&&(a[1] is "books" or "club")=>PanelRoute(a[1]),
             "confirm" when a.Length==3=>PanelRoute(a[1]),
             "calendar" or "date" when a.Length>=2=>a[1] switch{
-                "reminder"=>new(true,Feature.Reminders),"group"=>new(true,Feature.Reminders,true),"daily"=>new(true,null,true),
+                "reminder"=>new(true,Feature.Reminders),"group"=>new(true,Feature.Reminders,true),"daily"=>new(true,null,true),"event"=>new(true,Feature.BookClub,true),
                 var mode when mode.StartsWith("reschedule-")=>new(true,Feature.Reminders),
                 var mode when mode.StartsWith("round-")=>new(true,Feature.BookClub,true),
                 _=>default},

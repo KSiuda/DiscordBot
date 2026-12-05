@@ -15,8 +15,12 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         client.ModalSubmitted += OnModalAsync;
         try
         {
-            await client.LoginAsync(TokenType.Bot, settings.Token);
-            await client.StartAsync();
+            await registry.InitializeAsync(logger,stoppingToken);
+            await StartupRetry.RunAsync(async ct=>{
+                ct.ThrowIfCancellationRequested();
+                try{await client.LoginAsync(TokenType.Bot,settings.Token);await client.StartAsync();return true;}
+                catch{try{await client.StopAsync();}catch{}try{await client.LogoutAsync();}catch{}throw;}
+            },logger,"Discord",stoppingToken);
             await Task.WhenAll(registry.All.SelectMany(g=>new[]{RegisterAsync(g,stoppingToken),ConsumeAsync(g,stoppingToken),g.Community.RunSchedulerAsync(stoppingToken),g.Community.RunClubSchedulerAsync(stoppingToken),g.Social.RunContestSchedulerAsync(client,stoppingToken)}));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
