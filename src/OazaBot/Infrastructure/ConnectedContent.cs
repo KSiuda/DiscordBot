@@ -96,8 +96,10 @@ public static class ConnectedContentService
             threadMember.ViewChannel&&threadMember.ReadMessageHistory&&threadBot.ViewChannel&&threadBot.ReadMessageHistory;
     }
     public static BookPostLink[] FindVisible(CommunityStore store,SocketGuildUser viewer,Book book)
-        =>ConnectedContentRules.Candidates(store.ReadIntegrations(),viewer.Guild.Id,book.Title,book.Author,book.Isbn)
-            .Where(x=>CanSee(viewer,x)).ToArray();
+        {
+        var s=store.ReadIntegrations();
+        return s.Club.LinkedDiscovery?ConnectedContentRules.Candidates(s,viewer.Guild.Id,book.Title,book.Author,book.Isbn).Where(x=>CanSee(viewer,x)).ToArray():[];
+    }
 
     public static async Task LinkAsync(CommunityStore store,SocketGuildUser actor,string url,ConnectedBook book)
     {
