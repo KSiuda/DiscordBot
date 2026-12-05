@@ -76,7 +76,19 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private async Task<(Embed,MessageComponent)> Render(SocketGuildUser user,string route,string? result=null)
     {
         var b=PanelRows.Create();string title,description;
-        if(route=="home"||route=="admin"||route=="help"){
+        if(route=="integrations"){
+            title="🔗 Integracje z serwerem";
+            var settings=store.ReadIntegrations();
+            description="Powiąż bota z istniejącymi kanałami i rolami. Zapis nie publikuje wiadomości ani nie tworzy kanałów.\n\n"+string.Join("\n",ServerIntegrationRules.Definitions.Select(x=>{
+                var id=settings.Get(x.Slot);var status=ServerIntegrationService.Inspect(user.Guild,x.Slot,id);
+                var target=id==0?"—":x.Kind==IntegrationKind.Role?$"<@&{id}>":$"<#{id}>";
+                return $"{(status.Ready?"✅":id==0?"⚪":"⚠️")} **{x.Label}**: {target} — {status.Description}";
+            }));
+            var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action","integrations")).WithPlaceholder("Wybierz powiązanie do edycji");
+            foreach(var x in ServerIntegrationRules.Definitions)menu.AddOption(x.Label,x.Slot.ToString());
+            b.WithSelectMenu(menu,row:0);
+            b.WithButton("Sprawdź uprawnienia",Id(user.Id,"nav","integrations"),row:1);
+        }else if(route=="home"||route=="admin"||route=="help"){
             title=route=="admin"?"⚙ Administracja":route=="help"?"Pomoc":"🌴 Oaza Czytelników";
             description=route=="admin"?AdminSummary(user):route=="help"?BotHelp.Build(store.ReadAccess(),((IGuildUser)user).RoleIds,Admin(user)):await HomeSummary(user);
             if(route=="home"){
@@ -89,7 +101,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
                 b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
-                b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1);
+                b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1).WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
                 b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminderadmin",0,"Przypomnienia grupowe");
             }
         }else{
@@ -118,7 +130,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         }
         if(route=="club"&&Admin(user))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
         if(route=="clubadmin")b.WithButton("Panel uczestnika",Id(user.Id,"nav","club"),ButtonStyle.Secondary,row:3);
-        if(route is "daily" or "threads" or "clubadmin" or "reminderadmin")b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
+        if(route is "daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations")b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
         if(route!="home")b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
         b.WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
         return (EmbedFor(title,result is null?description:description+"\n\n"+result),PanelRows.Build(b));
@@ -138,7 +150,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
     private static bool Owner(string[] parts,SocketGuildUser user)=>parts.Length==4&&parts[0]=="panel"&&parts[1]==user.Id.ToString();
     private static string Module(string route)=>route switch{"clubadmin"=>"club","reminderadmin"=>"reminders",_=>route};
     private static bool ActionMatchesRoute(Action action,string route)=>route switch{"reminderadmin"=>action.Admin,"reminders"=>!action.Admin,_=>true};
-    private static bool AllowedRoute(string route,SocketGuildUser user)=>Routes.ContainsValue(route)||route is "daily" or "threads" or "clubadmin" or "reminderadmin" ? (route is not ("admin" or "daily" or "threads" or "clubadmin" or "reminderadmin")||Admin(user)):false;
+    private static bool AllowedRoute(string route,SocketGuildUser user)=>Routes.ContainsValue(route)||route is "daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations" ? (route is not ("admin" or "daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations")||Admin(user)):false;
     public async Task OpenAsync(SocketSlashCommand command)
     {
         try{
@@ -153,6 +165,17 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             var p=Parse(component.Data.CustomId);
             if(!Authorized(component,out var user)||!Owner(p,user)){await component.RespondAsync("Brak dostępu.",ephemeral:true);return;}
+            if(p[2]=="action"&&p[3]=="integrations"){
+                if(!Admin(user)||!ServerIntegrationRules.TrySlot(component.Data.Values.SingleOrDefault(),out var slot))throw new ArgumentException("Brak dostępu lub nieznane powiązanie.");
+                var definition=ServerIntegrationRules.Definition(slot);
+                var modal=new ModalBuilder().WithTitle(definition.Label).WithCustomId(Id(user.Id,"modal","integrations."+slot));
+                if(definition.Kind==IntegrationKind.Role)
+                    modal.AddSelectMenu("Rola","target",placeholder:"Wybierz istniejącą rolę",type:ComponentType.RoleSelect,minValues:0,maxValues:1,required:false);
+                else
+                    modal.AddSelectMenu("Kanał","target",placeholder:"Wybierz istniejący kanał",type:ComponentType.ChannelSelect,channelTypes:[definition.Kind switch{IntegrationKind.Forum=>ChannelType.Forum,IntegrationKind.Voice=>ChannelType.Voice,_=>ChannelType.Text}],minValues:0,maxValues:1,required:false);
+                modal.AddTextInput("Aby usunąć powiązanie, wpisz USUŃ","clear",required:false,maxLength:4);
+                await component.RespondWithModalAsync(modal.Build());return;
+            }
             if(await HandleUxAsync(component,user,p))return;
             if(p[2]=="close"){await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());await component.DeleteOriginalResponseAsync();return;}
             if(p[2]=="nav"&&AllowedRoute(p[3],user)){
@@ -186,6 +209,19 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         try{
             var p=Parse(modal.Data.CustomId);
             if(!Authorized(modal,out var user)||!Owner(p,user)||p[2]!="modal")throw new ArgumentException("Brak dostępu.");
+            if(p[3].StartsWith("integrations.",StringComparison.Ordinal)){
+                if(!Admin(user)||!ServerIntegrationRules.TrySlot(p[3]["integrations.".Length..],out var slot))throw new ArgumentException("Brak dostępu lub nieznane powiązanie.");
+                var target=modal.Data.Components.SingleOrDefault(x=>x.CustomId=="target")?.Values?.SingleOrDefault();
+                var clear=modal.Data.Components.SingleOrDefault(x=>x.CustomId=="clear")?.Value?.Trim();
+                ulong id=0;
+                if(!string.IsNullOrEmpty(target)){
+                    if(!string.IsNullOrEmpty(clear)||!ulong.TryParse(target,out id)||id==0)throw new ArgumentException("Wybierz kanał lub rolę albo usuń powiązanie.");
+                }else if(clear!="USUŃ")throw new ArgumentException("Wybierz kanał lub rolę albo wpisz USUŃ.");
+                await InteractionTelemetry.ObserveAsync(modal,modal.DeferAsync());
+                var status=await ServerIntegrationService.SetAsync(store,user.Guild,slot,id,user.Id,user);
+                var (e,c)=await Render(user,"integrations",id==0?"Usunięto powiązanie.":"Zapisano powiązanie. "+status.Description);
+                await modal.ModifyOriginalResponseAsync(m=>{m.Content="";m.Embed=e;m.Components=c;m.AllowedMentions=AllowedMentions.None;});return;
+            }
             if(await HandleUxModalAsync(modal,user,p[3]))return;
             var route=p[3].Split('.')[0];if(!AllowedRoute(route,user))throw new ArgumentException("Brak dostępu.");
             var action=Actions.SingleOrDefault(a=>a.Module==Module(route)&&a.Id==p[3].Split('.').Last());
