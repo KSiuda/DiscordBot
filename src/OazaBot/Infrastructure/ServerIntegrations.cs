@@ -15,7 +15,9 @@ public sealed record IntegrationDefinition(IntegrationSlot Slot,string Label,Int
 public sealed class ServerIntegrations
 {
     public Dictionary<IntegrationSlot,ulong> Targets { get; set; } = new();
-    public ServerIntegrations Snapshot()=>new(){Targets=new(Targets)};
+    public Dictionary<ulong,BookPostLink> BookPosts { get; set; } = new();
+    public Dictionary<string,PublishedCardRef> Cards { get; set; } = new();
+    public ServerIntegrations Snapshot()=>new(){Targets=new(Targets),BookPosts=new(BookPosts),Cards=new(Cards)};
     public ulong Get(IntegrationSlot slot)=>Targets.GetValueOrDefault(slot);
     public void Set(IntegrationSlot slot,ulong id)
     {
