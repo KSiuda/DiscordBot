@@ -7,6 +7,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     ChannelStore channels, ILogger<CommunityFeature> logger,PersonalOperationGate? operations=null,ErasureLedger? ledger=null)
 {
     private readonly ClubCardPublisher _clubCards=new(store,settings.GuildId);
+    private readonly ClubEventPublisher _clubEvents=new(store,settings.GuildId);
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
     private static readonly string[] Names = ["przypomnienie", "pytaniednia", "ksiazki", "klub-komendy"];
     public static bool IsCommand(string name) => Names.Contains(name);
@@ -68,6 +69,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             Sub("reset", "Rozpocznij nową rundę (administracja)"),
             Sub("moderuj", "Usuń propozycję przed głosowaniem (administracja)",Num("id","Numer propozycji")),
             Sub("dyskusja","Ustaw kanał dyskusji (administracja)",Ch()),
+            Sub("wydarzenie-glosowe","Utwórz spotkanie w skonfigurowanym kanale głosowym",Num("minuty","Czas trwania"),Opt("nazwa","Nazwa",required:false),Opt("start","Termin; pomiń jeśli zatwierdzono ankietę",required:false)),
+            Sub("odzyskaj-wydarzenie","Przypisz wydarzenie po przerwanym zapisie",Opt("wydarzenie","ID wydarzenia bota")),
+            Sub("zwolnij-wydarzenie","Zwolnij rezerwację po sprawdzeniu Discorda",Opt("potwierdz","Wpisz USUŃ po sprawdzeniu, że nie utworzono wydarzenia")),
+            Sub("odlacz-wydarzenie","Odłącz poprzednie wydarzenie (nie usuwa go z Discorda)",Opt("potwierdz","Wpisz ODŁĄCZ")),
             Sub("wydarzenie", "Utwórz wydarzenie Discorda (administracja)", Opt("nazwa", "Nazwa"),
                 Opt("start", "RRRR-MM-DD GG:mm +01:00 (podaj offset)"), Num("minuty", "Czas trwania"), Opt("miejsce", "Miejsce lub link")));
     }
@@ -364,16 +369,22 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 await store.ChangeAuditedAsync(user.Id,"Kanał dyskusji",discussion.Id.ToString(),d=>{d.ClubDiscussionChannel=discussion.Id;return true;});return "Ustawiono kanał dyskusji.";
             case "wydarzenie":
                 Admin(user);
-                var meetingState=store.Read(d=>(Reading:d.CurrentClubBook,Poll:ClubMeetingPollRules.Current(d),Selected:ClubMeetingPollRules.SelectedDate(d)));
-                var reading=meetingState.Reading??throw new ArgumentException("Najpierw wybierz aktualną lekturę.");
-                if(store.ReadIntegrations().Club.MeetingPoll&&meetingState.Poll?.Open==true)throw new ArgumentException("Najpierw zakończ albo anuluj ankietę terminów.");
-                if (!CommunityRules.TryLocalDate(Str(sub,"start"),Warsaw,out var start) || start <= DateTimeOffset.UtcNow)
-                    throw new ArgumentException("Podaj przyszłą datę: RRRR-MM-DD GG:mm +01:00 (lub właściwy offset).");
-                if(store.ReadIntegrations().Club.MeetingPoll&&meetingState.Selected is {} selected&&start!=selected)throw new ArgumentException("Data wydarzenia musi odpowiadać terminowi zatwierdzonemu w ankiecie.");
-                var evt = await user.Guild.CreateEventAsync(Text(sub,"nazwa",100),start,GuildScheduledEventType.External,
-                    endTime:start.AddMinutes(Range(sub,"minuty",15,1440)),location:Text(sub,"miejsce",100));
-                var linked=await store.ChangeAuditedAsync(user.Id,"Spotkanie klubowe",evt.Id.ToString(),d=>{if(d.CurrentClubBook?.Id!=reading.Id)return false;d.Meeting=new(evt.Id,reading.Id,start);return true;});
-                return $"Utworzono wydarzenie: https://discord.com/events/{user.Guild.Id}/{evt.Id}"+(linked?"":" (lektura zmieniła się; nie przypisano spotkania do nowej książki).");
+                return await _clubEvents.PublishAsync(user,false,Text(sub,"nazwa",100),Str(sub,"start"),Range(sub,"minuty",15,1440),Text(sub,"miejsce",100),Warsaw);
+            case "wydarzenie-glosowe":
+                ClubAdmin(user);
+                return await _clubEvents.PublishAsync(user,true,Str(sub,"nazwa"),Str(sub,"start"),Range(sub,"minuty",15,1440),"",Warsaw);
+            case "odzyskaj-wydarzenie":
+                Admin(user);
+                if(!ulong.TryParse(Str(sub,"wydarzenie"),out var eventId)||eventId==0)throw new ArgumentException("Podaj ID wydarzenia.");
+                return await _clubEvents.RecoverAsync(user,eventId,false);
+            case "zwolnij-wydarzenie":
+                Admin(user);
+                if(Str(sub,"potwierdz")!="USUŃ")throw new ArgumentException("Sprawdź, czy wydarzenie nie zostało utworzone, i wpisz USUŃ.");
+                return await _clubEvents.RecoverAsync(user,0,true);
+            case "odlacz-wydarzenie":
+                Admin(user);
+                if(Str(sub,"potwierdz")!="ODŁĄCZ")throw new ArgumentException("Wpisz ODŁĄCZ. Operacja nie usuwa wydarzenia z Discorda.");
+                return await _clubEvents.DetachAsync(user);
             default: throw new ArgumentException("Nieznana operacja klubu.");
         }
     }
