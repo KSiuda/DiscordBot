@@ -110,7 +110,7 @@ public static class ConnectedContentService
         var settings=store.ReadIntegrations();
         if(guild!=actor.Guild.Id||actor.Guild.GetThreadChannel(threadId) is not {} thread||thread.ParentChannel is not SocketForumChannel forum)
             throw new ArgumentException("Otwórz istniejący post na tym serwerze i spróbuj ponownie.");
-        if(!CanLinkOwn(settings.Club.AuthorBookLinks,FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Library,(Discord.IGuildUser)actor).Allowed,actor.Id,thread.OwnerId))
+        if(!CanLinkOwn(settings.Club.AuthorBookLinks,FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Library,(Discord.IGuildUser)actor).Allowed,actor.Id,((Discord.IThreadChannel)thread).OwnerId))
             throw new ArgumentException("Możesz powiązać tylko własny post, jeśli administrator włączył tę funkcję.");
         var slots=ServerIntegrationRules.Definitions.Where(x=>ConnectedContentRules.IsBookForum(x.Slot)&&settings.Get(x.Slot)==forum.Id).ToArray();
         if(slots.Length!=1)throw new ArgumentException("Forum musi być przypisane do jednej integracji książkowej.");
@@ -131,7 +131,7 @@ public static class ConnectedContentService
         if(!ConnectedContentRules.IsCurrent(d.Integrations,link,actor.Guild.Id)||
             ServerIntegrationRules.Definitions.Count(x=>ConnectedContentRules.IsBookForum(x.Slot)&&d.Integrations.Get(x.Slot)==link.ForumId)!=1||
             actor.Guild.GetThreadChannel(link.ThreadId) is not {} thread||
-            !CanLinkOwn(d.Integrations.Club.AuthorBookLinks,FeatureAccessService.Evaluate(d.Access,Feature.Library,(Discord.IGuildUser)actor).Allowed,actor.Id,thread.OwnerId)||
+            !CanLinkOwn(d.Integrations.Club.AuthorBookLinks,FeatureAccessService.Evaluate(d.Access,Feature.Library,(Discord.IGuildUser)actor).Allowed,actor.Id,((Discord.IThreadChannel)thread).OwnerId)||
             !CanSee(actor,link))
             throw new ArgumentException("Powiązanie lub uprawnienia zmieniły się. Otwórz aktualny panel.");
     }
