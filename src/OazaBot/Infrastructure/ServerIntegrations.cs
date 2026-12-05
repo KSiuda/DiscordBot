@@ -17,12 +17,14 @@ public sealed class ServerIntegrations
     public Dictionary<IntegrationSlot,ulong> Targets { get; set; } = new();
     public Dictionary<ulong,BookPostLink> BookPosts { get; set; } = new();
     public Dictionary<string,PublishedCardRef> Cards { get; set; } = new();
+    public Dictionary<ulong,PostCardReference> PostCards { get; set; } = new();
+    public Dictionary<ulong,PostCardReservation> PendingPostCards { get; set; } = new();
     public ClubOptions Club { get; set; } = new();
     public ArchiveCardReservation? PendingArchiveCard { get; set; }
     public ClubNoticeReservation? PendingClubNotice { get; set; }
     public ClubEventReservation? PendingClubEvent { get; set; }
     public ulong PendingClubCardChannel { get; set; }
-    public ServerIntegrations Snapshot()=>new(){Targets=new(Targets),BookPosts=new(BookPosts),Cards=new(Cards),Club=Club,PendingArchiveCard=PendingArchiveCard,PendingClubNotice=PendingClubNotice,PendingClubEvent=PendingClubEvent,PendingClubCardChannel=PendingClubCardChannel};
+    public ServerIntegrations Snapshot()=>new(){Targets=new(Targets),BookPosts=new(BookPosts),Cards=new(Cards),PostCards=new(PostCards),PendingPostCards=new(PendingPostCards),Club=Club,PendingArchiveCard=PendingArchiveCard,PendingClubNotice=PendingClubNotice,PendingClubEvent=PendingClubEvent,PendingClubCardChannel=PendingClubCardChannel};
     public ulong Get(IntegrationSlot slot)=>Targets.GetValueOrDefault(slot);
     public void Set(IntegrationSlot slot,ulong id)
     {

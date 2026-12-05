@@ -10,6 +10,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         client.Log += LogAsync;
         client.MessageReceived += OnMessageAsync;
         client.SlashCommandExecuted += OnCommandAsync;
+        client.MessageCommandExecuted += OnMessageCommandAsync;
         client.SelectMenuExecuted += OnSelectAsync;
         client.ButtonExecuted += OnSelectAsync;
         client.ModalSubmitted += OnModalAsync;
@@ -29,6 +30,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
             foreach(var g in registry.All)g.State.CommandsRegistered=false;
             client.MessageReceived -= OnMessageAsync;
             client.SlashCommandExecuted -= OnCommandAsync;
+            client.MessageCommandExecuted -= OnMessageCommandAsync;
             client.SelectMenuExecuted -= OnSelectAsync;
             client.ButtonExecuted -= OnSelectAsync;
             client.ModalSubmitted -= OnModalAsync;
@@ -67,6 +69,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         var g=registry.Find(component.GuildId);if(g is null)return RejectGuild(component);
         if(id.StartsWith("privacy:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Privacy.HandleAsync(component));
         if(id.StartsWith("access:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Access.HandleAsync(component));
+        if(id.StartsWith("postcard:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>Guard(g,component,new(true,Feature.Library),()=>g.Panels.OpenPublicPostCardAsync(component)));
         if(id.StartsWith("clubvote:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>Guard(g,component,new(true,Feature.BookClub),()=>g.Community.HandleVoteMenuAsync(component)));
         if(id.StartsWith("catalog:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Catalog.HandleComponentAsync(component),id.Contains(":editions-")||id.EndsWith(":import-confirm"));
         if(id.StartsWith("social:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Social.HandleAsync(component),id.Contains(":graphic.")||id.Contains(":stat.")||id.Contains(":contest"));
@@ -87,7 +90,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
         if(g.Erasure.Pending(i.User.Id)&&!privacy){await i.RespondAsync("Usunięcie danych wymaga ponowienia. Skontaktuj się z operatorem.",ephemeral:i.GuildId is not null);return;}
         ulong? origin=i switch{SocketMessageComponent c=>c.Message?.Id,SocketModal m=>m.Message?.Id,_=>i.Id};
         // A public vote card is a new deliberate vote, not an old personal draft.
-        if(i is SocketMessageComponent vote&&vote.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal))origin=i.Id;
+        if(i is SocketMessageComponent vote&&(vote.Data.CustomId.StartsWith("clubvote:",StringComparison.Ordinal)||vote.Data.CustomId.StartsWith("postcard:",StringComparison.Ordinal)))origin=i.Id;
         if(!g.Store.AllowsPersonalInteraction(i.User.Id,origin)){
             await i.RespondAsync("Ten panel pochodzi sprzed usunięcia danych. Otwórz nowy przez /oaza.",ephemeral:i.GuildId is not null,allowedMentions:AllowedMentions.None);return;
         }
@@ -130,7 +133,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                         .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
                         .Concat(SocialFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).Append(PrivacyFeature.PanelCommand().Build()).ToArray());
+                        .Append(PanelFeature.ConnectedBookCommand().Build()).Append(PanelFeature.ViewConnectedBookCommand().Build()).Append(PanelFeature.PublishConnectedBookCommand().Build()).Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).Append(PrivacyFeature.PanelCommand().Build()).ToArray());
                     g.State.CommandsRegistered = true;
                     logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
                 }
@@ -138,6 +141,12 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
             }
             await Task.Delay(TimeSpan.FromSeconds(15), ct);
         }
+    }
+    private Task OnMessageCommandAsync(SocketMessageCommand command)
+    {
+        if(command.Data.Name is not (PanelFeature.LinkMessageCommand or PanelFeature.ViewBookMessageCommand or PanelFeature.PublishPostCardCommand))return Task.CompletedTask;
+        var g=registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
+        return DispatchScoped(g,command,()=>Guard(g,command,new(true,Feature.Library),()=>command.Data.Name switch{PanelFeature.LinkMessageCommand=>g.Panels.OpenConnectedPostAsync(command),PanelFeature.PublishPostCardCommand=>g.Panels.OpenPostCardPublishAsync(command),_=>g.Panels.OpenReadablePostAsync(command)}));
     }
     private Task OnCommandAsync(SocketSlashCommand command)
     {

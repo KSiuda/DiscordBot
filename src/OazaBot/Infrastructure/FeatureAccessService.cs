@@ -73,7 +73,7 @@ public static class FeatureAccessService
     private static OperationAccess PanelRoute(string route)=>route switch{
         "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),"reminderadmin"=>new(true,Feature.Reminders,true),
         "club"=>new(true,Feature.BookClub),"clubadmin" or "clubround" or "clubmeeting" or "clubarchive" or "clubrecovery"=>new(true,Feature.BookClub,true),
-        "home" or "help"=>new(true,null),"admin" or "daily" or "threads" or "integrations" or "integrationlink" or "integrationunlink" or "cluboptions"=>new(true,null,true),_=>default};
+        "home" or "help"=>new(true,null),"admin" or "daily" or "threads" or "integrations" or "integrationlink" or "integrationunlink" or "integrationpostcard" or "cluboptions"=>new(true,null,true),_=>default};
     public static OperationAccess PanelAccess(string id)
     {
         var p=id.Split(':');if(p.Length!=4||p[0]!="panel"||!ulong.TryParse(p[1],out var owner)||owner==0)return default;
@@ -86,7 +86,7 @@ public static class FeatureAccessService
         if(a[0]=="ux")a=a[1..];
         if(a.Length==0)return default;
         return a[0] switch{
-            "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>new(true,Feature.Library),
+            "publishpost" or "discussions" or "discussionshelf" or "posttbr" or "connectpost" or "disconnectpost" or "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>new(true,Feature.Library),
             "reminders" or "reminder" or "remdetail" or "remedit" or "remdelay" or "rempause" or "remremove"=>new(true,Feature.Reminders),
             "proposal" or "archive" or "candidate" or "candidatevote" or "meetingvote" or "meetingclear"=>new(true,Feature.BookClub),
             "archiveedit" or "archiveremove" or "archiveremoveok" or "archivepublish" or "meetingchoose" or "meetingcancel" or "meetingcancelok"=>new(true,Feature.BookClub,true),

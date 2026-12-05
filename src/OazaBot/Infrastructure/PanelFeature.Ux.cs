@@ -64,6 +64,8 @@ public sealed partial class PanelFeature
     });
     private bool Visible(Action action,SocketGuildUser user)
     {
+        if(action.Module=="books"&&action.Id=="discussions")return store.ReadIntegrations().Club.ShelfDiscussionDiscovery;
+        if(action.Module=="books"&&action.Id is "linkpost" or "unlinkpost")return store.ReadIntegrations().Club.AuthorBookLinks;
         if(action.Module=="books"&&action.Id is "postep" or "status" or "ocena" or "szczegoly" or "usun" or "strony")return false;
         if(action.Module=="club")return store.Read(d=>action.Id switch{
             "proponuj" or "szukaj" or "wycofaj" or "moderuj"=>ClubLifecycle.Phase(d)==ClubPhase.Collecting,
@@ -102,6 +104,7 @@ public sealed partial class PanelFeature
     private async Task<bool> StartUxAsync(SocketMessageComponent component,SocketGuildUser user,Action action)
     {
         if(action.Module=="books"){
+            if(action.Id=="discussions"){await ShelfDiscussionsAsync(component,user,"planowana",0);return true;}
             if(action.Id=="lista"){await BookList(component,user,"all",0);return true;}
             if(action.Id=="import"){await component.RespondWithModalAsync(new ModalBuilder().WithTitle("Import Goodreads").WithCustomId(Mid(user,"import")).AddFileUpload("Plik CSV","file",minValues:1,maxValues:1).Build());return true;}
             if(action.Id=="export"){await catalogUi.ExportAsync(component);return true;}
@@ -300,7 +303,7 @@ public sealed partial class PanelFeature
     private async Task<bool> HandleUxAsync(SocketMessageComponent c,SocketGuildUser u,string[] p)
     {
         if(p[2]!="ux")return false;
-        var a=p[3].Split('.');if(await HandleArchiveAsync(c,u,a))return true;if(await HandleClubV2Async(c,u,a))return true;
+        var a=p[3].Split('.');if(await HandleConnectedPostAsync(c,u,a))return true;if(await HandleArchiveAsync(c,u,a))return true;if(await HandleClubV2Async(c,u,a))return true;
         var value=c.Data.Values?.SingleOrDefault()??"";
         switch(a[0]){
             case "shelf":await BookList(c,u,value,0);break;
@@ -389,6 +392,7 @@ public sealed partial class PanelFeature
         string route,result;
         await InteractionTelemetry.ObserveAsync(m,m.DeferAsync());
         switch(a[0]){
+            case "connectpost":await ConnectPostModalAsync(m,u,a,Get);return true;
             case "archiveedit":await EditArchiveModalAsync(m,u,a,Get);return true;
             case "book":route="books";values["id"]=int.Parse(a[1]);if(a[2]=="ocena"&&!values.ContainsKey("notatka"))values["notatka"]="";result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=await RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
             case "librarysearch":{
