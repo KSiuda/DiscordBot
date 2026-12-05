@@ -33,11 +33,18 @@ public static class SocialPartitions
         if(!before.Buddies.SequenceEqual(after.Buddies)||!before.BuddyMembers.SequenceEqual(after.BuddyMembers))changed["buddy"]=EncodeValue(new BuddyPart(after.Buddies,after.BuddyMembers));
         if(!before.Boards.SequenceEqual(after.Boards,new BoardComparer()))changed["boards"]=EncodeValue(after.Boards);
         if(!before.Challenges.SequenceEqual(after.Challenges)||!before.ChallengeMembers.SequenceEqual(after.ChallengeMembers))changed["challenges"]=EncodeValue(new ChallengePart(after.Challenges,after.ChallengeMembers));
-        if(EncodeValue(before.NextReadPolls)!=EncodeValue(after.NextReadPolls))changed["nextread"]=EncodeValue(after.NextReadPolls);
+        if(!before.NextReadPolls.SequenceEqual(after.NextReadPolls,new PollComparer()))changed["nextread"]=EncodeValue(after.NextReadPolls);
         if(!before.JournalPublications.SequenceEqual(after.JournalPublications))changed["journal"]=EncodeValue(after.JournalPublications);
         var a=before.ContestWatch;var b=after.ContestWatch;
         if(a is null?b is not null:b is null||a.Channel!=b.Channel||a.Filter!=b.Filter||a.Revision!=b.Revision||!a.Seen.SequenceEqual(b.Seen))changed["contests"]=EncodeValue(b);
         return changed;
+    }
+    private sealed class PollComparer:IEqualityComparer<NextReadPoll>
+    {
+        public bool Equals(NextReadPoll? a,NextReadPoll? b)=>ReferenceEquals(a,b)||a is not null&&b is not null&&
+            a.Id==b.Id&&a.Owner==b.Owner&&a.Channel==b.Channel&&a.Deadline==b.Deadline&&a.Closed==b.Closed&&
+            a.Choices.SequenceEqual(b.Choices)&&a.Votes.Count==b.Votes.Count&&a.Votes.All(x=>b.Votes.TryGetValue(x.Key,out var value)&&value==x.Value);
+        public int GetHashCode(NextReadPoll obj)=>obj.Id;
     }
     private sealed class BoardComparer:IEqualityComparer<BingoBoard>
     {

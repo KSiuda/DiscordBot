@@ -70,11 +70,11 @@ public sealed partial class SocialFeature
             await Show(i,"📚 Pick My Next Read","Funkcja wyłączona, brak skonfigurowanego kanału lub dostępu. Swoje zapisane dane możesz usunąć przez panel prywatności.",b);return;
         }
         var now=DateTimeOffset.UtcNow;
-        var list=d.Social.NextReadPolls.Where(p=>p.Channel==channel&&(p.Owner==u.Id||p.Open(now)&&u.Guild.GetUser(p.Owner) is {} owner&&!owner.IsBot&&NextReadAccess(owner,d,channel))).OrderByDescending(p=>p.Id).ToArray();
+        var list=d.Social.NextReadPolls.Where(p=>p.Channel==channel&&(ReleaseAccessRules.PollVisible(p,u.Id,now)&&(p.Owner==u.Id||u.Guild.GetUser(p.Owner) is {} owner&&!owner.IsBot&&NextReadAccess(owner,d,channel)))).OrderByDescending(p=>p.Id).ToArray();
         page=Page(b,u,"nextlist",page,list.Length,15);
         Select(b,u,"nextopen","Wybierz głosowanie",list.Skip(page*15).Take(15).Select(p=>(p.Owner==u.Id?"Moje głosowanie #"+p.Id:"Głosowanie #"+p.Id+" • "+(u.Guild.GetUser(p.Owner)?.DisplayName??"Czytelnik"),p.Id.ToString(),(string?)(p.Open(now)?"Aktywne":"Zakończone"))));
         b.WithButton("Nowe głosowanie z TBR",Id(u,"nextcreate.0"),ButtonStyle.Success,row:1);
-        await Show(i,"📚 Pick My Next Read",$"Wybierz 2–5 książek z TBR i pozwól społeczności zagłosować przez 48 godzin. Udostępniasz tylko wybrane tytuły, autorów i swój udział. Głosy są prywatne, sumy po zamknięciu.\n\n[Kanał dyskusji](https://discord.com/channels/{u.Guild.Id}/{channel})\nGłosowania dostępne w tym panelu: {list.Length}.",b);
+        await Show(i,"📚 Pick My Next Read",$"Wybierz 2–5 książek z TBR i pozwól społeczności zagłosować przez 48 godzin. Udostępniasz tylko wybrane tytuły, autorów i swój udział. Głosy są prywatne, sumy po zamknięciu widzą autor i głosujący.\n\n[Kanał dyskusji](https://discord.com/channels/{u.Guild.Id}/{channel})\nGłosowania dostępne w tym panelu: {list.Length}.",b);
     }
     private async Task NextReadCreate(SocketInteraction i,SocketGuildUser u,int page)
     {
@@ -105,7 +105,7 @@ public sealed partial class SocialFeature
     private NextReadPoll RequirePoll(SocketGuildUser u,CommunityData d,int id,bool management=false)
     {
         var p=NextReadRules.Find(d.Social,id);
-        if(!NextReadAccess(u,d,p.Channel)||p.Owner!=u.Id&&(management||u.Guild.GetUser(p.Owner) is not {} owner||owner.IsBot||!NextReadAccess(owner,d,p.Channel)))
+        if(!NextReadAccess(u,d,p.Channel)||!ReleaseAccessRules.PollVisible(p,u.Id,DateTimeOffset.UtcNow)||p.Owner!=u.Id&&(management||u.Guild.GetUser(p.Owner) is not {} owner||owner.IsBot||!NextReadAccess(owner,d,p.Channel)))
             throw new ArgumentException("Głosowanie niedostępne.");
         return p;
     }
