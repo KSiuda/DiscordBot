@@ -1,10 +1,10 @@
 namespace OazaBot.Infrastructure;
 
 // Defaults preserve the legacy club. Every new public automation is opt-in.
-public enum ClubOption { CandidateCards, MeetingPoll, MonthlyCard, AutoRefreshCard, WinnerCooldown, ProposalLimit, LinkedDiscovery, ClubDm, NativeVoiceEvent }
-public sealed record ClubOptionDefinition(ClubOption Option,string Label,bool Numeric=false);
+public enum ClubOption { CandidateCards, MeetingPoll, MonthlyCard, AutoRefreshCard, WinnerCooldown, ProposalLimit, LinkedDiscovery, ClubDm, NativeVoiceEvent, MeetingAnnouncements, MeetingReminderMinutes }
+public sealed record ClubOptionDefinition(ClubOption Option,string Label,bool Numeric=false,int Maximum=30);
 public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=false,bool MonthlyCard=false,bool AutoRefreshCard=false,
-    bool WinnerCooldown=false,int ProposalLimit=5,bool LinkedDiscovery=false,bool ClubDm=true,bool NativeVoiceEvent=false)
+    bool WinnerCooldown=false,int ProposalLimit=5,bool LinkedDiscovery=false,bool ClubDm=true,bool NativeVoiceEvent=false,bool MeetingAnnouncements=false,int MeetingReminderMinutes=0)
 {
     public static IReadOnlyList<ClubOptionDefinition> Definitions {get;}=Array.AsReadOnly(new ClubOptionDefinition[]{
         new(ClubOption.CandidateCards,"Karty kandydatów"),
@@ -15,7 +15,9 @@ public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=fals
         new(ClubOption.ProposalLimit,"Limit propozycji na osobę (0 = bez limitu osobistego)",true),
         new(ClubOption.LinkedDiscovery,"Powiązane dyskusje w biblioteczce"),
         new(ClubOption.ClubDm,"Powiadomienia klubowe DM"),
-        new(ClubOption.NativeVoiceEvent,"Wydarzenia w klubowym kanale głosowym")
+        new(ClubOption.NativeVoiceEvent,"Wydarzenia w klubowym kanale głosowym"),
+        new(ClubOption.MeetingAnnouncements,"Ogłoszenia o spotkaniach"),
+        new(ClubOption.MeetingReminderMinutes,"Przypomnienie o spotkaniu (min; 0 = wyłączone)",true,10080)
     });
     public static bool TryOption(string? raw,out ClubOption option)=>Enum.TryParse(raw,false,out option)&&Enum.IsDefined(option)&&option.ToString()==raw;
     public string Value(ClubOption option)=>option switch{
@@ -23,10 +25,16 @@ public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=fals
         ClubOption.MonthlyCard=>MonthlyCard?"1":"0",ClubOption.AutoRefreshCard=>AutoRefreshCard?"1":"0",
         ClubOption.WinnerCooldown=>WinnerCooldown?"1":"0",ClubOption.ProposalLimit=>ProposalLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ClubOption.LinkedDiscovery=>LinkedDiscovery?"1":"0",ClubOption.ClubDm=>ClubDm?"1":"0",ClubOption.NativeVoiceEvent=>NativeVoiceEvent?"1":"0",
+        ClubOption.MeetingAnnouncements=>MeetingAnnouncements?"1":"0",ClubOption.MeetingReminderMinutes=>MeetingReminderMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
         _=>throw new ArgumentException("Nieznana opcja.")
     };
     public ClubOptions Set(ClubOption option,string value)
     {
+        if(option==ClubOption.MeetingReminderMinutes){
+            if(!int.TryParse(value,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out var minutes)||minutes<0||minutes>10080)
+                throw new ArgumentException("Wyprzedzenie musi wynosić 0–10080 minut (do 7 dni).");
+            return this with{MeetingReminderMinutes=minutes};
+        }
         if(option==ClubOption.ProposalLimit){
             if(!int.TryParse(value,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out var limit)||limit<0||limit>30)
                 throw new ArgumentException("Limit musi wynosić od 0 do 30.");
@@ -43,6 +51,7 @@ public sealed record ClubOptions(bool CandidateCards=false,bool MeetingPoll=fals
             ClubOption.LinkedDiscovery=>this with{LinkedDiscovery=on},
             ClubOption.ClubDm=>this with{ClubDm=on},
             ClubOption.NativeVoiceEvent=>this with{NativeVoiceEvent=on},
+            ClubOption.MeetingAnnouncements=>this with{MeetingAnnouncements=on},
             _=>throw new ArgumentException("Nieznana opcja.")
         };
     }
