@@ -51,3 +51,10 @@ The persisted guild state includes up to 1000 forum references and 500 card refe
 Check that saved configuration persists across restart in PostgreSQL, both admin interfaces show identical values, non-admin requests and forged IDs are rejected, deleted targets produce warnings, and clearing a target does not touch any Discord data. Exercise the native Discord channel/role selector and forum-link modal in an actual test server. Check a linked book in a private library, then revoke access to the forum and verify that the link disappears. Ensure unlinking does not delete the original post. No production channels, roles, posts or messages should change during these checks.
 
 This branch depends on the privacy lifecycle draft. Do not deploy it before that dependency and the independent erasure ledger have been verified.
+
+
+### Club organizer delegation (Book Club 2.0, phase 1)
+
+Configure the existing club membership access rule and map the existing organizer role in /administracja → Integracje. The organizer role permits club management only when the member already has access to the BookClub feature; a disabled module remains disabled for everyone. Organizers can manage rounds, voting, proposal moderation, result visibility and current-book selection. They do not gain server administration, role management, integration settings, group reminders or daily-question permissions. Existing commands that publish to arbitrary channels, configure discussion channels or create events remain restricted to server administrators until replaced by configured-channel operations. Removing the organizer role or its mapping revokes delegated access. No user eligibility approval list or compulsory progress tracking is introduced.
+
+Live acceptance: test a member with both roles, a normal member, a role without club membership, and a removed organizer role; confirm the organizer cannot use unrelated administrative routes or publish to arbitrary channels. 
