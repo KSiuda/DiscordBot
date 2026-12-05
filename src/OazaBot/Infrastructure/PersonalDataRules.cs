@@ -57,7 +57,8 @@ public static class PersonalDataRules
     {
         Validate(owner,categories);int removed=0;
         if(categories.HasFlag(PersonalDataCategories.Profile)&&d.Profiles.Remove(owner))removed++;
-        if(categories.HasFlag(PersonalDataCategories.Library))removed+=NextReadRules.Erase(d,owner);
+        if(categories.HasFlag(PersonalDataCategories.Library)){removed+=NextReadRules.Erase(d,owner);removed+=d.JournalPublications.RemoveAll(x=>x.Owner==owner);}
+        else if(categories.HasFlag(PersonalDataCategories.Challenges))removed+=d.JournalPublications.RemoveAll(x=>x.Owner==owner&&x.Key.StartsWith("goal:",StringComparison.Ordinal));
         if(categories.HasFlag(PersonalDataCategories.Bingo))removed+=d.BingoEntries.RemoveAll(x=>x.Owner==owner);
         if(categories.HasFlag(PersonalDataCategories.Buddy)){
             removed+=d.BuddyMembers.RemoveAll(x=>x.User==owner);

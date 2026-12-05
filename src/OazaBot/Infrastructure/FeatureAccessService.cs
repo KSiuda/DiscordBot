@@ -123,7 +123,7 @@ public static class FeatureAccessService
     {
         if(a.Length==0)throw new ArgumentException("Nieznana operacja.");
         return a[0] switch{
-            "home" or "tools" or "activities" or "writers" or "places" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
+            "events" or "sessions" or "sessionopen" or "sessioncreate" or "sessionconfirm" or "sessionchange" or "sessionunrem" or "chronicle" or "home" or "tools" or "activities" or "writers" or "places" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
             "privacy" when a.Length==3&&a[2]=="0"=>null,
             "privacy" when a.Length==3&&a[1]=="stats"=>Feature.CommunityStatistics,
             "directoryconsent" or "commonconsent" or "trendconsent" when a.Length==2&&a[1]=="0"=>null,
@@ -133,6 +133,8 @@ public static class FeatureAccessService
             "challenge" or "challengepage" or "challengefilter" or "challengefilterpage" or "challengeadvanced" or "challengecreate" or "challengeselect" or "challengejoin" or "challengeleave"=>Feature.Challenges,
             "contest" or "contestpage" or "contestfilter" or "contestselect" or "contestrem" or "watch" or "unwatch"=>Feature.LiteraryContests,
             "stats" or "stat" or "trendsmenu" or "trends" or "trendconsent"=>Feature.CommunityStatistics,
+            "sessionrem"=>Feature.Reminders,
+            "journal" or "journalbooks" or "journalgoals" or "journalpick" or "jpub"=>Feature.Library,
             "nextlist" or "nextcreate" or "nextpick" or "nextopen" or "nextvote" or "nextwithdraw" or "nextclose" or "nextdelete" or "nextdeleteyes" or "nextstart"=>Feature.Library,
             "tbr" or "reroll" or "startbook"=>Feature.RandomTbr,
             "pick" or "pickbook" or "confirm" or "confirmed" when a.Length>1=>a[1] switch{"buddy"=>Feature.BuddyRead,"board" or "bingo"=>Feature.Bingo,"challenge"=>Feature.Challenges,_=>throw new ArgumentException("Nieznana operacja.")},

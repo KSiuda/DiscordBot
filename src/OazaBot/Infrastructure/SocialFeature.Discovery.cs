@@ -15,6 +15,8 @@ public static class CommunityDiscoveryRules
         (IntegrationSlot.Challenges,"Wyzwania czytelnicze",false),
         (IntegrationSlot.BookJournal,"Dzienniki czytelnicze",false),
         (IntegrationSlot.NextRead,"Pick My Next Read",false),
+        (IntegrationSlot.ReadingSessionAnnouncements,"Czytanki — ogłoszenia",false),
+        (IntegrationSlot.ReadingSessionChat,"Czytanki — rozmowy",false),
         (IntegrationSlot.LiteraryContests,"Konkursy literackie",false),
         (IntegrationSlot.DailyQuestion,"Pytanie dnia",false),
         (IntegrationSlot.ClubAnnouncements,"Ogłoszenia klubu książki",true),
@@ -85,6 +87,7 @@ public sealed partial class SocialFeature
         if(Can(u,policy,Feature.CommunityStatistics))b.WithButton("Statystyki Oazy",Id(u,"stats"),row:2);
         if(options.ReaderDirectory&&Can(u,policy,Feature.ReaderProfile))b.WithButton("Katalog czytelników",Id(u,"directory.0"),row:2);
         if(options.CommonReadingDiscovery&&lib&&Can(u,policy,Feature.ReaderProfile))b.WithButton("Wspólne lektury",Id(u,"common.0"),row:2);
+        if(options.ReadingSessions||options.JournalSharing||options.ReadingChronicle)b.WithButton("Wydarzenia czytelnicze",Id(u,"events"),row:1);
         b.WithButton("Narzędzia czytelnicze",Id(u,"tools"),row:3);
         b.WithButton("Prywatność i moje dane",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
         lines.Add("");lines.Add("To prywatny panel. Twoja biblioteczka i profil nie są udostępniane bez Twojej zgody.");
