@@ -73,7 +73,7 @@ public static class FeatureAccessService
     private static OperationAccess PanelRoute(string route)=>route switch{
         "books"=>new(true,Feature.Library),"reminders"=>new(true,Feature.Reminders),"reminderadmin"=>new(true,Feature.Reminders,true),
         "club"=>new(true,Feature.BookClub),"clubadmin"=>new(true,Feature.BookClub,true),
-        "home" or "help"=>new(true,null),"admin" or "daily" or "threads" or "integrations"=>new(true,null,true),_=>default};
+        "home" or "help"=>new(true,null),"admin" or "daily" or "threads" or "integrations" or "integrationlink" or "integrationunlink"=>new(true,null,true),_=>default};
     public static OperationAccess PanelAccess(string id)
     {
         var p=id.Split(':');if(p.Length!=4||p[0]!="panel"||!ulong.TryParse(p[1],out var owner)||owner==0)return default;
