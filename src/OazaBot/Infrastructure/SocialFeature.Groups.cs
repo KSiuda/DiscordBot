@@ -37,6 +37,7 @@ public sealed partial class SocialFeature
         await Show(i,"🤝 "+Safe(g.Title),body,b);
     }
     private async Task PickBook(SocketInteraction i,SocketGuildUser u,string mode,int board,int cell,int page){
+        FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);
         var books=await library.ReadAsync(u.Id,d=>d.Books.OrderByDescending(x=>x.Id).ToArray());
         if(mode=="bingo"){var (b,entries)=store.ReadBingo(board,u.Id);books=BingoV2Rules.AvailableBooks(b,u.Id,cell,books,entries,Today);}
         var parent=mode=="bingo"?"board."+board:"buddy";var buttons=Back(u,parent);

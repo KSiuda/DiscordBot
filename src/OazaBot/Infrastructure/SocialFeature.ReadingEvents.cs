@@ -33,7 +33,8 @@ public static class ReadingEventRules
     public static void CancelSession(CommunityData d,string id,bool remove)
     {
         var r=Session(d.Integrations,id);
-        d.Reminders.RemoveAll(x=>x.Channel==0&&(x.Scheduled??x.Due)==r.Start.AddHours(-1)&&x.Text==ReminderText(r));
+        d.Reminders.RemoveAll(x=>x.Channel==0&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id);
+        d.ReminderDeliveries.RemoveAll(x=>ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id);
         if(remove)d.Integrations.ReadingSessions.Remove(r);
         else d.Integrations.ReadingSessions[d.Integrations.ReadingSessions.IndexOf(r)]=r with{Cancelled=true};
     }
@@ -121,7 +122,7 @@ public sealed partial class SocialFeature
         var s=store.ReadIntegrations();var r=ReadingEventRules.Session(s,id);
         if(!SessionAccess(u,s,r))throw new ArgumentException("Termin niedostępny.");
         var b=Back(u,"sessions.0");
-        var reminder=store.Read(d=>d.Reminders.Any(x=>x.Owner==u.Id&&x.Channel==0&&(x.Scheduled??x.Due)==r.Start.AddHours(-1)&&x.Text==ReadingEventRules.ReminderText(r)));
+        var reminder=store.Read(d=>d.Reminders.Any(x=>x.Owner==u.Id&&x.Channel==0&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id));
         if(!r.Cancelled&&r.Start.AddHours(-1)>DateTimeOffset.UtcNow&&Can(u,store.ReadAccess(),Feature.Reminders))
             b.WithButton(reminder?"Anuluj moje przypomnienie":"Przypomnij mi godzinę wcześniej",Id(u,(reminder?"sessionunrem.":"sessionrem.")+id),row:0);
         if(Admin(u)){
@@ -136,10 +137,10 @@ public sealed partial class SocialFeature
             var r=ReadingEventRules.Session(d.Integrations,id);
             if(!SessionAccess(u,d.Integrations,r))throw new ArgumentException("Termin niedostępny.");
             var text=ReadingEventRules.ReminderText(r);
-            if(remove){d.Reminders.RemoveAll(x=>x.Owner==u.Id&&x.Channel==0&&x.Text==text&&(x.Scheduled??x.Due)==r.Start.AddHours(-1));return true;}
+            if(remove){d.Reminders.RemoveAll(x=>x.Owner==u.Id&&x.Channel==0&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id);return true;}
             FeatureAccessService.Require(d.Access,Feature.Reminders,(IGuildUser)u);
             var due=ReadingEventRules.ReminderDue(r,DateTimeOffset.UtcNow);
-            if(!d.Reminders.Any(x=>x.Owner==u.Id&&x.Channel==0&&(x.Scheduled??x.Due)==due&&x.Text==text))CommunityRules.AddReminder(d,u.Id,0,due,text);
+            if(!d.Reminders.Any(x=>x.Owner==u.Id&&x.Channel==0&&ReleaseAccessRules.SessionId(x.Text,x.ReadingSessionId)==id))CommunityRules.AddReminder(d,u.Id,0,due,text,readingSessionId:id);
             return true;});
         await SessionDetail(i,u,id);
     }
@@ -229,15 +230,15 @@ public sealed partial class SocialFeature
         if(challenges)lines.Add("Zakończone wyzwania grupowe: "+summary.Challenges);
         if(club)lines.Add("Zarchiwizowane lektury klubu: "+summary.ClubReadings);
         if(Can(u,d.Access,Feature.CommunityStatistics)){
-            var owners=store.StatsOwners();
+            var owners=VisibleStatsOwners(u);
             var totals=owners.Count>=5?await SharedTotals(owners,start,end):new ReadingTotals(0,0,0);
-            if(!store.StatsOwners().SetEquals(owners)||!Can(u,store.ReadAccess(),Feature.CommunityStatistics)||!store.ReadIntegrations().Club.ReadingChronicle)throw new ArgumentException("Zgody lub konfiguracja się zmieniły.");
+            if(!VisibleStatsOwners(u).SetEquals(owners)||!Can(u,store.ReadAccess(),Feature.CommunityStatistics)||!store.ReadIntegrations().Club.ReadingChronicle)throw new ArgumentException("Zgody lub konfiguracja się zmieniły.");
             if(totals.Readers>=5)lines.Add("Dobrowolne statystyki: "+totals.Books+" książek, "+totals.Pages+" stron.");
             else lines.Add("Statystyki: za mało aktywnych uczestników.");
         }
         // Recheck the relevant access/configuration after the potentially slow aggregate query.
         var current=store.Read(x=>x);
-        if(!current.Integrations.Club.ReadingChronicle||sessions!=SessionChannels(u,current.Integrations)||bingo!=Can(u,current.Access,Feature.Bingo)||challenges!=Can(u,current.Access,Feature.Challenges)||club!=(Can(u,current.Access,Feature.BookClub)&&current.Integrations.Club.ReadingArchive))
+        if(!current.Integrations.Club.ReadingChronicle||d.Integrations.Get(IntegrationSlot.ReadingSessionAnnouncements)!=current.Integrations.Get(IntegrationSlot.ReadingSessionAnnouncements)||d.Integrations.Get(IntegrationSlot.ReadingSessionChat)!=current.Integrations.Get(IntegrationSlot.ReadingSessionChat)||sessions!=SessionChannels(u,current.Integrations)||bingo!=Can(u,current.Access,Feature.Bingo)||challenges!=Can(u,current.Access,Feature.Challenges)||club!=(Can(u,current.Access,Feature.BookClub)&&current.Integrations.Club.ReadingArchive))
             throw new ArgumentException("Dostęp się zmienił. Odśwież kronikę.");
         var b=Back(u,"events").WithButton("Ten miesiąc",Id(u,"chronicle.month"),row:0).WithButton("Poprzedni miesiąc",Id(u,"chronicle.previous"),row:0);
         await Show(i,"🌴 Kronika Oazy • "+Day(start)+" – "+Day(end),(lines.Count==0?"Brak dostępnych źródeł.":string.Join("\n",lines))+"\n\nPodsumowanie danych zapisanych w bocie, nie potwierdzenie obecności ani osiągnięć poszczególnych osób. Bez automatycznej publikacji.",b);

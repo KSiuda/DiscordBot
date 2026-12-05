@@ -20,7 +20,7 @@ public sealed partial class SocialFeature
                         .AddTextInput("Ulubione książki (maks. 5, po jednej w linii)","favorites",TextInputStyle.Paragraph,value:p.Favorites.Length==0?null:p.Favorites,maxLength:504,required:false).Build());return;}
                 case "bio":{var bio=store.ReadProfile(u.Id).Bio;await c.RespondWithModalAsync(Modal(u,"bio","Opis profilu").AddTextInput("O mnie","bio",TextInputStyle.Paragraph,value:bio.Length==0?null:bio,maxLength:300,required:false).Build());return;}
                 case "reader":await c.RespondWithModalAsync(Modal(u,"reader","Wybierz czytelnika").AddSelectMenu("Czytelnik","user",type:ComponentType.UserSelect).Build());return;
-                case "pickbook" when a[1]=="buddy":await c.RespondWithModalAsync(Modal(u,"buddycreate."+Num(v),"Publiczna wspólna lektura").AddSelectMenu("Kanał dyskusji","channel",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]).Build());return;
+                case "pickbook" when a[1]=="buddy":FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);await c.RespondWithModalAsync(Modal(u,"buddycreate."+Num(v),"Publiczna wspólna lektura").AddSelectMenu("Kanał dyskusji","channel",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]).Build());return;
                 case "watch":{RequireAdmin(u);var m=Modal(u,"watch","Powiadomienia o konkursach").AddSelectMenu("Kanał ogłoszeń","channel",type:ComponentType.ChannelSelect,channelTypes:[ChannelType.Text]);Choice(m,"Rodzaj konkursu","filter",new[]{("Wszystkie","all"),("Proza","Proza"),("Poezja","Poezja"),("Inne","Inne")});await c.RespondWithModalAsync(m.Build());return;}
                 case "sessioncreate":await OpenSessionForm(c,u);return;
                 case "boardtemplate":await OpenBingoTemplate(c,u,v);return;
@@ -82,7 +82,7 @@ public sealed partial class SocialFeature
                 case "board":await BoardDetail(c,u,Num(a[1]));break;
                 case "cell":await PickBook(c,u,"bingo",Num(a[1]),Num(v),0);break;
                 case "pick":await PickBook(c,u,a[1],Num(a[2]),Num(a[3]),Num(a[4]));break;
-                case "pickbook":{var book=await library.GetAsync(u.Id,Num(v))??throw new ArgumentException("Książka nie istnieje.");int board=Num(a[2]);await store.ChangeSocialAsync(d=>{SocialRules.Assign(d.Social,board,u.Id,Num(a[3]),book,Today);return true;});await BoardDetail(c,u,board);break;}
+                case "pickbook":{FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);var book=await library.GetAsync(u.Id,Num(v))??throw new ArgumentException("Książka nie istnieje.");int board=Num(a[2]);await store.ChangeSocialAsync(d=>{SocialRules.Assign(d.Social,board,u.Id,Num(a[3]),book,Today);return true;});await BoardDetail(c,u,board);break;}
                 case "clearcell":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{SocialRules.Board(d.Social,id);return d.Social.BingoEntries.RemoveAll(e=>e.Board==id&&e.Owner==u.Id&&e.Cell==Num(v));});await BoardDetail(c,u,id);break;}
                 case "graphic":{int id=Num(a[1]);var (board,entries)=store.ReadBingo(id,u.Id);var bytes=await graphics.BuildAsync(board,entries);using var stream=new MemoryStream(bytes);await c.FollowupWithFileAsync(stream,"bingo-oaza.svg",text:"Twoja prywatna plansza SVG (otwórz w przeglądarce).",ephemeral:true,allowedMentions:AllowedMentions.None);await BoardDetail(c,u,id);break;}
                 case "challengepage":await Challenges(c,u,Num(a[1]));break;
@@ -130,7 +130,7 @@ public sealed partial class SocialFeature
                 case "nextdeleteyes":await NextReadChange(c,u,Num(a[1]),"delete");break;
                 case "nextstart":await NextReadStart(c,u,Num(a[1]),Num(v));break;
                 case "reroll":await Tbr(c,u,Num(a[1]));break;
-                case "startbook":await library.ChangeAsync(u.Id,d=>{int k=d.Books.FindIndex(x=>x.Id==Num(a[1])&&x.Status=="planowana");if(k<0)throw new ArgumentException("Książka nie jest już na TBR.");d.Books[k]=d.Books[k] with{Status="czytana",Progress=0};return true;});await Show(c,"📚 Miłego czytania!","Książka przeniesiona na półkę Czytam.",Back(u));break;
+                case "startbook":FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);await library.ChangeAsync(u.Id,d=>{int k=d.Books.FindIndex(x=>x.Id==Num(a[1])&&x.Status=="planowana");if(k<0)throw new ArgumentException("Książka nie jest już na TBR.");d.Books[k]=d.Books[k] with{Status="czytana",Progress=0};return true;});await Show(c,"📚 Miłego czytania!","Książka przeniesiona na półkę Czytam.",Back(u));break;
                 case "unwatch":RequireAdmin(u);await store.ChangeAuditedAsync(u.Id,"Wyłączono ogłoszenia konkursów","konkursy",d=>{d.Social.ContestWatch=null;return true;},social:true);await Contests(c,u,"all",0);break;
                 case "contestfilter":await Contests(c,u,v,0);break;
                 case "contestpage":await Contests(c,u,a[1],Num(a[2]));break;
@@ -156,7 +156,7 @@ public sealed partial class SocialFeature
                 case "bio":await store.ChangeSocialAsync(d=>{SocialRules.SetProfile(d.Social,u.Id,SocialRules.Profile(d.Social,u.Id) with{Bio=Get("bio")});return true;});await Profile(m,u);break;
                 case "reader":await Reader(m,u,UserId(Get("user")),0);break;
                 case "watch":await ConfigureContestWatch(m,u,UserId(Get("channel")),Get("filter"));break;
-                case "buddycreate":{var book=await library.GetAsync(u.Id,Num(a[1]))??throw new ArgumentException("Książka nie istnieje.");var ch=Channel(u,UserId(Get("channel")),true);var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBuddy(d,u.Id,book,ch.Id));await BuddyDetail(m,u,id);break;}
+                case "buddycreate":{FeatureAccessService.Require(store.ReadAccess(),Feature.Library,(IGuildUser)u);var book=await library.GetAsync(u.Id,Num(a[1]))??throw new ArgumentException("Książka nie istnieje.");var ch=Channel(u,UserId(Get("channel")),true);var id=await store.ChangeSocialAsync(d=>SocialRules.CreateBuddy(d,u.Id,book,ch.Id));await BuddyDetail(m,u,id);break;}
                 case "sessioncreate":await SaveSession(m,u,Get("title"),Get("start"));break;
                 case "boardadvanced":await SaveAdvancedBoard(m,u,Get);break;
                 case "boardcreate":{RequireAdmin(u);int days=Num(Get("days"));if(days is not(30 or 90 or 180 or 365)||Get("name").Length==0)throw new ArgumentException("Nieprawidłowa plansza.");var start=Get("start") switch{"today"=>Today,"tomorrow"=>Today.AddDays(1),"month"=>new DateOnly(Today.Year,Today.Month,1),"year"=>new DateOnly(Today.Year,1,1),_=>throw new ArgumentException("Nieprawidłowy początek.")};var id=await store.ChangeAuditedAsync(u.Id,"Utworzono bingo","plansza",d=>SocialRules.CreateBoard(d,Get("name"),Get("cells"),start,start.AddDays(days-1)),social:true);await BoardDetail(m,u,id);break;}
