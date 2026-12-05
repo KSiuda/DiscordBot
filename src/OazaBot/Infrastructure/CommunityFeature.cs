@@ -312,6 +312,12 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     if (d.VotingOpen) return "Głosowanie już otwarte."; ClubLifecycle.CheckRound(d,Str(sub,"round")); ClubLifecycle.Open(d,Str(sub,"nazwa").Length==0?"Klub książki":Text(sub,"nazwa",100),Str(sub,"koniec").Length==0?null:FutureDate(Str(sub,"koniec"))); return "Otwarto głosowanie. Opublikuj /klub-komendy karta."; });
             case "zamknij":
                 ClubAdmin(user); return await store.ChangeAuditedAsync(user.Id,"Zamknięto głosowanie","klub",d=>{ClubLifecycle.CheckRound(d,Str(sub,"round"));return CommunityRules.CloseVoting(d,DateTimeOffset.UtcNow);})?"Zamknięto. Wyniki: /klub-komendy wyniki.":"Głosowanie już zamknięte.";
+            case "ankieta-termin":
+                ClubAdmin(user);
+                await store.ChangeAuditedAsync(user.Id,"Otwarcie ankiety terminów","klub",d=>{
+                    if(!FeatureAccessService.CanManageClub(d.Access,((IGuildUser)user).RoleIds,FeatureAccessService.IsAdmin(user),d.Integrations.Get(IntegrationSlot.ClubOrganizerRole)))throw new ArgumentException("Brak uprawnień.");
+                    ClubMeetingPollRules.Create(d,Text(sub,"terminy",500),Warsaw,DateTimeOffset.UtcNow);return true;});
+                return "Otwarto ankietę. Uczestnicy mogą wybrać terminy w /klub.";
             case "karta-miesiaca":
                 ClubAdmin(user);return await _clubCards.PublishAsync(user.Guild,user);
             case "odzyskaj-karte":
