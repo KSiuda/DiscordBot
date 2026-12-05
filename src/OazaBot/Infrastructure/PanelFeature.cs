@@ -49,6 +49,9 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
         new("club","karta","Opublikuj głosowanie",[F("kanal","Kanał")],true),
         new("club","karta-miesiaca","Opublikuj / odśwież książkę miesiąca",[],true),
+        new("club","ogloszenie-spotkania","Opublikuj ogłoszenie o spotkaniu",[],true),
+        new("club","odzyskaj-ogloszenie","Odzyskaj publikację",[F("wiadomosc","ID wiadomości bota",true,20)],true),
+        new("club","zwolnij-ogloszenie","Zwolnij rezerwację ogłoszenia",[F("potwierdz","Po sprawdzeniu kanału wpisz USUŃ",true,4)],true),
         new("club","odzyskaj-karte","Odzyskaj kartę książki miesiąca",[F("wiadomosc","ID wiadomości bota",true,20)],true),
         new("club","zwolnij-karte","Zwolnij rezerwację publikacji",[F("potwierdz","Po sprawdzeniu kanału wpisz USUŃ",true,4)],true),
         new("club","wyniki","Opublikuj wyniki",[F("kanal","Kanał")],true),
@@ -211,7 +214,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 var definition=ClubOptions.Definitions.Single(x=>x.Option==option);
                 var modal=new ModalBuilder().WithTitle(Clip(definition.Label,45)).WithCustomId(Id(user.Id,"modal","cluboptions."+option));
                 var current=store.ReadIntegrations().Club.Value(option);
-                if(definition.Numeric)modal.AddTextInput("Limit (0–30; 0 = bez limitu osobistego)","value",value:current,maxLength:2);
+                if(definition.Numeric)modal.AddTextInput($"Wartość (0–{definition.Maximum})","value",value:current,maxLength:definition.Maximum.ToString().Length);
                 else modal.AddSelectMenu("Stan funkcji","value",new List<SelectMenuOptionBuilder>{
                     new SelectMenuOptionBuilder().WithLabel("Włączone").WithValue("1").WithDefault(current=="1"),
                     new SelectMenuOptionBuilder().WithLabel("Wyłączone").WithValue("0").WithDefault(current=="0")});
