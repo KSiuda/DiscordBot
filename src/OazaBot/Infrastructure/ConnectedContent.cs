@@ -14,10 +14,10 @@ public sealed record ConnectedBook(string Title,string Author,string? Isbn=null)
         if(!string.IsNullOrWhiteSpace(isbn)&&normalized is null)throw new ArgumentException("Nieprawidłowy ISBN.");
         return new(title,author,normalized);
     }
-    public bool Matches(string title,string author,string? isbn)
+    public bool Matches(string title,string author,string? isbn,bool matchEditions=false)
     {
         var other=BookIdentity.Isbn(isbn);
-        if(Isbn is not null&&other is not null)return Isbn==other;
+        if(Isbn is not null&&other is not null){if(Isbn==other)return true;if(!matchEditions)return false;}
         return BookIdentity.Normalize(Title)==BookIdentity.Normalize(title)&&BookIdentity.Normalize(Author)==BookIdentity.Normalize(author);
     }
 }
@@ -61,7 +61,7 @@ public static class ConnectedContentRules
 
     // Book forum permissions must be checked again when rendering these candidates for a member.
     public static BookPostLink[] Candidates(ServerIntegrations settings,ulong guildId,string title,string author,string? isbn=null)
-        =>settings.BookPosts.Values.Where(x=>IsCurrent(settings,x,guildId)&&x.Book.Matches(title,author,isbn))
+        =>settings.BookPosts.Values.Where(x=>IsCurrent(settings,x,guildId)&&x.Book.Matches(title,author,isbn,settings.Club.MatchBookEditions))
             .OrderBy(x=>x.Slot).ThenBy(x=>x.ThreadId).ToArray();
 
     public static bool CompareExchangeCard(ServerIntegrations settings,ulong guildId,PublishedCardRef? expected,PublishedCardRef replacement)
@@ -81,7 +81,7 @@ public static class ConnectedContentRules
         return true;
     }
 }
-// Explicit moderator linking only. No indexing message content. Archived/non-cached posts
+// Explicit moderator or opt-in author linking only. No indexing message content. Archived/non-cached posts
 // are unavailable until reopened; later readers must apply the same live visibility check.
 public static class ConnectedContentService
 {
@@ -101,6 +101,48 @@ public static class ConnectedContentService
         return s.Club.LinkedDiscovery?ConnectedContentRules.Candidates(s,viewer.Guild.Id,book.Title,book.Author,book.Isbn).Where(x=>CanSee(viewer,x)).ToArray():[];
     }
 
+    // The Discord thread owner is checked live; no author ID is copied into shared metadata.
+    public static bool CanLinkOwn(bool enabled,bool libraryAllowed,ulong actor,ulong threadOwner)
+        =>enabled&&libraryAllowed&&actor!=0&&actor==threadOwner;
+    private static BookPostLink ResolveOwn(CommunityStore store,SocketGuildUser actor,string url,ConnectedBook book)
+    {
+        var (guild,threadId)=ConnectedContentRules.ParsePostUrl(url);
+        var settings=store.ReadIntegrations();
+        if(guild!=actor.Guild.Id||actor.Guild.GetThreadChannel(threadId) is not {} thread||thread.ParentChannel is not SocketForumChannel forum)
+            throw new ArgumentException("Otwórz istniejący post na tym serwerze i spróbuj ponownie.");
+        if(!CanLinkOwn(settings.Club.AuthorBookLinks,FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Library,(Discord.IGuildUser)actor).Allowed,actor.Id,thread.OwnerId))
+            throw new ArgumentException("Możesz powiązać tylko własny post, jeśli administrator włączył tę funkcję.");
+        var slots=ServerIntegrationRules.Definitions.Where(x=>ConnectedContentRules.IsBookForum(x.Slot)&&settings.Get(x.Slot)==forum.Id).ToArray();
+        if(slots.Length!=1)throw new ArgumentException("Forum musi być przypisane do jednej integracji książkowej.");
+        var link=new BookPostLink(slots[0].Slot,guild,forum.Id,threadId,book);
+        if(!CanSee(actor,link))throw new ArgumentException("Brak dostępu do postu.");
+        return link;
+    }
+    private static void RequireOwn(CommunityData d,SocketGuildUser actor,BookPostLink link)
+    {
+        if(!ConnectedContentRules.IsCurrent(d.Integrations,link,actor.Guild.Id)||
+            actor.Guild.GetThreadChannel(link.ThreadId) is not {} thread||
+            !CanLinkOwn(d.Integrations.Club.AuthorBookLinks,FeatureAccessService.Evaluate(d.Access,Feature.Library,(Discord.IGuildUser)actor).Allowed,actor.Id,thread.OwnerId)||
+            !CanSee(actor,link))
+            throw new ArgumentException("Powiązanie lub uprawnienia zmieniły się. Otwórz aktualny panel.");
+    }
+    public static Task<bool> LinkOwnAsync(CommunityStore store,SocketGuildUser actor,string url,ConnectedBook book)
+    {
+        var link=ResolveOwn(store,actor,url,book);
+        return store.ChangeAsync(d=>{
+            RequireOwn(d,actor,link);
+            ConnectedContentRules.Link(d.Integrations,link,actor.Guild.Id);return true;
+        });
+    }
+    public static Task<bool> UnlinkOwnAsync(CommunityStore store,SocketGuildUser actor,string url)
+    {
+        // Identity is irrelevant to removal; only the current forum mapping, thread and owner matter.
+        var link=ResolveOwn(store,actor,url,ConnectedBook.Create("—","—"));
+        return store.ChangeAsync(d=>{
+            RequireOwn(d,actor,link);
+            return ConnectedContentRules.Unlink(d.Integrations,actor.Guild.Id,link.ThreadId);
+        });
+    }
     public static async Task LinkAsync(CommunityStore store,SocketGuildUser actor,string url,ConnectedBook book)
     {
         if(!actor.GuildPermissions.ManageGuild)throw new ArgumentException("Brak dostępu.");
