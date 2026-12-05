@@ -96,11 +96,11 @@ public sealed class CommunityStore
     public ClubDeliveryView? ClubDelivery(DateTimeOffset now)
     {
         var d=Volatile.Read(ref _data);
-        if(d.Access.Mode(Feature.BookClub)==AccessMode.Disabled||!d.VotingOpen||d.Proposals.Count==0||(d.VotingDeadline is {} end&&end<=now))return null;
+        if(!d.Integrations.Club.ClubDm||d.Access.Mode(Feature.BookClub)==AccessMode.Disabled||!d.VotingOpen||d.Proposals.Count==0||(d.VotingDeadline is {} end&&end<=now))return null;
         return new(d.RoundId,d.RoundName,d.Proposals.ToArray(),d.ClubSubscribers.Any(id=>d.ClubNotified.GetValueOrDefault(id)!=d.RoundId&&(!d.ClubPending.TryGetValue(id,out var job)||job.RoundId!=d.RoundId)));
     }
     public ClubNotification[] PendingClub(DateTimeOffset now,int limit){var d=Volatile.Read(ref _data);return d.ClubPending.Values.Where(j=>j.RoundId==d.RoundId&&j.Due<=now&&d.ClubSubscribers.Contains(j.Owner)).OrderBy(j=>j.Due).Take(limit).ToArray();}
-    public bool ClubJobCurrent(ClubNotification job,DateTimeOffset now){var d=Volatile.Read(ref _data);return d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>now)&&d.RoundId==job.RoundId&&d.ClubSubscribers.Contains(job.Owner)&&d.ClubPending.GetValueOrDefault(job.Owner)==job;}
+    public bool ClubJobCurrent(ClubNotification job,DateTimeOffset now){var d=Volatile.Read(ref _data);return d.Integrations.Club.ClubDm&&d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.VotingOpen&&(d.VotingDeadline is null||d.VotingDeadline>now)&&d.RoundId==job.RoundId&&d.ClubSubscribers.Contains(job.Owner)&&d.ClubPending.GetValueOrDefault(job.Owner)==job;}
     public OperatorGuildCounts OperatorCounts()
     {
         var d=Volatile.Read(ref _data);var now=DateTimeOffset.UtcNow;
