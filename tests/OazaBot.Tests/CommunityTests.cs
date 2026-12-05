@@ -32,6 +32,13 @@ public sealed class CommunityTests : IDisposable
         await Task.WhenAll(Enumerable.Range(1,30).Select(i=>Task.Run(()=>s.Change(d=>d.Threads.TryAdd((ulong)i,new ThreadSettings())))));
         Assert.Equal(30,new CommunityStore(PathToData).Read(d=>d.Threads.Count));
     }
+    [Fact] public void GroupReminderCancellationRequiresCurrentAdministration()
+    {
+        var d=new CommunityData();var id=CommunityRules.AddReminder(d,1,123,DateTimeOffset.UtcNow.AddDays(1),"group");
+        Assert.False(CommunityRules.CancelReminder(d,id,1,false));
+        Assert.False(CommunityRules.CancelReminder(d,id,2,false));
+        Assert.True(CommunityRules.CancelReminder(d,id,2,true));
+    }
     [Fact] public void RemindersBelongToTheirOwner()
     {
         var d=new CommunityData();var id=CommunityRules.AddReminder(d,1,0,DateTimeOffset.UtcNow,"test");

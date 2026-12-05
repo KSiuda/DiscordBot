@@ -167,7 +167,7 @@ public static class CommunityRules
         return id;
     }
     public static bool CancelReminder(CommunityData d, int id, ulong owner, bool admin) =>
-        d.Reminders.RemoveAll(x => x.Id == id && (x.Owner == owner || (admin && x.Channel != 0))) > 0;
+        d.Reminders.RemoveAll(x => x.Id == id && (x.Channel == 0 ? x.Owner == owner : admin)) > 0;
     public static bool Vote(CommunityData d, ulong user, int proposal)
     {
         if (!d.VotingOpen || (d.VotingDeadline is { } deadline && deadline <= DateTimeOffset.UtcNow) || !d.Proposals.Any(x => x.Id == proposal)) return false;

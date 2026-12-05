@@ -69,6 +69,9 @@ public sealed class FeatureAccessTests
     [InlineData("panel:123:modal:ux.import",Feature.Library)]
     [InlineData("panel:123:modal:ux.date.reschedule-5.20270101",Feature.Reminders)]
     [InlineData("panel:123:ux:remremove.5",Feature.Reminders)]
+    [InlineData("panel:123:nav:reminderadmin",Feature.Reminders)]
+    [InlineData("panel:123:ux:confirm.reminderadmin.remove-5",Feature.Reminders)]
+    [InlineData("panel:123:modal:ux.date.event.20270101",Feature.BookClub)]
     public void OldPanelActionsAreChecked(string id,Feature feature)=>Assert.Equal(feature,FeatureAccessService.PanelComponent(id));
     [Theory]
     [InlineData("pickbook.buddy.0.0",Feature.BuddyRead)]
