@@ -28,6 +28,31 @@ public sealed class ErasureLedgerTests
         }finally{if(Directory.Exists(root))Directory.Delete(root,true);}
     }
     [Fact]
+    public async Task ProductionRolloutRequiresExplicitVerifiedDirectoryButStillReplaysExistingIntents()
+    {
+        var root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        try{
+            var app=Path.Combine(root,"wwwroot");Directory.CreateDirectory(app);
+            var privateRoot=Path.Combine(root,"private");Directory.CreateDirectory(privateRoot);
+            var path=Path.Combine(privateRoot,"erasures");
+            Assert.False(ErasureLedger.FromConfiguration(app,null,true).Enabled);
+            Assert.False(ErasureLedger.FromConfiguration(app,path).Enabled);
+            var enabled=ErasureLedger.FromConfiguration(app,path,true);
+            Assert.True(enabled.Enabled);
+            var intent=enabled.Record(5,1,PersonalDataCategories.Profile);
+            var disabled=ErasureLedger.FromConfiguration(app,path,false);
+            Assert.False(disabled.Enabled);
+            Assert.Throws<InvalidOperationException>(()=>disabled.Record(5,2,PersonalDataCategories.All));
+            var store=new CommunityStore(Path.Combine(root,"state.json"));
+            await store.ChangeSocialAsync(d=>{d.Social.Profiles[1]=new(Bio:"private");return true;});
+            var service=new PersonalErasureService(5,store,new(),disabled,_=>{});
+            Assert.False(service.Enabled);
+            await service.ReplayAsync();
+            Assert.Equal(intent.At,store.PersonalCutoff(1));
+            Assert.False(service.Pending(1));
+        }finally{if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
+    [Fact]
     public async Task DisabledLedgerRejectsErasureAndGateRejectsConcurrentWrite()
     {
         var root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
