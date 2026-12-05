@@ -57,6 +57,7 @@ public sealed partial class PanelFeature
             "ankieta-termin"=>d.Integrations.PendingClubEvent is null&&d.Integrations.Club.MeetingPoll&&d.CurrentClubBook is {} book&&d.Meeting?.BookId!=book.Id&&ClubMeetingPollRules.Current(d)?.Open!=true,
             "ogloszenie-spotkania"=>d.Integrations.Club.MeetingAnnouncements&&d.Integrations.Get(IntegrationSlot.ClubAnnouncements)!=0&&d.Meeting is {} notice&&notice.BookId==d.CurrentClubBook?.Id&&notice.Start>DateTimeOffset.UtcNow&&d.Integrations.PendingClubNotice is null,
             "odzyskaj-ogloszenie" or "zwolnij-ogloszenie"=>d.Integrations.PendingClubNotice is not null,
+            "archiwum" or "archiwum-dodaj"=>d.Integrations.Club.ReadingArchive,
             "karta-miesiaca"=>d.Integrations.Club.MonthlyCard&&d.CurrentClubBook is not null&&d.Integrations.Get(IntegrationSlot.ClubCurrentBook)!=0&&d.Integrations.PendingClubCardChannel==0,
             "odzyskaj-karte" or "zwolnij-karte"=>d.Integrations.PendingClubCardChannel!=0,
             "wyniki"=>ClubLifecycle.Phase(d) is ClubPhase.Results or ClubPhase.Reading || d.VotingOpen&&!d.HideLiveResults,
@@ -88,6 +89,7 @@ public sealed partial class PanelFeature
             if(action.Id is "termin" or "termin-grupowy"){await Calendar(component,user,action.Id=="termin"?"reminder":"group",Today);return true;}
         }
         if(action.Module=="club"){
+            if(action.Id=="archiwum"){await ArchiveCard(component,user,0);return true;}
             if(action.Id=="lista"&&store.ReadIntegrations().Club.CandidateCards){await CandidateCard(component,user,store.Read(d=>d.RoundId),0);return true;}
             if(action.Id=="terminy"||action.Id=="terminy-admin"){await MeetingPollView(component,user,action.Id=="terminy-admin");return true;}
             if(action.Id=="visibility"){if(!ClubAdmin(user))throw new ArgumentException("Brak uprawnień.");await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());var hiddenValue=await store.ChangeAsync(d=>{d.HideLiveResults=!d.HideLiveResults;CommunityStore.RecordAdmin(d,user.Id,"Ustawiono widoczność wyników",d.HideLiveResults?"ukryte":"widoczne");return d.HideLiveResults;});await Result(component,user,"clubadmin",hiddenValue?"Wyniki będą ukryte podczas głosowania.":"Wyniki będą widoczne.");return true;}
@@ -273,7 +275,7 @@ public sealed partial class PanelFeature
     private async Task<bool> HandleUxAsync(SocketMessageComponent c,SocketGuildUser u,string[] p)
     {
         if(p[2]!="ux")return false;
-        var a=p[3].Split('.');if(await HandleClubV2Async(c,u,a))return true;
+        var a=p[3].Split('.');if(a[0]=="archive"){if(a.Length!=2)throw new ArgumentException("Otwórz aktualny panel.");await ArchiveCard(c,u,int.Parse(a[1]));return true;}if(await HandleClubV2Async(c,u,a))return true;
         var value=c.Data.Values?.SingleOrDefault()??"";
         switch(a[0]){
             case "shelf":await BookList(c,u,value,0);break;
