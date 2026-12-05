@@ -91,15 +91,22 @@ public static class ConnectedContentService
         var thread=user.Guild.GetThreadChannel(link.ThreadId);
         if(thread?.ParentChannel is not SocketForumChannel forum||forum.Id!=link.ForumId)return false;
         var member=user.GetPermissions(forum);var bot=user.Guild.CurrentUser.GetPermissions(forum);
-        return member.ViewChannel&&member.ReadMessageHistory&&bot.ViewChannel&&bot.ReadMessageHistory;
+        var threadMember=user.GetPermissions(thread);var threadBot=user.Guild.CurrentUser.GetPermissions(thread);
+        return member.ViewChannel&&member.ReadMessageHistory&&bot.ViewChannel&&bot.ReadMessageHistory&&
+            threadMember.ViewChannel&&threadMember.ReadMessageHistory&&threadBot.ViewChannel&&threadBot.ReadMessageHistory;
     }
+    public static BookPostLink[] FindVisible(CommunityStore store,SocketGuildUser viewer,Book book)
+        =>ConnectedContentRules.Candidates(store.ReadIntegrations(),viewer.Guild.Id,book.Title,book.Author,book.Isbn)
+            .Where(x=>CanSee(viewer,x)).ToArray();
+
     public static async Task LinkAsync(CommunityStore store,SocketGuildUser actor,string url,ConnectedBook book)
     {
         if(!actor.GuildPermissions.ManageGuild)throw new ArgumentException("Brak dostępu.");
         var (guild,threadId)=ConnectedContentRules.ParsePostUrl(url);
         if(guild!=actor.Guild.Id||actor.Guild.GetThreadChannel(threadId)?.ParentChannel is not SocketForumChannel forum)
             throw new ArgumentException("Post niedostępny na tym serwerze. Otwórz istniejący post i spróbuj ponownie.");
-        var slots=ServerIntegrationRules.Definitions.Where(x=>ConnectedContentRules.IsBookForum(x.Slot)&&store.ReadIntegrations().Get(x.Slot)==forum.Id).ToArray();
+        var settings=store.ReadIntegrations();
+        var slots=ServerIntegrationRules.Definitions.Where(x=>ConnectedContentRules.IsBookForum(x.Slot)&&settings.Get(x.Slot)==forum.Id).ToArray();
         if(slots.Length!=1)throw new ArgumentException("Powiąż forum z dokładnie jedną integracją książkową.");
         var link=new BookPostLink(slots[0].Slot,guild,forum.Id,threadId,book);
         if(!CanSee(actor,link))throw new ArgumentException("Brak dostępu do postu.");
