@@ -57,6 +57,7 @@ public sealed partial class PanelFeature
             "ankieta-termin"=>d.Integrations.PendingClubEvent is null&&d.Integrations.Club.MeetingPoll&&d.CurrentClubBook is {} book&&d.Meeting?.BookId!=book.Id&&ClubMeetingPollRules.Current(d)?.Open!=true,
             "ogloszenie-spotkania"=>d.Integrations.Club.MeetingAnnouncements&&d.Integrations.Get(IntegrationSlot.ClubAnnouncements)!=0&&d.Meeting is {} notice&&notice.BookId==d.CurrentClubBook?.Id&&notice.Start>DateTimeOffset.UtcNow&&d.Integrations.PendingClubNotice is null,
             "odzyskaj-ogloszenie" or "zwolnij-ogloszenie"=>d.Integrations.PendingClubNotice is not null,
+            "archiwum-odzyskaj" or "archiwum-zwolnij"=>d.Integrations.PendingArchiveCard is not null,
             "archiwum" or "archiwum-dodaj"=>d.Integrations.Club.ReadingArchive,
             "karta-miesiaca"=>d.Integrations.Club.MonthlyCard&&d.CurrentClubBook is not null&&d.Integrations.Get(IntegrationSlot.ClubCurrentBook)!=0&&d.Integrations.PendingClubCardChannel==0,
             "odzyskaj-karte" or "zwolnij-karte"=>d.Integrations.PendingClubCardChannel!=0,
@@ -275,7 +276,7 @@ public sealed partial class PanelFeature
     private async Task<bool> HandleUxAsync(SocketMessageComponent c,SocketGuildUser u,string[] p)
     {
         if(p[2]!="ux")return false;
-        var a=p[3].Split('.');if(a[0]=="archive"){if(a.Length!=2)throw new ArgumentException("Otwórz aktualny panel.");await ArchiveCard(c,u,int.Parse(a[1]));return true;}if(await HandleClubV2Async(c,u,a))return true;
+        var a=p[3].Split('.');if(await HandleArchiveAsync(c,u,a))return true;if(await HandleClubV2Async(c,u,a))return true;
         var value=c.Data.Values?.SingleOrDefault()??"";
         switch(a[0]){
             case "shelf":await BookList(c,u,value,0);break;
