@@ -122,7 +122,7 @@ public static class FeatureAccessService
     {
         if(a.Length==0)throw new ArgumentException("Nieznana operacja.");
         return a[0] switch{
-            "home" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
+            "home" or "tools" or "places" or "close" or "privacysettings" or "erase" or "eraseyes"=>null,
             "privacy" when a.Length==3&&a[2]=="0"=>null,
             "privacy" when a.Length==3&&a[1]=="stats"=>Feature.CommunityStatistics,
             "profile" or "bio" or "reader" or "readerpage" or "privacy"=>Feature.ReaderProfile,

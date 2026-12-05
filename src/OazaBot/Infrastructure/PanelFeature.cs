@@ -129,13 +129,13 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             description=route=="admin"?AdminSummary(user):route=="help"?BotHelp.Build(store.ReadAccess(),((IGuildUser)user).RoleIds,Admin(user)):await HomeSummary(user);
             if(route=="home"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
-                b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
+                b.WithButton(store.ReadIntegrations().Club.CommunityDiscoveryHome?"Odkrywaj Oazę":"Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
                 b.WithButton("Prywatność",$"privacy:{user.Id}:home",ButtonStyle.Secondary,row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="help"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
-                b.WithButton("Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
+                b.WithButton(store.ReadIntegrations().Club.CommunityDiscoveryHome?"Odkrywaj Oazę":"Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
                 b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1).WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
                 b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminderadmin",0,"Przypomnienia grupowe");

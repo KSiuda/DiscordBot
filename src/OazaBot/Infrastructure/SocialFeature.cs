@@ -47,13 +47,9 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
     {
         Require(u,[key]);
         switch(key){
-            case "home":{
-                var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var buttons=PanelRows.Create().WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
-                var items=new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
-                var lines=new List<string>();
-                int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
-                buttons.WithButton("Prywatność i usuwanie danych",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
-                await Show(i,"🌴 Społeczność Oazy","Wybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);break;}
+            case "home":await DiscoveryHome(i,u);break;
+            case "tools":await LegacySocialHome(i,u);break;
+            case "places":await DiscoveryPlaces(i,u);break;
             case "profile":await Profile(i,u);break;
             case "buddy":await Buddies(i,u,0);break;
             case "bingo":await Boards(i,u,0);break;
@@ -63,6 +59,16 @@ public sealed partial class SocialFeature(BotSettings settings,CommunityStore st
             case "tbr":await Tbr(i,u,0);break;
             default:throw new ArgumentException("Nieznany panel.");
         }
+    }
+    private async Task LegacySocialHome(SocketInteraction i,SocketGuildUser u){
+                var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var buttons=PanelRows.Create().WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",Id(u,"close"),ButtonStyle.Secondary,row:4);
+                var items=new (Feature Feature,string Route)[]{(Feature.ReaderProfile,"profile"),(Feature.BuddyRead,"buddy"),(Feature.Bingo,"bingo"),(Feature.Challenges,"challenge"),(Feature.LiteraryContests,"contest"),(Feature.CommunityStatistics,"stats"),(Feature.RandomTbr,"tbr")};
+                var lines=new List<string>();
+                int visibleIndex=0;foreach(var item in items){var access=FeatureAccessService.Evaluate(policy,item.Feature,(IGuildUser)u);if(!FeatureAccessService.ShowButton(access,Admin(u)))continue;buttons.WithButton((access.Allowed?"":"🔒 ")+FeatureAccessService.Label(item.Feature),Id(u,item.Route),disabled:!access.Allowed,row:visibleIndex++/3);if(!access.Allowed)lines.Add("🔒 "+FeatureAccessService.Label(item.Feature)+": "+access.Message);}
+                if(store.ReadIntegrations().Club.CommunityPlaceLinks)buttons.WithButton("Miejsca na Oazie",Id(u,"places"),row:3);
+                if(store.ReadIntegrations().Club.CommunityDiscoveryHome)buttons.WithButton("Wróć do odkrywania",Id(u,"home"),row:3);
+                buttons.WithButton("Prywatność i usuwanie danych",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
+                await Show(i,store.ReadIntegrations().Club.CommunityDiscoveryHome?"📚 Narzędzia czytelnicze":"🌴 Społeczność Oazy","Wybierz funkcję. Udostępnianie danych wymaga osobnej zgody.\n"+string.Join("\n",lines),buttons);
     }
     private async Task Profile(SocketInteraction i,SocketGuildUser u){
         var policy=store.ReadAccess();var roles=((IGuildUser)u).RoleIds;var canProfile=FeatureAccessService.Evaluate(policy,Feature.ReaderProfile,(IGuildUser)u).Allowed;var canStats=FeatureAccessService.Evaluate(policy,Feature.CommunityStatistics,(IGuildUser)u).Allowed;
