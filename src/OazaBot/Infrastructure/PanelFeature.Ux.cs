@@ -301,7 +301,7 @@ public sealed partial class PanelFeature
     private async Task<bool> HandleUxAsync(SocketMessageComponent c,SocketGuildUser u,string[] p)
     {
         if(p[2]!="ux")return false;
-        var a=p[3].Split('.');if(await HandleArchiveAsync(c,u,a))return true;if(await HandleClubV2Async(c,u,a))return true;
+        var a=p[3].Split('.');if(await HandleConnectedPostAsync(c,u,a))return true;if(await HandleArchiveAsync(c,u,a))return true;if(await HandleClubV2Async(c,u,a))return true;
         var value=c.Data.Values?.SingleOrDefault()??"";
         switch(a[0]){
             case "shelf":await BookList(c,u,value,0);break;
@@ -390,6 +390,7 @@ public sealed partial class PanelFeature
         string route,result;
         await InteractionTelemetry.ObserveAsync(m,m.DeferAsync());
         switch(a[0]){
+            case "connectpost":await ConnectPostModalAsync(m,u,a,Get);return true;
             case "archiveedit":await EditArchiveModalAsync(m,u,a,Get);return true;
             case "book":route="books";values["id"]=int.Parse(a[1]);if(a[2]=="ocena"&&!values.ContainsKey("notatka"))values["notatka"]="";result=await community.ExecutePanelAsync(route,new(a[2],values),u);var (bookEmbed,bookComponents)=await RenderBookDetail(u,int.Parse(a[1]),result);await Finish(m,bookEmbed,bookComponents);return true;
             case "librarysearch":{
