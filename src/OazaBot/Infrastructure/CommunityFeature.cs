@@ -507,6 +507,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     public async Task RunClubSchedulerAsync(CancellationToken ct)
     {
         var nextCardRefresh=DateTimeOffset.MinValue;
+        var nextNoticeCheck=DateTimeOffset.MinValue;
         while(!ct.IsCancellationRequested){
             try{
                 if(client.ConnectionState==ConnectionState.Connected){
@@ -519,10 +520,13 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                             catch(Exception ex){logger.LogWarning(ex,"Club card refresh failed");}
                         }
                     }
-                    if(client.GetGuild(settings.GuildId) is {} noticeGuild&&store.Read(d=>d.Meeting is {} m&&d.Integrations.PendingClubNotice is null&&ClubNoticeRules.Published(d.Integrations,m.EventId,ClubNoticeKind.Reminder) is null&&ClubNoticeRules.Due(d.Integrations.Club,m.Start,now))){
+                    if(now>=nextNoticeCheck){
+                        nextNoticeCheck=now.AddMinutes(1);
+                        if(client.GetGuild(settings.GuildId) is {} noticeGuild&&store.Read(d=>d.Access.Mode(Feature.BookClub)!=AccessMode.Disabled&&d.Meeting is {} m&&m.BookId==d.CurrentClubBook?.Id&&d.Integrations.Get(IntegrationSlot.ClubAnnouncements)!=0&&d.Integrations.PendingClubNotice is null&&ClubNoticeRules.Published(d.Integrations,m.EventId,ClubNoticeKind.Reminder) is null&&ClubNoticeRules.Due(d.Integrations.Club,m.Start,now))){
                         try{await _clubNotices.PublishAsync(noticeGuild,null,ClubNoticeKind.Reminder,ct);}
                         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
                         catch(Exception ex){logger.LogWarning(ex,"Club meeting reminder failed");}
+                        }
                     }
                     await NotifyClubAsync(now,ct);
                 }
