@@ -1,0 +1,95 @@
+# Dokumentacja techniczna i eksploatacja
+
+OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja na Discordzie i hostingu jest nadal wymagana. Repozytorium: [KSiuda/DiscordBot](https://github.com/KSiuda/DiscordBot). Stan testów przed zmianą dokumentacji: CI #571, 291/291.
+
+## Architektura
+
+.NET 10, ASP.NET Core, Discord.Net 3.20.2, EF Core/Npgsql 10.0.3. Jeden proces obsługuje gateway Discord, prywatne panele, harmonogramy, katalogi i małą aplikację HTTP. Nie używa Message Content Intent; rejestruje komendy aplikacji na jawnie skonfigurowanych serwerach.
+
+- GuildRuntimeRegistry: oddzielny zakres konfiguracji, magazynu, paneli i harmonogramów dla każdego serwera. Maks. dziesięć jawnie dopuszczonych serwerów; nie jest to publiczny onboarding.
+- CommunityStore: serializowane transakcje stanu per serwer, migawki i fencing rewizji PostgreSQL. LibraryRepository: asynchroniczne transakcje per właściciel, klucz scope/owner/id, liczniki zachowujące high-water.
+- SocialPartitions: profile, grupy Buddy Read, plansze, wyzwania, konkursy, głosowania TBR i dziennik; wpisy bingo osobno. Zapisuje zmienione partycje. JSON pozostaje alternatywą jednoserwerową.
+- InteractionDispatcher: ograniczone współbieżne operacje i tempo interakcji, deduplikacja w obrębie procesu. Rezerwacje publikacji chronią przed nieświadomymi duplikatami. Brak gwarancji exactly-once na zewnętrznym API.
+- ErasureLedger: osobny trwały rejestr intencji usunięcia. Bramka właściciela, blokada starych paneli, odtwarzanie intencji przed dopuszczeniem serwera.
+- BookCatalog: Google Books i Open Library, ograniczone żądania, bez przekazywania identyfikatora użytkownika do katalogu.
+
+## Uruchomienie lokalne
+
+Wymagane SDK .NET 10. Stwórz osobną aplikację Discord i serwer testowy, zainstaluj bota ze scope bot i applications.commands. Minimalne uprawnienia zależą od funkcji; nie używaj Administrator.
+
+```bash
+dotnet user-secrets set "Discord:Token" "<token testowy>" --project src/OazaBot
+dotnet user-secrets set "Discord:GuildId" "<ID serwera testowego>" --project src/OazaBot
+dotnet run --project src/OazaBot
+dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj -c Release
+```
+
+Dla user secrets ustaw ASPNETCORE_ENVIRONMENT=Development. Sekrety trzymaj poza repozytorium i logami. Testuj na osobnym magazynie danych.
+
+## Konfiguracja hostingu
+
+MonsterASP: witryna ASP.NET Core .NET 10, AlwaysRunning, połączenie WSS do gateway Discord i HTTPS do API. Użyj jednej instancji, bez równoległych replik. Zmienne środowiskowe:
+
+- Discord__Token, Discord__GuildId — wymagane.
+- Discord__AdditionalGuildIds — opcjonalna lista dodatkowych ID oddzielonych przecinkiem, tylko z PostgreSQL.
+- Storage__Provider — Json (domyślnie) lub Postgres.
+- Storage__Path — ścieżka trwała, zapisywalna, poza wwwroot i plikami nadpisywanymi podczas wdrożenia. W trybie JSON zachowaj także plik .community.json.
+- ConnectionStrings__OazaBot — połączenie do PostgreSQL, z zabezpieczeniem TLS odpowiednim dla hostingu.
+- Storage__ImportLegacyJson oraz Storage__LegacyGuildId — tylko przy kontrolowanej migracji danych starego serwera, po udanej migracji usuń flagę.
+- Storage__BackupPath — prywatny katalog kopii, niezależne kopie poza hostem.
+- Storage__ErasureLedgerPath oraz Storage__ErasureLedgerVerified — patrz procedura prywatności; nie włączaj w ciemno.
+- Books__GoogleApiKey — opcjonalny klucz katalogu.
+- Dashboard__PasswordHash — SHA-256 silnego, losowego hasła operatora, odrębnego od innych sekretów.
+- Monitoring__Key — odrębny sekret dostępu do metryk, przekazywany nagłówkiem X-Monitoring-Key.
+
+Nie pokazuj rzeczywistych wartości zmiennych w dokumentacji ani zrzutach ekranu.
+
+## CI, publikacja i stan usługi
+
+```bash
+dotnet publish src/OazaBot/OazaBot.csproj -c Release -o publish
+```
+
+Workflow CI buduje, uruchamia testy z PostgreSQL i publikuje artefakt. Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Zielony deploy potwierdza wykonanie publikacji, nie działanie każdego modułu.
+
+- [Strona bota](/) i [publiczna dokumentacja](/docs) — nie wymagają logowania.
+- [/health/live](/health/live) — proces odpowiada.
+- [/health/ready](/health/ready) — gotowość rejestru serwerów i Discorda; 503 oznacza brak gotowości.
+- /health/metrics — chronione metryki; nie ujawniaj klucza.
+- [/admin](/admin) — prywatny panel operatora, dostępny po konfiguracji hasha i przez HTTPS.
+
+Panel operatora pokazuje stan procesu i serwerów, metryki i zagregowane dane. Pozwala konfigurować integracje/opcje oraz zarządzać usuwaniem danych bez przeglądania prywatnych rekordów. Sesja Secure, HttpOnly, SameSite Strict, czas 2 h, ochrona antiforgery i limity; pojedyncze konto operatora, nie Discord OAuth. Przy zmianie hasha poprzednie sesje są unieważniane. Nie wyłączaj wymogu HTTPS.
+
+## Kopie, migracja i odtworzenie
+
+Przed migracją zatrzymaj poprzednią instancję, wykonaj prywatne kopie, sprawdź ID źródłowego serwera. Migracja biblioteczek v2 działa transakcyjnie; nie uruchamiaj starszego programu ignorującego nowy schemat. Nie zmieniaj GuildId na istniejącym magazynie i nie importuj danych głównego serwera do dodatkowych.
+
+W PostgreSQL logiczna kopia obejmuje stan społeczności i wiersze biblioteczek oraz liczniki właścicieli w spójnej transakcji. Zalecane są również natywne kopie/PITR i szyfrowane kopie poza hostem. JSON wymaga kopii obu plików. Backup zawiera dane osobowe: ogranicz dostęp.
+
+Odtwarzaj wyłącznie do pustego, odizolowanego zakresu PostgreSQL, przy zatrzymanym bocie. Ustaw Storage__RestoreGuildId, ConnectionStrings__OazaBot i Storage__ErasureLedgerPath na nienaruszony niezależny rejestr usunięć. Użyj:
+
+```bash
+dotnet OazaBot.dll --restore-backup /private/path/backup.json
+```
+
+Program odtwarzania nie uruchamia Discorda. Rejestr musi oczyścić starszą kopię przed dopuszczeniem dostępu. Przy natywnym restore zachowaj ten sam niezależny rejestr i uruchom replay przed użyciem. Nigdy nie odtwarzaj starego rejestru razem ze starą bazą. Utrata lub uszkodzenie rejestru blokuje bezpieczne odtworzenie; nie zastępuj pustym katalogiem.
+
+## Prywatność i rejestr usunięć
+
+/prywatnosc i /moje-dane są dostępne niezależnie od ról. Usuwanie selektywne i pełne działa dopiero po zweryfikowanej konfiguracji rejestru. Przed Storage__ErasureLedgerVerified=true upewnij się, że absolutna ścieżka Storage__ErasureLedgerPath jest prywatna, trwała przy deployu, zapisywalna i zabezpieczona ACL; wykonaj niezależną kopię oraz test zapisu, replay i odtworzenia na izolowanym środowisku.
+
+Wyłączenie bramki nowych usunięć nie zwalnia z odtwarzania istniejących intencji. Nie przenoś ani nie kasuj rejestru. Zawiera minimalne ID operacji, serwera i użytkownika, kategorie oraz datę. Nie ma automatycznego skracania retencji bez określenia wieku wszystkich odtwarzalnych kopii.
+
+Operator /admin/privacy: dokładne ID serwera i użytkownika (również byłego członka), powtórzenie ID, wybór kategorii lub całości, USUŃ i hasło operatora. Nie pokazuje prywatnych danych. Usuwanie anuluje lub anonimizuje powiązane dane zgodnie z regułami; pozostawia minimalne zabezpieczenia integralności. Nie usuwa wysłanych wiadomości ani dowolnych danych osobowych wpisanych w cudzy tekst. Żądania przy nieaktywnej bramce wymagają zweryfikowanej procedury operatora.
+
+## Wydajność, awarie i gotowość 1.0
+
+Testy obciążeniowe magazynu używają syntetycznych czytelników oraz izolowanego PostgreSQL, nie publicznego API Discord. Wyniki CI nie wyznaczają pojemności MonsterASP. Długotrwały test OAZA_SOAK_SECONDS=86400 wymaga dedykowanej bazy i OAZA_TEST_POSTGRES; nie jest automatycznie wykonany przez zwykły CI.
+
+Monitoruj readiness, opóźnienie ACK, błędy interakcji, RAM, CPU, zasoby bazy i dysk. Przy konflikcie rewizji sprawdź duplikaty instancji. Przy awarii publikacji sprawdź kanał i identyfikator wiadomości, użyj odzyskiwania rezerwacji; nie wymuszaj ponowienia. Przy awarii DM sprawdź dostęp i logi, przypomnienia są best-effort. Nie udostępniaj publicznie logów zawierających sekrety.
+
+Przed 1.0 wykonaj [checklistę akceptacji](/docs/acceptance), realne testy dwóch ról i serwera, hostingu oraz niezależnej kopii rejestru. Nie oznaczaj wydania jako gotowego na podstawie samego CI.
+
+## Materiały historyczne i szczegóły
+
+Starsze runbooki w repozytorium zawierają szczegóły migracji, pomiarów i implementacji, ale mogą opisywać stan wcześniejszej wersji. Niniejsze przewodniki są aktualnym punktem startowym; szczegóły konfiguracji sprawdzaj względem kodu i release checklisty. Nie stosuj historycznych instrukcji restore bez aktualnego rejestru usunięć.

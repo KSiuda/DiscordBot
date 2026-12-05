@@ -14,8 +14,8 @@
 3. Book Club 2.0 (#19, #20) — implementacja scalona do main; próby produkcyjne pozostają.
 4. Connected Books (#21) — implementacja scalona do main; testy na Discordzie pozostają.
 5. Community 2.0 (#22) — implementacja scalona do main (CI 262 testy); próby na Discordzie i wdrożenie pozostają.
-6. Reading Events — Wyzwania 2.0 (#23, scalone do main), Bingo 2.0 (#24, scalone do main), Pick My Next Read (#25, scalone do main), Czytanki, dziennik i opcjonalna kronika (pakiet końcowy, CI i merge wymagane). Zachować istniejące kanały i aktywności.
-7. UX & QA — spójna nawigacja, uprawnienia, testy funkcjonalne i scenariusze awaryjne, migracje, próby na Discordzie i hostingu.
+6. Reading Events — Wyzwania 2.0 (#23, scalone do main), Bingo 2.0 (#24, scalone do main), Pick My Next Read (#25, scalone do main), Czytanki, dziennik i opcjonalna kronika (#26, scalone do main). Zachować istniejące kanały i aktywności.
+7. UX & QA — #27 scalone do main (291 testów); rzeczywista akceptacja nadal otwarta.
 8. **Documentation & User Experience — obowiązkowa bramka przed 1.0.**
 9. Wydanie OazaBot 1.0 — dopiero po zamknięciu powyższych bramek.
 
@@ -36,3 +36,7 @@ Dokument planistyczny, nie instrukcja aktualnego wydania.
 ## Bramka 1.0 — stabilizacja
 
 Reading Events: #23–#26 scalone, 276 testów na ostatnim CI #565. Bez nowych funkcji do 1.0. Przed dokumentacją: poprawki regresji, automatyczne testy, próby Discord desktop/mobile, konfiguracja ról i przełączników, sprawdzenie wdrożenia i oddzielnego trwałego rejestru usuwania danych. Nie oznaczać wydania jako gotowego bez potwierdzenia tych prób.
+
+## Dokumentacja online
+
+Przewodniki czytelnika, administratora i techniczny oraz checklista są osadzane w aplikacji pod /docs. Referencja ustawień generowana z kodu. Schematy ekranów są ilustracjami, nie rzeczywistymi zrzutami. Realne zrzuty z testowego serwera i weryfikacja procedur nadal wymagane przed 1.0.

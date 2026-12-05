@@ -23,7 +23,7 @@ Zapisz hasło w menedżerze haseł. W MonsterASP wpisz wyłącznie hash do Dashb
 
 ## Zakres
 
-Panel tylko do odczytu: gotowość, stan połączenia Discord, uptime, RAM, skumulowany CPU, liczniki interakcji i opóźnienie ACK, liczby przypomnień i oczekujących DM oraz zagregowane dane modułów per serwer. Bez treści wiadomości, notatek, danych poszczególnych czytelników, sekretów i edycji konfiguracji. Odświeżanie ręczne. Liczniki procesu resetują się przy restarcie.
+Panel: gotowość, stan połączenia Discord, uptime, RAM, skumulowany CPU, liczniki interakcji i opóźnienie ACK, liczby przypomnień i oczekujących DM oraz zagregowane dane modułów per serwer. Bez przeglądania treści wiadomości, notatek i prywatnych rekordów czytelników ani sekretów. Integracje i opcje można zmieniać przez /admin/integrations; /admin/privacy obsługuje potwierdzane usuwanie danych z ochroną rejestru. Aktualny przewodnik: [dokumentacja techniczna](technical-guide.md). Odświeżanie ręczne. Liczniki procesu resetują się przy restarcie.
 
 ## Bezpieczeństwo i testy
 

@@ -1,55 +1,76 @@
-# 🌴 OazaBot — instrukcja administracji
+# Przewodnik administratora i organizatora
 
-> Ten przewodnik opisuje obsługę bota z Discorda. Konfiguracja hostingu i panel operatora to osobna dokumentacja.
+OazaBot uzupełnia istniejące kanały i aktywności, nie wymaga przebudowy serwera. Zacznij od serwera testowego i zwykłego konta do prób. Strona operatora /admin jest osobnym, chronionym narzędziem technicznym, nie publicznym panelem wszystkich administratorów Discorda.
 
-## 1. Pierwsze uruchomienie
+## Role i dostęp
 
-1. Otwórz **/administracja**. Wymaga uprawnienia Zarządzanie serwerem (Manage Server).
-2. Otwórz **Role i uprawnienia** lub /uprawnienia.
-3. Wybierz moduł, potem tryb dostępu:
-   - **Tylko administracja** — domyślnie.
-   - **Wszyscy** — każdy członek (z wyjątkiem klubu).
-   - **Wybrane role** — wystarczy jedna z maksymalnie 25 wybranych ról.
-   - **Wyłączone dla wszystkich** — nie działa nawet dla administracji.
-4. W przypadku kumulowanych ról poziomowych wystarczy wskazać najniższą wymaganą rolę. Bot nie nalicza XP. Wybór ról zastępuje poprzednią listę.
-5. Klub pozostaje ograniczony do administracji i przypisanych ról klubowych. Zwykli użytkownicy nie widzą niedostępnych przycisków; bezpośrednia komenda również nie daje dostępu.
-6. Sprawdź wynik zwykłym kontem; przejrzyj historię zmian w /uprawnienia.
+1. Otwórz /administracja → Role i uprawnienia lub /uprawnienia. Wymagane jest Zarządzanie serwerem (Manage Server).
+2. Dla każdego z dziesięciu modułów wybierz Tylko administracja (domyślnie), Wszyscy, Wybrane role (wystarczy jedna z maks. 25) lub Wyłączone dla wszystkich (również adminów).
+3. Klub książki nie obsługuje trybu Wszyscy. Przypisz właściwe role klubowe w regule dostępu; samo wskazanie roli w Integracjach nie przyznaje dostępu.
+4. Przypisana rola organizatora pozwala zarządzać wybranymi operacjami klubu, jeśli ma dostęp do modułu. Nie daje prawa do ogólnej administracji ani wszystkich publicznych publikacji.
+5. Testuj z perspektywy zwykłego czytelnika, organizatora i administratora. Starsze kontrolki muszą respektować aktualne reguły.
 
-## 2. Funkcje administracyjne
+## Integracje z istniejącymi kanałami
 
-| Funkcja | Ścieżka | Procedura |
-|---|---|---|
-| Automatyczne wątki | /administracja → Automatyczne wątki | Wybierz kanał, włącz; ustaw nazwę, powitanie i archiwizację |
-| Pytanie dnia | /administracja → Pytanie dnia | Dodaj pulę pytań, wybierz kanał i godzinę, sprawdź publikację |
-| Przypomnienie grupowe | /administracja → Przypomnienia grupowe | Wybierz kanał, termin i treść |
-| Klub książki | /administracja → Zarządzaj klubem | Zbierz propozycje, otwórz rundę, opublikuj kartę, zamknij, wybierz lekturę i utwórz spotkanie |
-| Bingo | /bingo | Stwórz planszę z 9 lub 25 kategoriami, wybierz okres, zamknij po zakończeniu |
-| Konkursy | /konkursy | Ustaw powiadomienia, kanał i filtr; bot ogłasza nowe otwarte nabory, nie całą istniejącą listę |
+W /administracja → Integracje wybierz właściwy slot i istniejący kanał lub rolę. Bot sprawdza typ i podstawowe uprawnienia. Nie tworzy kanałów ani nie publikuje przy samym przypisaniu.
 
-### Klub: cykl miesiąca
+- Tekstowe: ogłoszenia klubu, książka miesiąca, archiwum, dyskusje klubu, konkursy, dziennik, pytanie dnia, Pick My Next Read, ogłoszenia Czytanek i rozmowy Czytanek.
+- Fora: Buddy Read, recenzje, dyskusje o książkach, wyzwania i TBR.
+- Głosowy: spotkania klubu.
+- Role: uczestnik i organizator klubu.
 
-Zbieranie propozycji → głosowanie → wyniki → lektura. Nowa runda wymaga świadomego rozpoczęcia. Zamknięcie głosowania nie usuwa historii. Ustaw prywatny kanał klubowy w Discordzie, jeżeli wyniki i dyskusja mają być niedostępne dla pozostałych. Widoczność już opublikowanych wiadomości zależy od Discorda, nie od reguł modułu.
+Nie nadawaj botowi Administrator. Dobieraj View Channel, Read Message History, Send Messages, Embed Links, Create Public Threads, Send Messages in Threads i Create Events wyłącznie tam, gdzie dana funkcja tego wymaga. Publikacje mają odbiorców wynikających z uprawnień kanału Discorda. Ograniczenie menu bota nie ukryje wiadomości już opublikowanej.
 
-## 3. Bezpieczna eksploatacja
+## Opcjonalne funkcje
 
-- Nie przyznawaj botowi Administrator. Dobieraj uprawnienia kanałowe: widoczność, wysyłanie, historia, tworzenie publicznych wątków i wysyłanie w wątkach. Wydarzenia wymagają właściwych uprawnień do tworzenia wydarzeń.
-- Używaj prywatnych kanałów dla treści ograniczonych rolą. Nie traktuj blokady przycisku jako ochrony już wysłanych wiadomości.
-- Zgody profili i statystyk są dobrowolne. Nie wymuszaj ich.
-- Historia administracyjna pokazuje do 25 ostatnich wpisów, przechowuje maksymalnie 500. Nie jest pełnym, niezmiennym audytem Discorda.
-- W razie problemu wyłącz konkretny moduł, sprawdź uprawnienia i zgłoś operatorowi czas, serwer, komendę i objaw.
+W Integracje → Opcjonalne funkcje wybierz jedną z sześciu kategorii. Ustawienia są niezależne, a nowe funkcje domyślnie wyłączone. Dotychczasowa subskrypcja klubowych DM jest domyślnie dostępna; limit propozycji to 5 na osobę, a przypomnienie spotkania ma domyślnie 0 minut (wyłączone). Zmiana przełącznika nie usuwa danych i nie wysyła pierwszej karty.
 
-## 4. Checklista przed udostępnieniem
+<!-- preview:settings -->
 
-- [ ] Bot widoczny, /oaza oraz /pomoc działają.
-- [ ] Role zwykłych użytkowników, admina i odebranie roli przetestowane.
-- [ ] Kanały autowątków, pytania dnia i konkursów wybrane.
-- [ ] Klub z osobną rolą i właściwymi kanałami.
-- [ ] DM przypomnień i głosowanie działają.
-- [ ] Sprawdzone eksport danych, prywatność i zgody.
-- [ ] Operator potwierdził readiness, izolację serwerów i kopię zapasową.
+Pełny aktualny wykaz przełączników, wartości domyślnych i integracji znajduje się w [referencji ustawień](/docs/settings). Jest generowany z kodu aplikacji.
 
-Zalecane stopniowe odblokowywanie modułów. Dokumentacja operatora: [panel](operator-dashboard.md), [fundamenty](production-foundations.md), [uprawnienia](feature-access.md).
+### Przykładowe konfiguracje
 
-## Nawigacja
+- Minimum: włącz zwykłym czytelnikom Biblioteczkę i Przypomnienia. Włącz automatyczne wątki tylko w wybranych kanałach. Nie musisz używać żadnej nowej integracji.
+- Klub: przypisz role dostępu, organizatora, kanały klubu i głosowy. Ustaw limit propozycji 1, ewentualną przerwę dla poprzedniego zwycięzcy, ankietę terminów i archiwum. Włącz kartę książki miesiąca, dopiero gdy chcesz ją ręcznie opublikować.
+- Rozbudowana Oaza: do powyższych dodaj mapowanie istniejących forów, odkrywanie dyskusji, katalog i wizytówki oraz wybrane moduły Reading Events. Udostępnij je etapami. Zgody użytkowników pozostają dobrowolne.
 
-Menu główne prowadzi zawsze do /oaza, Administracja do panelu administracyjnego, Wstecz do panelu nadrzędnego. Zamknij usuwa bieżący prywatny panel. Przypomnienia prywatne są w /przypomnienia, a grupowe w Administracja → Przypomnienia grupowe. Administrator nie może odczytywać ani kasować cudzych prywatnych przypomnień. Po utracie uprawnień administracyjnych nie można zarządzać nawet własnym wcześniejszym przypomnieniem grupowym.
+## Pełny cykl klubu
+
+1. Zbieranie propozycji: rozpocznij rundę, określ zasady i limit. Przerwa dla poprzedniego zwycięzcy dotyczy autora poprzedniej wybranej książki. Maksymalnie 30 propozycji w rundzie, nawet przy wyłączonym limicie osobistym.
+2. Otwórz głosowanie z terminem. Opcjonalnie opublikuj kartę kandydatów i ustaw widoczność wyników. Uczestnicy mogą oddać jeden zmienialny głos. Bot nie śledzi obecności ani nie sprawdza ręcznie listy przeczytanych książek.
+3. Zamknij rundę, sprawdź wyniki i świadomie wybierz lekturę. Nowa runda nie usuwa poprzedniej aktualnej książki.
+4. Ustal termin spotkania: opcjonalna ankieta 2–10 przyszłych terminów, wielokrotny wybór uczestników, ostateczny termin wskazuje organizator. Możesz utworzyć natywne wydarzenie w przypisanym kanale głosowym po włączeniu funkcji i zapewnieniu uprawnień.
+5. Karta miesiąca, ogłoszenia i przypomnienia mają oddzielne opcje. Pierwszą kartę i ogłoszenie publikuj świadomie; automatyczne odświeżanie dotyczy istniejącej karty bota, nie tworzy nowych. Przypomnienie spotkania wymaga skonfigurowanego wydarzenia i kanału.
+6. Archiwum: włącz widok, opcjonalne automatyczne zachowanie poprzedniej lektury, import istniejących pozycji i ręczną publikację kart archiwalnych. Usunięcie wpisu archiwum nie usuwa wiadomości Discorda.
+
+## Connected Books
+
+Przypisz fora, włącz odpowiednie opcje. Administrator może jawnie powiązać post z książką lub usunąć powiązanie w Integracjach. Autor własnego postu może to zrobić sam, jeśli włączono tę funkcję. Dopasowanie różnych ISBN według znormalizowanego tytułu/autora jest opcjonalne i heurystyczne. Karta książki wewnątrz postu jest publikowana tylko na żądanie, po kontroli autora, kanału i uprawnień. Odłączenie nie usuwa starej karty; jej nieaktualny przycisk nie powinien działać.
+
+W razie niejednoznacznego wysłania karty nie próbuj w ciemno tworzyć kolejnej. Integracje → Odzyskaj kartę postu pozwala odzyskać rezerwację przez rzeczywiste ID pasującej wiadomości bota. USUŃ zwalnia rezerwację dopiero po ręcznym sprawdzeniu, że nie wysłano wiadomości. Analogiczne procedury odzyskiwania istnieją dla kart i ogłoszeń klubu.
+
+## Reading Events
+
+- Bingo: /bingo → Nowa plansza lub Szablony i własny okres. Wybierz 9 lub 25 unikatowych kategorii, daty i motyw. Nie zmieniaj kryteriów w trakcie rywalizacji poprzez tworzenie mylących duplikatów. Zamknij planszę po zakończeniu.
+- Wyzwania: uczestnicy tworzą własne lub grupowe cele; zaawansowane kryteria autorów i dni ukończenia są osobiste. Nie używaj danych wyzwania do oceny aktywności poszczególnych osób.
+- Pick My Next Read: przypisz istniejący kanał tekstowy i włącz opcję; głosowania 48 h odbywają się w panelu, bez automatycznych wiadomości.
+- Czytanki: przypisz oba kanały, włącz moduł, otwórz Wydarzenia czytelnicze → Czytanki → Dodaj termin. Podaj datę i offset, np. 2027-01-15 19:00 +01:00 (zimowy czas polski). Odwołanie/usunięcie usuwa oczekujące przypomnienia. Po wyłączeniu, zmianie mapowania lub odebraniu dostępu nieaktualne DM są blokowane; rozpoczętego już wysyłania nie zawsze da się wycofać.
+- Dziennik: przypisz kanał tekstowy i włącz opcję. Publikacje wymagają potwierdzenia użytkownika i uprawnień do wysyłania. Niejednoznaczna awaria blokuje powtórzenie; sprawdź kanał i zgłoś operatorowi, nie usuwaj danych tylko po to, by odblokować ponowienie.
+- Kronika: włącz, jeśli chcesz udostępnić miesięczne podsumowania w panelu. Nie jest to automatyczny newsletter ani monitor obecności.
+
+## Automatyzacje
+
+Automatyczne wątki: /administracja → Automatyczne wątki lub /autothread. Wybierz kanał, włącz, ustaw nazwę, powitanie i archiwizację (60, 1440, 4320, 10080 minut). Szablony mogą używać {user} oraz {channel}. Bot pomija wiadomości botów, webhooki, odpowiedzi i wiadomości wewnątrz wątku.
+
+Pytanie dnia: dodaj pulę pytań, ustaw kanał i godzinę, sprawdź publikację; wyłącz harmonogram, gdy niepotrzebny.
+
+Przypomnienia grupowe: /administracja → Przypomnienia grupowe, wybierz kanał, treść, termin i cykl. Nie dają prawa do przeglądania cudzych prywatnych przypomnień.
+
+Konkursy: /konkursy, ustaw kanał i filtr powiadomień. Bot informuje o nowych otwartych naborach, nie odtwarza całej listy. Zawsze odsyłaj do regulaminu organizatora.
+
+## Weryfikacja przed udostępnieniem
+
+Użyj [checklisty testów akceptacyjnych](/docs/acceptance). Testuj na telefonie i desktopie, z rolami i ukrytymi kanałami, po restarcie i zmianie uprawnień. Nie wymuszaj zgód na profil ani statystyki. Operator potwierdza kopie i rejestr usunięć przed włączeniem kasowania danych. Historia zmian konfiguracji nie jest pełnym, niezmiennym audytem Discorda.
+
+W przypadku incydentu wyłącz tylko dotkniętą funkcję, zabezpiecz logi bez danych osobowych i zgłoś operatorowi wersję, czas oraz czynność. Nie kasuj w ciemno rezerwacji ani nie przywracaj starej kopii produkcji.
