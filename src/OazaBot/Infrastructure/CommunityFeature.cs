@@ -8,6 +8,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
 {
     private readonly ClubCardPublisher _clubCards=new(store,settings.GuildId);
     private readonly ClubEventPublisher _clubEvents=new(store,settings.GuildId);
+    private readonly ClubNoticePublisher _clubNotices=new(store,settings.GuildId);
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
     private static readonly string[] Names = ["przypomnienie", "pytaniednia", "ksiazki", "klub-komendy"];
     public static bool IsCommand(string name) => Names.Contains(name);
@@ -61,6 +62,9 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             Sub("otworz", "Otwórz głosowanie (administracja)",Opt("nazwa","Nazwa rundy",required:false),Opt("koniec","RRRR-MM-DD GG:mm (czas polski)",required:false)),
             Sub("karta","Opublikuj interaktywną kartę głosowania",Ch()),
             Sub("karta-miesiaca","Opublikuj lub odśwież kartę aktualnej lektury"),
+            Sub("ogloszenie-spotkania","Opublikuj ogłoszenie o spotkaniu"),
+            Sub("odzyskaj-ogloszenie","Przypisz wiadomość po przerwanym zapisie",Opt("wiadomosc","ID wiadomości bota")),
+            Sub("zwolnij-ogloszenie","Zwolnij rezerwację po sprawdzeniu kanału",Opt("potwierdz","Wpisz USUŃ po sprawdzeniu, że nie wysłano wiadomości")),
             Sub("odzyskaj-karte","Odzyskaj kartę po przerwanej publikacji",Opt("wiadomosc","ID wiadomości bota")),
             Sub("zwolnij-karte","Zwolnij rezerwację po sprawdzeniu kanału",Opt("potwierdz","Wpisz USUŃ po sprawdzeniu, że nie ma nowej karty")),
             Sub("wyniki","Opublikuj aktualne wyniki",Ch()),Sub("historia","Ostatnie zakończone rundy"),
@@ -323,6 +327,16 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     if(!FeatureAccessService.CanManageClub(d.Access,((IGuildUser)user).RoleIds,FeatureAccessService.IsAdmin(user),d.Integrations.Get(IntegrationSlot.ClubOrganizerRole)))throw new ArgumentException("Brak uprawnień.");
                     ClubMeetingPollRules.Create(d,Text(sub,"terminy",500),Warsaw,DateTimeOffset.UtcNow);return true;});
                 return "Otwarto ankietę. Uczestnicy mogą wybrać terminy w /klub.";
+            case "ogloszenie-spotkania":
+                ClubAdmin(user);return await _clubNotices.PublishAsync(user.Guild,user,ClubNoticeKind.Announcement);
+            case "odzyskaj-ogloszenie":
+                Admin(user);
+                if(!ulong.TryParse(Str(sub,"wiadomosc"),out var noticeId)||noticeId==0)throw new ArgumentException("Podaj ID wiadomości.");
+                return await _clubNotices.RecoverAsync(user,noticeId,false);
+            case "zwolnij-ogloszenie":
+                Admin(user);
+                if(Str(sub,"potwierdz")!="USUŃ")throw new ArgumentException("Sprawdź kanał i wpisz USUŃ.");
+                return await _clubNotices.RecoverAsync(user,0,true);
             case "karta-miesiaca":
                 ClubAdmin(user);return await _clubCards.PublishAsync(user.Guild,user);
             case "odzyskaj-karte":
@@ -504,6 +518,11 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                             catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
                             catch(Exception ex){logger.LogWarning(ex,"Club card refresh failed");}
                         }
+                    }
+                    if(client.GetGuild(settings.GuildId) is {} noticeGuild&&store.Read(d=>d.Meeting is {} m&&d.Integrations.PendingClubNotice is null&&ClubNoticeRules.Published(d.Integrations,m.EventId,ClubNoticeKind.Reminder) is null&&ClubNoticeRules.Due(d.Integrations.Club,m.Start,now))){
+                        try{await _clubNotices.PublishAsync(noticeGuild,null,ClubNoticeKind.Reminder,ct);}
+                        catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+                        catch(Exception ex){logger.LogWarning(ex,"Club meeting reminder failed");}
                     }
                     await NotifyClubAsync(now,ct);
                 }
