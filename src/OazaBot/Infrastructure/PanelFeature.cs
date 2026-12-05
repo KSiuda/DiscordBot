@@ -45,7 +45,9 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("club","visibility","Widoczność wyników",[],true),
         new("club","current","Ustaw aktualną lekturę",[],true),
         new("club","wycofaj","Wycofaj propozycję",[F("id","ID propozycji")]),
-        new("club","historia","Historia",[]),
+        new("club","historia","Historia głosowań",[]),
+        new("club","archiwum","Archiwum lektur",[]),
+        new("club","archiwum-dodaj","Dodaj starszą lekturę do archiwum",[F("tytul","Tytuł",true,180),F("autor","Autor",true,120),F("miesiac","Miesiąc (RRRR-MM)",true,7),F("okladka","Adres HTTPS okładki (opcjonalnie)",false,500)],true),
         new("club","otworz","Otwórz głosowanie",[F("nazwa","Nazwa rundy",false),F("koniec","Termin RRRR-MM-DD GG:mm",false)],true),
         new("club","karta","Opublikuj głosowanie",[F("kanal","Kanał")],true),
         new("club","karta-miesiaca","Opublikuj / odśwież książkę miesiąca",[],true),
@@ -142,7 +144,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if(route=="daily")description=DailySummary();
             if(route=="threads")description=ThreadSummary();
             var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz operację");
-            foreach(var a in Actions.Where(a=>a.Module==Module(route)&&(route=="clubadmin"?a.Admin||a.Id is "lista" or "historia":route is "club" or "reminders"?!a.Admin:route=="reminderadmin"?a.Admin:!a.Admin||Admin(user))&&(!a.Admin||CanExecuteAdminAction(a,user))&&Visible(a,user)))menu.AddOption(a.Label,a.Id);
+            foreach(var a in Actions.Where(a=>a.Module==Module(route)&&(route=="clubadmin"?a.Admin||a.Id is "lista" or "historia" or "archiwum":route is "club" or "reminders"?!a.Admin:route=="reminderadmin"?a.Admin:!a.Admin||Admin(user))&&(!a.Admin||CanExecuteAdminAction(a,user))&&Visible(a,user)))menu.AddOption(a.Label,a.Id);
             b.WithSelectMenu(menu,row:0);
             if(route=="club"){
                 var d=store.Read(d=>d);
