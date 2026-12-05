@@ -433,7 +433,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             var member=guild is null?null:await client.Rest.GetGuildUserAsync(settings.GuildId,owner);
             if(member is null)throw new ArgumentException("Nie jesteś już członkiem serwera.");
             FeatureAccessService.Require(store.ReadAccess(),Feature.BookClub,(IGuildUser)member);
-            var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out var proposal)&&await store.ChangeAsync(d=>d.ClubSubscribers.Contains(owner)&&d.RoundId==p[1]&&CommunityRules.Vote(d,owner,proposal));
+            var ok=int.TryParse(component.Data.Values.SingleOrDefault(),out var proposal)&&await store.ChangeAsync(d=>d.Integrations.Club.ClubDm&&d.ClubSubscribers.Contains(owner)&&d.RoundId==p[1]&&CommunityRules.Vote(d,owner,proposal));
             await component.FollowupAsync(ok?"✓ Zapisano Twój głos.":"Głosowanie nie jest już dostępne.",ephemeral:true);
         }catch(Exception ex){
             logger.LogWarning(ex,"DM interaction failed");
@@ -447,7 +447,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         var guild=client.GetGuild(settings.GuildId);if(guild is null)return;
         if(snapshot.NeedsEnqueue)
             await store.ChangeAsync(d=>{
-                if(!d.VotingOpen||d.RoundId!=snapshot.RoundId)return false;
+                if(!d.Integrations.Club.ClubDm||!d.VotingOpen||d.RoundId!=snapshot.RoundId)return false;
                 foreach(var owner in d.ClubSubscribers.Where(id=>d.ClubNotified.GetValueOrDefault(id)!=d.RoundId))
                     if(!d.ClubPending.TryGetValue(owner,out var job)||job.RoundId!=d.RoundId)d.ClubPending[owner]=new(d.RoundId,owner,0,now);
                 return true;
