@@ -25,6 +25,7 @@ public sealed record BookPostLink(IntegrationSlot Slot,ulong GuildId,ulong Forum
 {
     public string Url=>$"https://discord.com/channels/{GuildId}/{ThreadId}";
 }
+public sealed record ReadingDiscussion(Book Book,BookPostLink Link);
 public sealed record PublishedCardRef(IntegrationSlot Slot,ulong GuildId,ulong ChannelId,ulong MessageId,string Key);
 public static class ConnectedContentRules
 {
@@ -64,6 +65,29 @@ public static class ConnectedContentRules
         =>settings.BookPosts.Values.Where(x=>IsCurrent(settings,x,guildId)&&x.Book.Matches(title,author,isbn,settings.Club.MatchBookEditions))
             .OrderBy(x=>x.Slot).ThenBy(x=>x.ThreadId).ToArray();
 
+    // Build indexes once from the requesting member's shelf, not all guild libraries.
+    // The visibility predicate is applied before any candidate reaches the caller.
+    public static ReadingDiscussion[] Discover(ServerIntegrations settings,ulong guildId,ulong owner,IEnumerable<Book> books,string shelf,Func<BookPostLink,bool> visible)
+    {
+        if(shelf is not ("planowana" or "czytana" or "all"))throw new ArgumentException("Nieznana półka.");
+        if(!settings.Club.ShelfDiscussionDiscovery||owner==0||guildId==0)return [];
+        var own=books.Where(b=>b.Owner==owner&&(shelf=="all"||b.Status==shelf))
+            .OrderBy(b=>b.Status=="czytana"?0:b.Status=="planowana"?1:2).ThenBy(b=>b.Title,StringComparer.OrdinalIgnoreCase).ThenBy(b=>b.Id).ToArray();
+        var byName=own.ToLookup(b=>(BookIdentity.Normalize(b.Title),BookIdentity.Normalize(b.Author)));
+        var byIsbn=own.Where(b=>BookIdentity.Isbn(b.Isbn) is not null).ToLookup(b=>BookIdentity.Isbn(b.Isbn)!);
+        var order=own.Select((b,i)=>(b.Id,i)).ToDictionary(x=>x.Id,x=>x.i);
+        var results=new List<ReadingDiscussion>();
+        foreach(var link in settings.BookPosts.Values){
+            if(!IsCurrent(settings,link,guildId))continue;
+            var candidates=byName[(BookIdentity.Normalize(link.Book.Title),BookIdentity.Normalize(link.Book.Author))];
+            var isbn=BookIdentity.Isbn(link.Book.Isbn);
+            var matches=isbn is null?candidates:candidates.Concat(byIsbn[isbn]);
+            var book=matches.Where(b=>link.Book.Matches(b.Title,b.Author,b.Isbn,settings.Club.MatchBookEditions))
+                .OrderBy(b=>order[b.Id]).FirstOrDefault();
+            if(book is not null&&visible(link))results.Add(new(book,link));
+        }
+        return results.OrderBy(x=>order[x.Book.Id]).ThenBy(x=>x.Link.Slot).ThenBy(x=>x.Link.ThreadId).ToArray();
+    }
     public static bool CompareExchangeCard(ServerIntegrations settings,ulong guildId,PublishedCardRef? expected,PublishedCardRef replacement)
     {
         var d=ServerIntegrationRules.Definition(replacement.Slot);

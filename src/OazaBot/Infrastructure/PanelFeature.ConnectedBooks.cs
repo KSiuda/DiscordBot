@@ -45,8 +45,41 @@ public sealed partial class PanelFeature
         return (EmbedFor("📚 Książka w tym poście",(link is null?"Ten post nie ma jeszcze powiązanej książki.":$"Powiązana książka: **{link.Book.Title}** — {link.Book.Author}")+
             "\n\nZmiana dotyczy tylko powiązania, nie treści postu ani Twojej biblioteczki."+(result is null?"":"\n\n"+result)),PanelRows.Build(b));
     }
+    private async Task ShelfDiscussionsAsync(SocketMessageComponent component,SocketGuildUser user,string shelf,int page)
+    {
+        if(shelf is not ("planowana" or "czytana" or "all"))throw new ArgumentException("Nieznana półka.");
+        if(!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Library,(IGuildUser)user).Allowed||!store.ReadIntegrations().Club.ShelfDiscussionDiscovery)
+            throw new ArgumentException("Odkrywanie dyskusji jest wyłączone lub niedostępne.");
+        await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());
+        var books=await library.ReadAsync(user.Id,d=>d.Books.ToArray());
+        var settings=store.ReadIntegrations();
+        if(!settings.Club.ShelfDiscussionDiscovery||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Library,(IGuildUser)user).Allowed)
+            throw new ArgumentException("Odkrywanie dyskusji jest niedostępne.");
+        var matches=ConnectedContentRules.Discover(settings,user.Guild.Id,user.Id,books,shelf,link=>ConnectedContentService.CanSee(user,link));
+        const int size=5;page=Math.Clamp(page,0,Math.Max(0,(matches.Length-1)/size));
+        var b=Back(user,"books");
+        var menu=new SelectMenuBuilder().WithCustomId(Uid(user,"discussionshelf")).WithPlaceholder("Wybierz półkę")
+            .AddOption("Chcę przeczytać","planowana",isDefault:shelf=="planowana")
+            .AddOption("Czytam","czytana",isDefault:shelf=="czytana")
+            .AddOption("Wszystkie moje książki","all",isDefault:shelf=="all");
+        b.WithSelectMenu(menu,row:0);
+        b.WithButton("◀ Poprzednia",Uid(user,"discussions."+shelf+"."+Math.Max(0,page-1)),disabled:page==0,row:1)
+            .WithButton("Następna ▶",Uid(user,"discussions."+shelf+"."+(page+1)),disabled:(page+1)*size>=matches.Length,row:1);
+        var body=matches.Length==0?"Nie znaleziono dostępnych, powiązanych postów dla tej półki. Powiązania tworzą autorzy postów lub administratorzy.":
+            string.Join("\n\n",matches.Skip(page*size).Take(size).Select(x=>$"**{Clip(x.Book.Title,180)}** — {Clip(x.Book.Author,120)}\n[{ServerIntegrationRules.Definition(x.Link.Slot).Label}]({x.Link.Url})"));
+        body+="\n\n"+(matches.Length==0?"":"Posty: "+matches.Length+" • Strona "+(page+1)+"/"+((matches.Length+size-1)/size)+"\n")+"Wyniki są prywatne. Bot nie analizuje treści dyskusji; mogą zawierać spoilery.";
+        await Finish(component,EmbedFor("🌴 Dyskusje do moich lektur",body),PanelRows.Build(b));
+    }
     private async Task<bool> HandleConnectedPostAsync(SocketMessageComponent component,SocketGuildUser user,string[] a)
     {
+        if(a[0]=="discussionshelf"){
+            if(a.Length!=1)throw new ArgumentException("Otwórz aktualny panel.");
+            await ShelfDiscussionsAsync(component,user,component.Data.Values.SingleOrDefault()??"",0);return true;
+        }
+        if(a[0]=="discussions"){
+            if(a.Length!=3||!int.TryParse(a[2],out var page))throw new ArgumentException("Otwórz aktualny panel.");
+            await ShelfDiscussionsAsync(component,user,a[1],page);return true;
+        }
         if(a[0]=="posttbr"){
             if(a.Length!=3||!ulong.TryParse(a[1],out var threadId)||threadId==0||a[2].Length!=24)throw new ArgumentException("Otwórz aktualny panel.");
             await InteractionTelemetry.ObserveAsync(component,component.DeferAsync());

@@ -86,7 +86,7 @@ public static class FeatureAccessService
         if(a[0]=="ux")a=a[1..];
         if(a.Length==0)return default;
         return a[0] switch{
-            "posttbr" or "connectpost" or "disconnectpost" or "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>new(true,Feature.Library),
+            "discussions" or "discussionshelf" or "posttbr" or "connectpost" or "disconnectpost" or "shelf" or "books" or "book" or "librarysearch" or "bookdate" or "pastcalendar" or "pastday" or "bookedit" or "bookdone" or "bookremove" or "import"=>new(true,Feature.Library),
             "reminders" or "reminder" or "remdetail" or "remedit" or "remdelay" or "rempause" or "remremove"=>new(true,Feature.Reminders),
             "proposal" or "archive" or "candidate" or "candidatevote" or "meetingvote" or "meetingclear"=>new(true,Feature.BookClub),
             "archiveedit" or "archiveremove" or "archiveremoveok" or "archivepublish" or "meetingchoose" or "meetingcancel" or "meetingcancelok"=>new(true,Feature.BookClub,true),

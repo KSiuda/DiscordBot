@@ -64,6 +64,7 @@ public sealed partial class PanelFeature
     });
     private bool Visible(Action action,SocketGuildUser user)
     {
+        if(action.Module=="books"&&action.Id=="discussions")return store.ReadIntegrations().Club.ShelfDiscussionDiscovery;
         if(action.Module=="books"&&action.Id is "linkpost" or "unlinkpost")return store.ReadIntegrations().Club.AuthorBookLinks;
         if(action.Module=="books"&&action.Id is "postep" or "status" or "ocena" or "szczegoly" or "usun" or "strony")return false;
         if(action.Module=="club")return store.Read(d=>action.Id switch{
@@ -103,6 +104,7 @@ public sealed partial class PanelFeature
     private async Task<bool> StartUxAsync(SocketMessageComponent component,SocketGuildUser user,Action action)
     {
         if(action.Module=="books"){
+            if(action.Id=="discussions"){await ShelfDiscussionsAsync(component,user,"planowana",0);return true;}
             if(action.Id=="lista"){await BookList(component,user,"all",0);return true;}
             if(action.Id=="import"){await component.RespondWithModalAsync(new ModalBuilder().WithTitle("Import Goodreads").WithCustomId(Mid(user,"import")).AddFileUpload("Plik CSV","file",minValues:1,maxValues:1).Build());return true;}
             if(action.Id=="export"){await catalogUi.ExportAsync(component);return true;}

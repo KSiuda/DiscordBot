@@ -25,6 +25,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("books","strony","Uzupełnij liczbę stron",[F("id","Książka"),F("strony","Liczba stron")]),
         new("books","import","Import Goodreads",[]),
         new("books","export","Eksport CSV",[]),
+        new("books","discussions","Odkrywaj dyskusje do moich lektur",[]),
         new("books","linkpost","Powiąż własny post z książką",[F("url","Odnośnik do własnego postu",true,200),F("title","Tytuł",true,180),F("author","Autor",true,120),F("isbn","ISBN (opcjonalnie)",false,30)]),
         new("books","unlinkpost","Odłącz własny post",[F("url","Odnośnik do własnego postu",true,200)]),
         new("reminders","dodaj","Za określony czas",[F("minuty","Za jaki czas"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),

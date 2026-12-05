@@ -200,4 +200,42 @@ public sealed class ConnectedContentTests
         var op=FeatureAccessService.PanelAccess("panel:123:ux:posttbr.456.012345678901234567890123");
         Assert.True(op.Known);Assert.Equal(Feature.Library,op.Feature);Assert.False(op.AdminOnly);
     }
+
+    [Fact]
+    public void DiscoveryUsesOnlyOwnSelectedShelfAndAccessibleCurrentLinks()
+    {
+        var s=new ServerIntegrations();s.Set(IntegrationSlot.BuddyRead,10);s.Set(IntegrationSlot.Reviews,11);
+        BookPostLink Link(ulong thread,string title,IntegrationSlot slot=IntegrationSlot.BuddyRead)=>new(slot,1,s.Get(slot),thread,ConnectedBook.Create(title,"Author"));
+        foreach(var link in new[]{Link(20,"Planned"),Link(21,"Reading"),Link(22,"Other user"),Link(23,"Hidden"),Link(24,"Planned",IntegrationSlot.Reviews)})ConnectedContentRules.Link(s,link,1);
+        Book[] books=[new(1,10,"Planned","Author",100,DateTimeOffset.UtcNow,"planowana"),new(2,10,"Reading","Author",100,DateTimeOffset.UtcNow,"czytana"),new(3,20,"Other user","Author",100,DateTimeOffset.UtcNow,"planowana"),new(4,10,"Hidden","Author",100,DateTimeOffset.UtcNow,"planowana")];
+        Assert.Empty(ConnectedContentRules.Discover(s,1,10,books,"all",_=>true));
+        s.Club=s.Club.Set(ClubOption.ShelfDiscussionDiscovery,"1");
+        Assert.False(s.Club.LinkedDiscovery);
+        Assert.Equal(new ulong[]{20,24},ConnectedContentRules.Discover(s,1,10,books,"planowana",x=>x.ThreadId!=23).Select(x=>x.Link.ThreadId));
+        Assert.Equal(21UL,Assert.Single(ConnectedContentRules.Discover(s,1,10,books,"czytana",_=>true)).Link.ThreadId);
+        Assert.Equal(new ulong[]{21,20,24},ConnectedContentRules.Discover(s,1,10,books,"all",x=>x.ThreadId!=23).Select(x=>x.Link.ThreadId));
+        s.Set(IntegrationSlot.Reviews,12);
+        Assert.Equal(20UL,Assert.Single(ConnectedContentRules.Discover(s,1,10,books,"planowana",x=>x.ThreadId!=23)).Link.ThreadId);
+        Assert.Empty(ConnectedContentRules.Discover(s,2,10,books,"all",_=>true));
+    }
+    [Fact]
+    public void DiscoveryRespectsIsbnAndDeduplicatesPostsAcrossEditions()
+    {
+        var s=new ServerIntegrations();s.Set(IntegrationSlot.BuddyRead,10);s.Club=new(ShelfDiscussionDiscovery:true);
+        var link=new BookPostLink(IntegrationSlot.BuddyRead,1,10,20,ConnectedBook.Create("Title","Author","9780306406157"));
+        ConnectedContentRules.Link(s,link,1);
+        Book[] books=[new(1,10,"Title","Author",0,DateTimeOffset.UtcNow,"planowana",Isbn:"9780140328721"),new(2,10,"Different title","Author",0,DateTimeOffset.UtcNow,"planowana",Isbn:"9780306406157")];
+        Assert.Equal(2,Assert.Single(ConnectedContentRules.Discover(s,1,10,books,"all",_=>true)).Book.Id);
+        s.Club=s.Club.Set(ClubOption.MatchBookEditions,"1");
+        Assert.Single(ConnectedContentRules.Discover(s,1,10,books,"all",_=>true));
+        Assert.Empty(ConnectedContentRules.Discover(s,1,10,books,"all",_=>false));
+    }
+    [Theory]
+    [InlineData("panel:123:ux:discussions.planowana.0")]
+    [InlineData("panel:123:ux:discussionshelf")]
+    public void ShelfDiscoveryRequiresLibraryAccess(string route)
+    {
+        var op=FeatureAccessService.PanelAccess(route);
+        Assert.True(op.Known);Assert.Equal(Feature.Library,op.Feature);Assert.False(op.AdminOnly);
+    }
 }
