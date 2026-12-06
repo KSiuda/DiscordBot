@@ -1,0 +1,174 @@
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace OazaBot.Infrastructure;
+
+// Only the explicitly embedded, reviewed Markdown guides are exposed. No filesystem browsing,
+// user data, configuration values, runtime guild state or operator authorization changes.
+public static class DocumentationSite
+{
+    private sealed record Guide(string Slug,string Label,string File,string Summary);
+    private sealed record Section(string Id,string Heading,string Source);
+    private static readonly Guide[] Guides=[
+        new("reader","Czytelnik","user-guide.md","Biblioteczka, klub, wspólne lektury i prywatność."),
+        new("administrator","Administrator i organizator","admin-guide.md","Role, istniejące kanały, opcjonalne moduły i cykl klubu."),
+        new("technical","Techniczna i hosting","technical-guide.md","Konfiguracja, CI/CD, bezpieczeństwo, kopie i odtwarzanie."),
+        new("acceptance","Testy akceptacyjne","acceptance-1.0.md","Scenariusze testów na Discordzie przed wydaniem 1.0.")
+    ];
+    private static readonly Lazy<Dictionary<string,string>> Documents=new(()=>Guides.ToDictionary(g=>g.Slug,g=>{
+        using var stream=typeof(DocumentationSite).Assembly.GetManifestResourceStream("OazaBot.Docs."+g.File)
+            ??throw new InvalidOperationException("Missing documentation resource: "+g.File);
+        using var reader=new StreamReader(stream,Encoding.UTF8);return reader.ReadToEnd();
+    }));
+    private static string E(string? value)=>WebUtility.HtmlEncode(value??"");
+    private static string[] Lines(string s)=>s.Replace("\r\n","\n").Replace('\r','\n').Split('\n');
+    private static Section[] Sections(string markdown)
+    {
+        var list=new List<Section>();var body=new StringBuilder();string heading="Wprowadzenie";bool code=false;
+        void Flush(){if(body.Length>0){list.Add(new("section-"+(list.Count+1),heading,body.ToString()));body.Clear();}}
+        foreach(var line in Lines(markdown)){
+            if(line.StartsWith("```",StringComparison.Ordinal)){code=!code;body.AppendLine(line);continue;}
+            if(!code&&line.StartsWith("## ",StringComparison.Ordinal)){Flush();heading=line[3..];continue;}
+            if(!code&&line.StartsWith("# ",StringComparison.Ordinal))continue;
+            body.AppendLine(line);
+        }
+        Flush();return list.ToArray();
+    }
+    private static readonly Regex InlineTokens=new(@"\[([^\]\r\n]+)\]\(([^\s)]+)\)|`([^`\r\n]+)`|\*\*([^*\r\n]+)\*\*",RegexOptions.CultureInvariant);
+    private static bool SafeLink(string url)=>url.StartsWith("/",StringComparison.Ordinal)&&!url.StartsWith("//",StringComparison.Ordinal)&&!url.Contains('\\')||
+        Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.Host=="github.com";
+    private static string Inline(string value)
+    {
+        var b=new StringBuilder();int last=0;
+        foreach(Match m in InlineTokens.Matches(value)){
+            b.Append(E(value[last..m.Index]));
+            if(m.Groups[1].Success&&SafeLink(m.Groups[2].Value))
+                b.Append("<a href=\"").Append(E(m.Groups[2].Value)).Append("\">").Append(E(m.Groups[1].Value)).Append("</a>");
+            else if(m.Groups[3].Success)b.Append("<code>").Append(E(m.Groups[3].Value)).Append("</code>");
+            else if(m.Groups[4].Success)b.Append("<strong>").Append(E(m.Groups[4].Value)).Append("</strong>");
+            else b.Append(E(m.Value));
+            last=m.Index+m.Length;
+        }
+        return b.Append(E(value[last..])).ToString();
+    }
+    // A deliberately small Markdown subset used by the bundled guides; raw HTML is escaped.
+    public static string RenderMarkdown(string markdown)
+    {
+        var b=new StringBuilder();var para=new List<string>();string? list=null;bool code=false;
+        void Paragraph(){if(para.Count==0)return;b.Append("<p>").Append(Inline(string.Join(" ",para))).Append("</p>");para.Clear();}
+        void CloseList(){if(list is null)return;b.Append("</").Append(list).Append('>');list=null;}
+        foreach(var line in Lines(markdown)){
+            if(line.StartsWith("```",StringComparison.Ordinal)){Paragraph();CloseList();b.Append(code?"</code></pre>":"<pre><code>");code=!code;continue;}
+            if(code){b.Append(E(line)).Append('\n');continue;}
+            if(string.IsNullOrWhiteSpace(line)){Paragraph();CloseList();continue;}
+            if(line.StartsWith("<!-- preview:",StringComparison.Ordinal)&&line.EndsWith(" -->",StringComparison.Ordinal)){
+                Paragraph();CloseList();b.Append(Preview(line[13..^4]));continue;
+            }
+            if(line.StartsWith("### ",StringComparison.Ordinal)){Paragraph();CloseList();b.Append("<h3>").Append(Inline(line[4..])).Append("</h3>");continue;}
+            var ordered=Regex.Match(line,@"^\d+\. ");
+            var kind=line.StartsWith("- ",StringComparison.Ordinal)?"ul":ordered.Success?"ol":null;
+            if(kind is not null){
+                Paragraph();if(list!=kind){CloseList();list=kind;b.Append('<').Append(kind).Append('>');}
+                var content=line[(kind=="ul"?2:ordered.Length)..];b.Append("<li>").Append(Inline(content)).Append("</li>");continue;
+            }
+            CloseList();para.Add(line);
+        }
+        if(code)b.Append("</code></pre>");
+        Paragraph();CloseList();return b.ToString();
+    }
+    private static string Preview(string key)
+    {
+        var (title,description,buttons)=key switch{
+            "home"=>("🌴 OazaBot","Wybierz interesującą Cię funkcję.",new[]{"Biblioteczka","Przypomnienia","Klub książki","Odkrywaj Oazę","Prywatność","Zamknij"}),
+            "library"=>("📚 Biblioteczka","Przeczytane: 12 • Czytam: 2 • Planowane: 18",new[]{"Dodaj z katalogu","Przeglądaj książki","Losuj z TBR","Pick My Next Read"}),
+            "discovery"=>("🌴 Odkrywaj Oazę","Twoje lektury w Oazie • miejsca na Oazie",new[]{"Mój profil","Dyskusje do moich lektur","Miejsca na Oazie","Wspólne lektury","Statystyki Oazy","Wydarzenia czytelnicze"}),
+            "settings"=>("⚙️ Opcjonalne funkcje","Wybierz kategorię.",OptionSections.All.Select(x=>x.Label).ToArray()),
+            _=>("", "",Array.Empty<string>())
+        };
+        if(buttons.Length==0)return "";
+        return "<figure class=\"preview\"><div class=\"mock\"><div class=\"mock-head\"><span class=\"avatar\" aria-hidden=\"true\">🌴</span><strong>OazaBot</strong><small>APP</small></div><div class=\"mock-card\"><h3>"+E(title)+"</h3><p>"+E(description)+"</p><div class=\"mock-actions\">"+string.Join("",buttons.Select(x=>"<span>"+E(x)+"</span>"))+"</div></div></div><figcaption>Schemat poglądowy na podstawie kodu; nie jest zrzutem ekranu Discorda. Przykładowe dane, przyciski nie są aktywne. Widoczność zależy od konfiguracji.</figcaption></figure>";
+    }
+    private static string Link(string slug,string label)=>"<a href=\"/docs/"+E(slug)+"\">"+E(label)+"</a>";
+    private static string Settings()
+    {
+        var b=new StringBuilder("<h1>Referencja ustawień</h1><p>Aktualne definicje z kodu aplikacji, nie konfiguracja konkretnego serwera. Wszystkie wartości są wartościami domyślnymi dla nowej konfiguracji.</p>");
+        var defaults=new ClubOptions();
+        foreach(var category in OptionSections.All){
+            b.Append("<h2>").Append(E(category.Label)).Append("</h2><dl class=\"settings\">");
+            foreach(var option in ClubOptions.Definitions.Where(x=>category.Options.Contains(x.Option)))
+                b.Append("<dt>").Append(E(option.Label)).Append("</dt><dd>").Append(E(defaults.Label(option))).Append(option.Numeric?" (0–"+option.Maximum+")":"").Append("</dd>");
+            b.Append("</dl>");
+        }
+        b.Append("<h2>Integracje</h2><p>Wskaż istniejące kanały i role. Samo przypisanie nie publikuje wiadomości.</p><dl class=\"settings\">");
+        foreach(var x in ServerIntegrationRules.Definitions){
+            var kind=x.Kind switch{IntegrationKind.Text=>"Kanał tekstowy",IntegrationKind.Forum=>"Forum",IntegrationKind.Voice=>"Kanał głosowy",IntegrationKind.Role=>"Rola",_=>"—"};
+            b.Append("<dt>").Append(E(x.Label)).Append("</dt><dd>").Append(E(kind)).Append("</dd>");
+        }
+        return b.Append("</dl>").ToString();
+    }
+    private static string Search(string raw)
+    {
+        var q=raw.Trim();if(q.Length>100)q=q[..100];var words=q.Split(' ',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        var b=new StringBuilder("<h1>Wyszukiwanie w instrukcjach</h1><p>Wyniki dla: <strong>"+E(q)+"</strong></p><div class=\"results\">");int count=0;
+        if(words.Length>0){
+            foreach(var g in Guides)foreach(var s in Sections(Documents.Value[g.Slug])){
+                if(!words.All(w=>(g.Label+" "+s.Heading+" "+s.Source).Contains(w,StringComparison.OrdinalIgnoreCase)))continue;
+                count++;b.Append("<a class=\"result\" href=\"/docs/").Append(g.Slug).Append('#').Append(s.Id).Append("\"><small>").Append(E(g.Label)).Append("</small><strong>").Append(E(s.Heading)).Append("</strong></a>");
+            }
+            foreach(var x in ClubOptions.Definitions){
+                if(!words.All(w=>x.Label.Contains(w,StringComparison.OrdinalIgnoreCase)))continue;
+                count++;b.Append("<a class=\"result\" href=\"/docs/settings\"><small>Ustawienia</small><strong>").Append(E(x.Label)).Append("</strong></a>");
+            }
+            foreach(var x in ServerIntegrationRules.Definitions){
+                if(!words.All(w=>x.Label.Contains(w,StringComparison.OrdinalIgnoreCase)))continue;
+                count++;b.Append("<a class=\"result\" href=\"/docs/settings\"><small>Integracje</small><strong>").Append(E(x.Label)).Append("</strong></a>");
+            }
+        }
+        if(count==0)b.Append("<p>Brak wyników. Spróbuj krótszego hasła albo wybierz przewodnik.</p>");
+        return b.Append("</div>").ToString();
+    }
+    public static string? Render(string slug,string? query=null)
+    {
+        string title,content,toc="";
+        if(slug=="index"){
+            title="Dokumentacja OazaBot";content="<div class=\"hero\"><p class=\"eyebrow\">OAZA CZYTELNIKÓW · DROGA DO 1.0</p><h1>OazaBot, krok po kroku.</h1><p>Znajdź swoją następną lekturę, odkrywaj dyskusje i prowadź klub. Wybierz przewodnik dopasowany do Twojej roli.</p></div><div class=\"cards\">"+
+                string.Join("",Guides.Select(g=>"<a class=\"tile\" href=\"/docs/"+g.Slug+"\"><h2>"+E(g.Label)+"</h2><p>"+E(g.Summary)+"</p><span>Czytaj przewodnik →</span></a>"))+
+                "<a class=\"tile\" href=\"/docs/settings\"><h2>Ustawienia i integracje</h2><p>Pełny wykaz opcji oraz rodzajów kanałów.</p><span>Otwórz referencję →</span></a></div><p class=\"note\">Zakres wersji 1.0 zaimplementowany. Testy na żywym Discordzie i aktualne zrzuty ekranów pozostają bramką przed wydaniem.</p>";
+        }else if(slug=="search"){title="Szukaj";content=Search(query??"");}
+        else if(slug=="settings"){title="Ustawienia";content=Settings();}
+        else{
+            var guide=Guides.SingleOrDefault(x=>x.Slug==slug);if(guide is null)return null;
+            title=guide.Label;var sections=Sections(Documents.Value[slug]);
+            content="<h1>"+E(title)+"</h1>"+string.Join("",sections.Select(s=>"<section id=\""+s.Id+"\"><h2>"+E(s.Heading)+"</h2>"+RenderMarkdown(s.Source)+"</section>"));
+            toc="<aside class=\"toc\"><details open><summary>Na tej stronie</summary>"+string.Join("",sections.Select(s=>"<a href=\"#"+s.Id+"\">"+E(s.Heading)+"</a>"))+"</details></aside>";
+        }
+        var nav="<a href=\"/docs\">Start</a>"+string.Join("",Guides.Select(g=>Link(g.Slug,g.Label)))+Link("settings","Ustawienia i integracje");
+        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+E(title)+" · OazaBot</title><style>"+Css+"</style></head><body><a class=\"skip\" href=\"#main\">Przejdź do treści</a><header><a class=\"brand\" href=\"/\">🌴 OazaBot</a><form action=\"/docs/search\" method=\"get\" role=\"search\"><label for=\"q\" class=\"sr\">Szukaj w dokumentacji</label><input id=\"q\" name=\"q\" maxlength=\"100\" placeholder=\"Szukaj w dokumentacji…\" value=\""+E(query is {Length:>100}?query[..100]:query)+"\"><button type=\"submit\">Szukaj</button></form></header><div class=\"layout\"><nav aria-label=\"Dokumentacja\">"+nav+"</nav><main id=\"main\">"+toc+content+"</main></div><footer>Oaza Czytelników · <a href=\"/admin\">Panel operatora</a> · <a href=\"/health/ready\">Gotowość usługi</a></footer></body></html>";
+    }
+    public static void Map(WebApplication app)
+    {
+        IResult Page(HttpContext c,string slug)
+        {
+            var html=Render(slug,slug=="search"?c.Request.Query["q"].ToString():null);
+            if(html is null)return Results.NotFound();
+            c.Response.Headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+            c.Response.Headers["X-Content-Type-Options"]="nosniff";
+            c.Response.Headers["Referrer-Policy"]="no-referrer";
+            return Results.Content(html,"text/html; charset=utf-8",Encoding.UTF8);
+        }
+        app.MapGet("/",(HttpContext c)=>Page(c,"index"));
+        app.MapGet("/docs",(HttpContext c)=>Page(c,"index"));
+        app.MapGet("/docs/{slug}",(HttpContext c,string slug)=>Page(c,slug));
+    }
+    private const string Css="""
+        :root{color-scheme:light dark;--bg:#f4f3ed;--surface:#fffefa;--ink:#172b29;--muted:#52635d;--line:#d5ded6;--accent:#17694f;--gold:#ab7735;--soft:#e7f2e9}
+        @media(prefers-color-scheme:dark){:root{--bg:#141d20;--surface:#1d292b;--ink:#edf3e9;--muted:#b4c5bd;--line:#354847;--accent:#91dfbb;--gold:#ebc17d;--soft:#233d36}}
+        *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:var(--accent);text-underline-offset:.2em}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+        header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem max(1.2rem,calc((100vw - 1200px)/2));background:var(--surface);border-bottom:1px solid var(--line)}.brand{font-size:1.35rem;font-weight:800;white-space:nowrap;text-decoration:none;color:var(--ink)}form{display:flex;gap:.45rem;max-width:100%;margin:0}input,button{font:inherit;border:1px solid var(--line);border-radius:.5rem;padding:.55rem .75rem}input{width:clamp(10rem,30vw,24rem);background:var(--bg);color:var(--ink)}button{background:var(--accent);color:var(--bg);font-weight:700;cursor:pointer}.sr,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.skip:focus{display:block;padding:.5rem}
+        .layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:2.5rem;max-width:1200px;margin:auto;padding:2rem 1.2rem 3rem}nav{align-self:start;border-left:2px solid var(--line);padding-left:1rem;position:sticky;top:1rem}nav a,.toc a{display:block;padding:.45rem 0;text-decoration:none;font-weight:600;line-height:1.35}nav a:hover,.toc a:hover{text-decoration:underline}main{min-width:0;max-width:880px}h1,h2,h3{line-height:1.25;letter-spacing:-.025em}h1{font-size:clamp(2rem,4vw,3rem);margin:.2em 0 .65em}h2{font-size:1.5rem;margin:2.1rem 0 .75rem}h3{font-size:1.13rem}section{scroll-margin-top:1rem}p,li{max-width:80ch}li+li{margin-top:.45rem}ul,ol{padding-left:1.5rem}
+        .hero{border-bottom:1px solid var(--line);padding-bottom:1.5rem}.eyebrow{letter-spacing:.13em;font-size:.73rem;font-weight:800;color:var(--gold)}.hero p:not(.eyebrow){font-size:1.13rem;color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.5rem 0}.tile,.result{display:block;background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:1.2rem;text-decoration:none;color:var(--ink)}.tile h2{margin:0;font-size:1.3rem}.tile p{color:var(--muted)}.tile span{color:var(--accent);font-weight:700}.tile:hover,.result:hover{border-color:var(--accent)}.note{border-left:3px solid var(--gold);padding:.75rem 1rem;background:var(--surface)}.toc{background:var(--surface);padding:1rem 1.3rem;border:1px solid var(--line);border-radius:.65rem;margin-bottom:1.5rem}.toc summary{font-weight:700;cursor:pointer}.toc a{font-size:.92rem}.results{display:grid;gap:.6rem}.result small,.result strong{display:block}.result small{color:var(--muted)}code,pre{font-family:ui-monospace,Consolas,monospace;font-size:.9em}code{overflow-wrap:anywhere;background:var(--soft);border-radius:.25rem;padding:.1em .2em}pre{overflow:auto;background:var(--surface);border:1px solid var(--line);padding:1rem;border-radius:.5rem}pre code{padding:0;background:none;overflow-wrap:normal}.settings{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);margin:0;border-top:1px solid var(--line)}.settings dt,.settings dd{margin:0;padding:.65rem .5rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.settings dd{color:var(--muted)}
+        .preview{max-width:640px;margin:1.5rem 0}.mock{background:#282b31;color:#f1f2f4;border-radius:.8rem;padding:1rem}.mock-head{display:flex;gap:.5rem;align-items:center}.avatar{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:#405b51}.mock-head small{font-size:.65rem;background:#5865f2;padding:0 .25rem;border-radius:.15rem}.mock-card{margin:.75rem 0 0 2.5rem;border-left:4px solid #d6a34a;padding:.7rem 1rem;background:#202328;border-radius:.35rem}.mock-card h3{margin:0;font-size:1.1rem}.mock-actions{display:flex;flex-wrap:wrap;gap:.4rem}.mock-actions span{padding:.35rem .65rem;background:#454b55;border-radius:.25rem;font-size:.82rem}.preview figcaption{font-size:.82rem;color:var(--muted);padding:.55rem 0}footer{border-top:1px solid var(--line);padding:1.5rem;text-align:center;color:var(--muted);font-size:.9rem}
+        @media(max-width:720px){header{flex-wrap:wrap;padding:1rem}form{width:100%}input{min-width:0;flex:1;width:auto}.layout{grid-template-columns:1fr;gap:1rem;padding:1rem}nav{position:static;display:flex;gap:.35rem .9rem;flex-wrap:wrap;border-left:none;border-bottom:1px solid var(--line);padding:0 0 .7rem}nav a{font-size:.9rem}.cards{grid-template-columns:1fr}.mock-card{margin-left:0}.settings{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+        """;
+}

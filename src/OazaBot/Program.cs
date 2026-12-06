@@ -57,7 +57,7 @@ if(privateRoot is not null){
 }
 var app = builder.Build();
 OperatorDashboard.Map(app);
-app.MapGet("/", () => Results.Text("OazaBot"));
+DocumentationSite.Map(app);
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
 app.MapGet("/health/ready", async (DiscordSocketClient client, GuildRuntimeRegistry registry,CancellationToken ct) =>{
     using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(4));
