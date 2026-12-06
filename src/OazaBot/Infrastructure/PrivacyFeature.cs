@@ -53,7 +53,8 @@ public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,Lib
         var pending=erasure?.Pending(u.Id)==true;
         var b=PanelRows.Create().WithButton("Pobierz moje dane",Id(u.Id,"export"),disabled:pending,row:0).WithButton("Ustawienia prywatności",$"social:{u.Id}:privacysettings",disabled:pending,row:0);
         b.WithButton("Usuń wybrane dane",Id(u.Id,"selected"),ButtonStyle.Danger,disabled:erasure?.Enabled!=true,row:1).WithButton("Usuń wszystkie dane",Id(u.Id,"all"),ButtonStyle.Danger,disabled:erasure?.Enabled!=true,row:1);
-        b.WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",$"panel:{u.Id}:close:x",ButtonStyle.Secondary,row:4);
+        if(FeatureDependencies.Home(store.ReadAccess(),store.ReadIntegrations(),u))b.WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4);
+        b.WithButton("Zamknij",$"panel:{u.Id}:close:x",ButtonStyle.Secondary,row:4);
         var text="Eksport i usuwanie dotyczą wyłącznie Twoich danych na tym serwerze. Usunięcie biblioteczki usuwa również kopie książek w bingo. Pełne usunięcie anuluje także Twoje przypomnienia grupowe. Wspólne grupy mogą przejść na innych uczestników; historia klubu zachowuje zbiorcze wyniki. Starsze wiadomości Discorda i kopie zapasowe nie znikają natychmiast. Minimalne identyfikatory pozostają w zabezpieczonym rejestrze usunięć.";
         if(erasure?.Enabled!=true)text+="\n\nUsuwanie jest chwilowo niedostępne — skontaktuj się z operatorem.";
         if(pending)text+="\n\nPoprzednie usunięcie wymaga ponowienia. Ponów je lub skontaktuj się z operatorem.";

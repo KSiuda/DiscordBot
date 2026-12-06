@@ -141,7 +141,8 @@ public static class OperatorDashboard
                 body.Append("</div><h2>Opcjonalne funkcje</h2><div class=\"grid\">");
                 foreach(var option in ClubOptions.Definitions){
                     var value=settings.Club.Value(option.Option);
-                    body.Append("<section><h2>").Append(E(option.Label)).Append("</h2><form method=\"post\" action=\"/admin/integrations\">").Append(Token(c,csrf))
+                    var status=FeatureDependencies.OptionStatus(g.Store.ReadAccess(),settings,option.Option,(slot,id)=>ServerIntegrationService.Inspect(guild,slot,id).Ready);
+                    body.Append("<section><h2>").Append(E(option.Label)).Append("</h2><p>").Append(E(status)).Append("</p><p>Wymagania: ").Append(E(FeatureDependencies.RequirementText(option.Option))).Append("</p><form method=\"post\" action=\"/admin/integrations\">").Append(Token(c,csrf))
                         .Append("<input type=\"hidden\" name=\"guild\" value=\"").Append(E(guild.Id)).Append("\"><input type=\"hidden\" name=\"slot\" value=\"option:").Append(E(option.Option)).Append("\">");
                     if(option.Numeric)body.Append("<input type=\"number\" name=\"target\" min=\"0\" max=\"").Append(option.Maximum).Append("\" required value=\"").Append(E(value)).Append("\">");
                     else body.Append("<select name=\"target\"><option value=\"1\"").Append(value=="1"?" selected":"").Append(">Włączone</option><option value=\"0\"").Append(value=="0"?" selected":"").Append(">Wyłączone</option></select>");

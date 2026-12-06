@@ -50,6 +50,10 @@ public static class FeatureAccessService
     {
         var rule=policy.Rule(feature);
         if(rule.Mode==AccessMode.Disabled)return new(false,"Funkcja wyłączona dla wszystkich.");
+        foreach(var parent in FeatureDependencies.Parents(feature)){
+            var required=Evaluate(policy,parent,roles,admin);
+            if(!required.Allowed)return new(false,"Wymagana funkcja: "+Label(parent)+". "+required.Message);
+        }
         if(admin)return new(true,"");
         return rule.Mode switch{
             AccessMode.Everyone when feature!=Feature.BookClub=>new(true,""),

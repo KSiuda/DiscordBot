@@ -10,6 +10,10 @@ OazaBot uzupełnia istniejące kanały i aktywności, nie wymaga przebudowy serw
 4. Przypisana rola organizatora pozwala zarządzać wybranymi operacjami klubu, jeśli ma dostęp do modułu. Nie daje prawa do ogólnej administracji ani wszystkich publicznych publikacji.
 5. Testuj z perspektywy zwykłego czytelnika, organizatora i administratora. Starsze kontrolki muszą respektować aktualne reguły.
 
+Buddy Read, Bingo, Wyzwania i Losuj z TBR wymagają również Biblioteczki. Użytkownik musi spełniać oba zestawy reguł; role mogą być różne. Wyłączenie Biblioteczki blokuje te moduły także administratorowi, bez zmieniania ich ustawień lub usuwania danych. Panel pokazuje dostęp skonfigurowany, efektywny i wymagania.
+
+Komendy modułów całkowicie niedostępnych nie są rejestrowane. Jeśli wszystkie funkcje czytelnicze są wyłączone i nie ma aktywnych niezależnych sekcji, /oaza, /pomoc i /spolecznosc znikają. /administracja, /autothread, /uprawnienia i /pytaniednia pozostają administracyjne; /prywatnosc i /moje-dane pozostają dla wszystkich. Lista komend jest synchronizowana przy zmianie planu co około 15 sekund (Discord może odświeżać klienta później). Komendy tylko dla administracji używają Manage Server. Własne role nie mogą być automatycznie odwzorowane przez sam token bota: ustaw widoczność w Integracjach Discorda ręcznie, a bot zawsze weryfikuje dostęp podczas wykonania. Usunięcie komendy i ponowne utworzenie może wymagać ponownego ustawienia jej natywnych uprawnień.
+
 ## Integracje z istniejącymi kanałami
 
 W /administracja → Integracje wybierz właściwy slot i istniejący kanał lub rolę. Bot sprawdza typ i podstawowe uprawnienia. Nie tworzy kanałów ani nie publikuje przy samym przypisaniu.
@@ -27,7 +31,7 @@ W Integracje → Opcjonalne funkcje wybierz jedną z sześciu kategorii. Ustawie
 
 <!-- preview:settings -->
 
-Pełny aktualny wykaz przełączników, wartości domyślnych i integracji znajduje się w [referencji ustawień](/docs/settings). Jest generowany z kodu aplikacji.
+Panel pokazuje także stan zablokowany lub niekompletny na podstawie wymaganych modułów, opcji i kanałów. Skonfigurowane nie oznacza, że istnieje już konkretna lektura, wydarzenie, powiązany post czy zgoda. Pełny aktualny wykaz przełączników, wartości domyślnych, wymagań i integracji znajduje się w [referencji ustawień](/docs/settings). Jest generowany z kodu aplikacji.
 
 ### Przykładowe konfiguracje
 

@@ -86,9 +86,9 @@ public sealed partial class SocialFeature
     private async Task ReadingEventHome(SocketInteraction i,SocketGuildUser u)
     {
         var d=store.Read(x=>x);var b=Back(u);
-        if(d.Integrations.Club.ReadingSessions)b.WithButton("Czytanki",Id(u,"sessions.0"),row:0);
-        if(d.Integrations.Club.JournalSharing&&Can(u,d.Access,Feature.Library))b.WithButton("Dziennik czytelniczy",Id(u,"journal"),row:0);
-        if(d.Integrations.Club.ReadingChronicle)b.WithButton("Kronika Oazy",Id(u,"chronicle.month"),row:1);
+        if(SessionChannels(u,d.Integrations))b.WithButton("Czytanki",Id(u,"sessions.0"),row:0);
+        if(FeatureDependencies.Journal(d.Access,d.Integrations,((IGuildUser)u).RoleIds,Admin(u),(slot,id)=>FeatureDependencies.Visible(u,slot,id)))b.WithButton("Dziennik czytelniczy",Id(u,"journal"),row:0);
+        if(FeatureDependencies.Chronicle(d.Access,d.Integrations,((IGuildUser)u).RoleIds,Admin(u),(slot,id)=>FeatureDependencies.Visible(u,slot,id)))b.WithButton("Kronika Oazy",Id(u,"chronicle.month"),row:1);
         await Show(i,"📚 Wydarzenia czytelnicze","Harmonogram wspólnych lektur, dobrowolne wpisy do dziennika i podsumowania Oazy. Dostęp zależy od konfiguracji i uprawnień.",b);
     }
     private async Task ReadingSessions(SocketInteraction i,SocketGuildUser u,int page)
@@ -218,7 +218,7 @@ public sealed partial class SocialFeature
     }
     private async Task Chronicle(SocketInteraction i,SocketGuildUser u,string period)
     {
-        var d=store.ReadSocial(x=>x);if(!d.Integrations.Club.ReadingChronicle)throw new ArgumentException("Kronika jest wyłączona.");
+        var d=store.ReadSocial(x=>x);if(!FeatureDependencies.Chronicle(d.Access,d.Integrations,((IGuildUser)u).RoleIds,Admin(u),(slot,id)=>FeatureDependencies.Visible(u,slot,id)))throw new ArgumentException("Kronika jest wyłączona lub brak dostępnych źródeł.");
         var month=new DateOnly(Today.Year,Today.Month,1);
         var start=period switch{"month"=>month,"previous"=>month.AddMonths(-1),_=>throw new ArgumentException("Nieznany okres.")};
         var end=start.AddMonths(1).AddDays(-1);if(end>Today)end=Today;
