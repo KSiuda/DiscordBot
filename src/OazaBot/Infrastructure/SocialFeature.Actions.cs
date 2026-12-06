@@ -80,11 +80,11 @@ public sealed partial class SocialFeature
                 case "buddyselect":await BuddyDetail(c,u,Num(v));break;
                 case "buddyjoin":case "buddyleave":{
                     int id=Num(a[1]);var g=store.ReadSocial(d=>SocialRules.Buddy(d.Social,id));Channel(u,g.Channel);
-                    await store.ChangeSocialAsync(d=>{if(a[0]=="buddyjoin")SocialRules.JoinBuddy(d.Social,id,u.Id);else d.Social.BuddyMembers.RemoveAll(x=>x.Group==id&&x.User==u.Id);return true;});await BuddyDetail(c,u,id);break;}
+                    await store.ChangeSocialAsync(d=>{FeatureAccessService.Require(d.Access,Feature.BuddyRead,(IGuildUser)u);if(a[0]=="buddyjoin")SocialRules.JoinBuddy(d.Social,id,u.Id);else d.Social.BuddyMembers.RemoveAll(x=>x.Group==id&&x.User==u.Id);return true;});await BuddyDetail(c,u,id);break;}
                 case "buddyprogress":{
                     int id=Num(a[1]);Channel(u,store.ReadSocial(d=>SocialRules.Buddy(d.Social,id)).Channel);var b=Back(u,"buddy");Select(b,u,"progressvalue."+id,"Postęp",Enumerable.Range(0,21).Select(n=>($"{n*5}%",(n*5).ToString(),(string?)null)));
                     await Show(c,"Postęp lektury","Wybierz procent ukończenia. Pozostali uczestnicy zobaczą tę wartość.",b);break;}
-                case "progressvalue":{int id=Num(a[1]);Channel(u,store.ReadSocial(d=>SocialRules.Buddy(d.Social,id)).Channel);await store.ChangeSocialAsync(d=>{SocialRules.SetProgress(d.Social,id,u.Id,Num(v));return true;});await BuddyDetail(c,u,id);break;}
+                case "progressvalue":{int id=Num(a[1]);Channel(u,store.ReadSocial(d=>SocialRules.Buddy(d.Social,id)).Channel);await store.ChangeSocialAsync(d=>{FeatureAccessService.Require(d.Access,Feature.BuddyRead,(IGuildUser)u);SocialRules.SetProgress(d.Social,id,u.Id,Num(v));return true;});await BuddyDetail(c,u,id);break;}
                 case "buddythread":await CreateThread(c,u,Num(a[1]));break;
                 case "boardtemplates":await BingoTemplates(c,u);break;
                 case "bingofilter":await Boards(c,u,0,v);break;
@@ -101,7 +101,7 @@ public sealed partial class SocialFeature
                 case "challengefilter":await Challenges(c,u,0,v);break;
                 case "challengefilterpage":await Challenges(c,u,Num(a[2]),a[1]);break;
                 case "challengeselect":await ChallengeDetail(c,u,Num(v));break;
-                case "challengejoin":case "challengeleave":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{if(a[0]=="challengejoin")SocialRules.JoinChallenge(d.Social,id,u.Id,Today);else{var ch=SocialRules.Challenge(d.Social,id,u.Id);if(!ch.Group)throw new ArgumentException("To prywatne wyzwanie.");d.Social.ChallengeMembers.RemoveAll(x=>x.Challenge==id&&x.User==u.Id);}return true;});await ChallengeDetail(c,u,id);break;}
+                case "challengejoin":case "challengeleave":{int id=Num(a[1]);await store.ChangeSocialAsync(d=>{FeatureAccessService.Require(d.Access,Feature.Challenges,(IGuildUser)u);if(a[0]=="challengejoin")SocialRules.JoinChallenge(d.Social,id,u.Id,Today);else{var ch=SocialRules.Challenge(d.Social,id,u.Id);if(!ch.Group)throw new ArgumentException("To prywatne wyzwanie.");d.Social.ChallengeMembers.RemoveAll(x=>x.Challenge==id&&x.User==u.Id);}return true;});await ChallengeDetail(c,u,id);break;}
                 case "stat":await Stats(c,u,a[1]);break;
                 case "trendsmenu":await ReadingTrendsMenu(c,u);break;
                 case "trends":await ReadingTrends(c,u,a[1]);break;
@@ -147,7 +147,7 @@ public sealed partial class SocialFeature
                 case "contestfilter":await Contests(c,u,v,0);break;
                 case "contestpage":await Contests(c,u,a[1],Num(a[2]));break;
                 case "contestselect":await ContestDetail(c,u,v);break;
-                case "contestrem":{FeatureAccessService.Require(store.ReadAccess(),Feature.Reminders,(IGuildUser)u);var f=await contests.GetAsync();var contest=f.Entries.FirstOrDefault(x=>x.Id==a[1])??throw new ArgumentException("Konkurs niedostępny.");int days=Num(v);if(days is not(1 or 3 or 7))throw new ArgumentException("Nieprawidłowy termin.");var local=contest.Deadline.AddDays(-days).ToDateTime(new TimeOnly(9,0));var zone=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");var due=new DateTimeOffset(local,zone.GetUtcOffset(local));if(due<=DateTimeOffset.UtcNow)throw new ArgumentException("Ten termin przypomnienia już minął.");await store.ChangeAsync(d=>{var message="Konkurs: "+contest.Title+" • termin "+Day(contest.Deadline);if(d.Reminders.Any(r=>r.Owner==u.Id&&r.Channel==0&&r.Due==due&&r.Text==message))return 0;return CommunityRules.AddReminder(d,u.Id,0,due,message);});await Show(c,"🔔 Przypomnienie ustawione",$"Otrzymasz DM <t:{due.ToUnixTimeSeconds()}:F>.",Back(u,"contest"));break;}
+                case "contestrem":{FeatureAccessService.Require(store.ReadAccess(),Feature.Reminders,(IGuildUser)u);var f=await contests.GetAsync();var contest=f.Entries.FirstOrDefault(x=>x.Id==a[1])??throw new ArgumentException("Konkurs niedostępny.");int days=Num(v);if(days is not(1 or 3 or 7))throw new ArgumentException("Nieprawidłowy termin.");var local=contest.Deadline.AddDays(-days).ToDateTime(new TimeOnly(9,0));var zone=TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");var due=new DateTimeOffset(local,zone.GetUtcOffset(local));if(due<=DateTimeOffset.UtcNow)throw new ArgumentException("Ten termin przypomnienia już minął.");await store.ChangeAsync(d=>{FeatureAccessService.Require(d.Access,Feature.LiteraryContests,(IGuildUser)u);FeatureAccessService.Require(d.Access,Feature.Reminders,(IGuildUser)u);var message="Konkurs: "+contest.Title+" • termin "+Day(contest.Deadline);if(d.Reminders.Any(r=>r.Owner==u.Id&&r.Channel==0&&r.Due==due&&r.Text==message))return 0;return CommunityRules.AddReminder(d,u.Id,0,due,message);});await Show(c,"🔔 Przypomnienie ustawione",$"Otrzymasz DM <t:{due.ToUnixTimeSeconds()}:F>.",Back(u,"contest"));break;}
                 case "confirm":await Show(c,"Potwierdź","Zakończyć? Uczestnicy nie będą mogli dodawać nowych wpisów.",Back(u).WithButton("Zakończ",Id(u,"confirmed."+a[1]+"."+a[2]),ButtonStyle.Danger));break;
                 case "confirmed":await Close(c,u,a[1],Num(a[2]));break;
                 default:throw new ArgumentException("Nieznana operacja.");

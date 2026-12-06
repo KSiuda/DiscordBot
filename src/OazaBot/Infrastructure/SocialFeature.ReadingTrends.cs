@@ -47,7 +47,7 @@ public sealed partial class SocialFeature
     private readonly SemaphoreSlim _trendGate=new(1,1);
     private HashSet<ulong> TrendOwners(SocketGuildUser viewer,CommunityData d)
         =>ReadingTrendRules.Owners(d.Integrations.Club,d.Social,id=>viewer.Guild.GetUser(id) is {} member&&!member.IsBot&&
-            FeatureAccessService.Evaluate(d.Access,Feature.CommunityStatistics,(IGuildUser)member).Allowed);
+            FeatureAccessService.Evaluate(d.Access,Feature.CommunityStatistics,(IGuildUser)member).Allowed&&FeatureAccessService.Evaluate(d.Access,Feature.Library,(IGuildUser)member).Allowed);
     private async Task ReadingTrendsMenu(SocketInteraction i,SocketGuildUser u)
     {
         var p=store.ReadProfile(u.Id);

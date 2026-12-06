@@ -4,7 +4,7 @@ OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja n
 
 ## Architektura
 
-.NET 10, ASP.NET Core, Discord.Net 3.20.2, EF Core/Npgsql 10.0.3. Jeden proces obsługuje gateway Discord, prywatne panele, harmonogramy, katalogi i małą aplikację HTTP. Nie używa Message Content Intent; rejestruje komendy aplikacji na jawnie skonfigurowanych serwerach.
+.NET 10, ASP.NET Core, Discord.Net 3.20.2, EF Core/Npgsql 10.0.3. Jeden proces obsługuje gateway Discord, prywatne panele, harmonogramy, katalogi i małą aplikację HTTP. Nie używa Message Content Intent; rejestruje komendy aplikacji na jawnie skonfigurowanych serwerach. FeatureDependencies centralizuje pełne zależności modułów i opis warunków konfiguracji, a FeatureAccessService wymaga wszystkich reguł nadrzędnych przy operacji. Plan komend jest przeliczany co około 15 sekund i synchronizowany tylko przy zmianie zestawu/audience lub ponownym połączeniu; porównanie nie zawiera danych użytkowników. Awaria synchronizacji nie znosi sprawdzania dostępu w handlerach. Natywne per-role uprawnienia Discorda pozostają w gestii administratora; usunięcie i odtworzenie komendy może wymagać ponownego ustawienia jej override.
 
 - GuildRuntimeRegistry: oddzielny zakres konfiguracji, magazynu, paneli i harmonogramów dla każdego serwera. Maks. dziesięć jawnie dopuszczonych serwerów; nie jest to publiczny onboarding.
 - CommunityStore: serializowane transakcje stanu per serwer, migawki i fencing rewizji PostgreSQL. LibraryRepository: asynchroniczne transakcje per właściciel, klucz scope/owner/id, liczniki zachowujące high-water.
