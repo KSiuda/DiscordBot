@@ -1,0 +1,37 @@
+# Automatyczne wątki i automatyzacje
+
+Konfiguruj wątki, pytanie dnia i przypomnienia grupowe.
+
+## Wymagania
+
+Manage Server; uprawnienia bota na wybranych kanałach. Przypomnienia grupowe wymagają także włączonego modułu Przypomnienia.
+
+## Komendy
+
+/administracja, /autothread, /pytaniednia.
+
+## Jak korzystać
+
+1. Otwórz /administracja → Automatyczne wątki.
+2. Wybierz testowy kanał tekstowy i włącz obsługę.
+3. Ustaw nazwę, powitanie i czas archiwizacji.
+4. Wyślij zwykłą wiadomość z konta użytkownika, sprawdź wątek i powitanie.
+5. Wyślij odpowiedź lub wiadomość wewnątrz wątku: nowy wątek nie powinien powstać.
+
+Automatyczne wątki: /administracja → Automatyczne wątki lub /autothread. Wybierz kanał, włącz, ustaw nazwę, powitanie i archiwizację (60, 1440, 4320, 10080 minut). Szablony mogą używać {user} oraz {channel}. Bot pomija wiadomości botów, webhooki, odpowiedzi i wiadomości wewnątrz wątku.
+
+Pytanie dnia: dodaj pulę pytań, ustaw kanał i godzinę, sprawdź publikację; wyłącz harmonogram, gdy niepotrzebny.
+
+Przypomnienia grupowe: /administracja → Przypomnienia grupowe, wybierz kanał, treść, termin i cykl. Nie dają prawa do przeglądania cudzych prywatnych przypomnień.
+
+Konkursy: /konkursy, ustaw kanał i filtr powiadomień. Bot informuje o nowych otwartych naborach, nie odtwarza całej listy. Zawsze odsyłaj do regulaminu organizatora.
+
+## Dla administratora
+
+Zobacz [scenariusze konfiguracji](/docs/recipes). Ustaw tylko kanały, które mają być obsługiwane.
+
+## Najczęstsze problemy
+
+Brak wątku: sprawdź konfigurację, Create Public Threads i rodzaj wiadomości.
+
+Zobacz [pierwsze kroki](/docs/start), [komendy](/docs/commands), [ustawienia](/docs/settings) i [FAQ](/docs/faq).

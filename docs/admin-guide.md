@@ -2,6 +2,8 @@
 
 OazaBot uzupełnia istniejące kanały i aktywności, nie wymaga przebudowy serwera. Zacznij od serwera testowego i zwykłego konta do prób. Strona operatora /admin jest osobnym, chronionym narzędziem technicznym, nie publicznym panelem wszystkich administratorów Discorda.
 
+Zobacz także [gotowe konfiguracje](/docs/recipes), [komendy](/docs/commands) i [automatyzacje](/docs/automation).
+
 ## Instalacja na nowym serwerze
 
 Zobacz [instrukcję instalacji](/docs/installation). Zaproś istniejącego bota i poproś operatora o autoryzację w panelu WWW. Po aktywacji skonfiguruj /administracja. Nie potrzebujesz tokena ani dostępu do hostingu.
@@ -41,7 +43,7 @@ Panel pokazuje także stan zablokowany lub niekompletny na podstawie wymaganych 
 
 - Minimum: włącz zwykłym czytelnikom Biblioteczkę i Przypomnienia. Włącz automatyczne wątki tylko w wybranych kanałach. Nie musisz używać żadnej nowej integracji.
 - Klub: przypisz role dostępu, organizatora, kanały klubu i głosowy. Ustaw limit propozycji 1, ewentualną przerwę dla poprzedniego zwycięzcy, ankietę terminów i archiwum. Włącz kartę książki miesiąca, dopiero gdy chcesz ją ręcznie opublikować.
-- Rozbudowana Oaza: do powyższych dodaj mapowanie istniejących forów, odkrywanie dyskusji, katalog i wizytówki oraz wybrane moduły Reading Events. Udostępnij je etapami. Zgody użytkowników pozostają dobrowolne.
+- Rozbudowana Oaza: do powyższych dodaj mapowanie istniejących forów, odkrywanie dyskusji, katalog i wizytówki oraz wybrane moduły Wydarzenia czytelnicze. Udostępnij je etapami. Zgody użytkowników pozostają dobrowolne.
 
 ## Pełny cykl klubu
 
@@ -52,7 +54,7 @@ Panel pokazuje także stan zablokowany lub niekompletny na podstawie wymaganych 
 5. Karta miesiąca, ogłoszenia i przypomnienia mają oddzielne opcje. Pierwszą kartę i ogłoszenie publikuj świadomie; automatyczne odświeżanie dotyczy istniejącej karty bota, nie tworzy nowych. Przypomnienie spotkania wymaga skonfigurowanego wydarzenia i kanału.
 6. Archiwum: włącz widok, opcjonalne automatyczne zachowanie poprzedniej lektury, import istniejących pozycji i ręczną publikację kart archiwalnych. Usunięcie wpisu archiwum nie usuwa wiadomości Discorda.
 
-## Connected Books
+## Powiązane książki (Connected Books)
 
 Przypisz fora, włącz odpowiednie opcje. Administrator może jawnie powiązać post z książką lub usunąć powiązanie w Integracjach. Autor własnego postu może to zrobić sam, jeśli włączono tę funkcję. Dopasowanie różnych ISBN według znormalizowanego tytułu/autora jest opcjonalne i heurystyczne. Karta książki wewnątrz postu jest publikowana tylko na żądanie, po kontroli autora, kanału i uprawnień. Odłączenie nie usuwa starej karty; jej nieaktualny przycisk nie powinien działać.
 
