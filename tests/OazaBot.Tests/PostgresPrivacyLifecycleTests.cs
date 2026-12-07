@@ -65,8 +65,13 @@ public sealed class PostgresPrivacyLifecycleTests(ITestOutputHelper output)
 
             var ledgerPath=Path.Combine(root,"ledger");
             var ledger=new ErasureLedger(ledgerPath);
-            var service=new PersonalErasureService(guild,store,new(),ledger,_=>{});
-            await service.EraseAsync(owner,PersonalDataCategories.Library,true);
+            var gate=new PersonalOperationGate();
+            var service=new PersonalErasureService(guild,store,gate,ledger,_=>{});
+            // Self-service runs inside one admitted Discord interaction; the operator call below has none.
+            using(var interaction=gate.TryEnter(owner)){
+                Assert.NotNull(interaction);
+                await service.EraseAsync(owner,PersonalDataCategories.Library,true);
+            }
             Assert.Empty(await library.ReadAsync(owner,d=>d.Books));
             Assert.Equal("PRIVATE_PROFILE",store.ReadProfile(owner).Bio);
             Assert.Contains(store.Read(d=>d.Reminders),r=>r.Owner==owner);
