@@ -23,20 +23,20 @@ public static class DocumentationSite
         new("faq","FAQ","faq.md","Rozwiązywanie problemów."),
         new("recipes","Gotowe konfiguracje","recipes.md","Minimalny bot, klub i pełna społeczność."),
         new("runbook","Procedury awaryjne","runbook.md","Monitoring i reakcja na awarie."),
-        new("changelog","Historia zmian","changelog.md","Zakres i status wydania."),
-        new("library","Biblioteczka","module-library.md","Wymagania, komendy i instrukcje."),
-        new("reminders","Przypomnienia","module-reminders.md","Wymagania, komendy i instrukcje."),
-        new("club","Klub książki","module-club.md","Wymagania, komendy i instrukcje."),
-        new("profile","Profile czytelnicze","module-profile.md","Wymagania, komendy i instrukcje."),
-        new("buddyread","Buddy Read","module-buddyread.md","Wymagania, komendy i instrukcje."),
-        new("bingo","Bingo","module-bingo.md","Wymagania, komendy i instrukcje."),
-        new("challenges","Wyzwania","module-challenges.md","Wymagania, komendy i instrukcje."),
-        new("contests","Konkursy literackie","module-contests.md","Wymagania, komendy i instrukcje."),
-        new("statistics","Statystyki Oazy","module-statistics.md","Wymagania, komendy i instrukcje."),
-        new("tbr","Losuj z TBR i Pick My Next Read","module-tbr.md","Wymagania, komendy i instrukcje."),
-        new("discovery","Odkrywaj Oazę","module-discovery.md","Wymagania, komendy i instrukcje."),
-        new("events","Wydarzenia czytelnicze","module-events.md","Wymagania, komendy i instrukcje."),
-        new("automation","Automatyzacje","module-automation.md","Wymagania, komendy i instrukcje."),
+        new("changelog","Historia zmian","changelog.md","Najważniejsze zmiany w OazaBocie."),
+        new("library","Biblioteczka","module-library.md","Prowadź półki, zapisuj postęp, oceny i cele."),
+        new("reminders","Przypomnienia","module-reminders.md","Ustaw własne terminy i cykliczne przypomnienia."),
+        new("club","Klub książki","module-club.md","Proponuj lektury, głosuj i planuj spotkania."),
+        new("profile","Profile czytelnicze","module-profile.md","Stwórz wizytówkę i sam zdecyduj, co udostępniasz."),
+        new("buddyread","Buddy Read","module-buddyread.md","Czytaj razem z innymi i dziel się postępem."),
+        new("bingo","Bingo","module-bingo.md","Wypełniaj plansze książkami i pobieraj grafikę."),
+        new("challenges","Wyzwania","module-challenges.md","Realizuj indywidualne i grupowe cele."),
+        new("contests","Konkursy literackie","module-contests.md","Odkrywaj nabory literackie i ich terminy."),
+        new("statistics","Statystyki Oazy","module-statistics.md","Poznaj zbiorcze statystyki i trendy czytelnicze."),
+        new("tbr","Losuj z TBR i Pick My Next Read","module-tbr.md","Wylosuj lekturę lub poproś innych o pomoc w wyborze."),
+        new("discovery","Odkrywaj Oazę","module-discovery.md","Znajdź dyskusje, wspólne lektury i miejsca społeczności."),
+        new("events","Wydarzenia czytelnicze","module-events.md","Odkrywaj wspólne inicjatywy czytelnicze."),
+        new("automation","Automatyzacje","module-automation.md","Twórz wątki automatycznie i konfiguruj pytania dnia."),
         new("reader","Czytelnik","user-guide.md","Biblioteczka, klub, wspólne lektury i prywatność."),
         new("administrator","Administrator i organizator","admin-guide.md","Role, istniejące kanały, opcjonalne moduły i cykl klubu."),
         new("technical","Techniczna i hosting","technical-guide.md","Konfiguracja, CI/CD, bezpieczeństwo, kopie i odtwarzanie."),
@@ -218,13 +218,40 @@ public static class DocumentationSite
         var date=assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(x=>x.Key=="DocumentationBuildUtc")?.Value??"nieznana";
         return "<span class=\"build\">Kompilacja (nie wydanie): "+E(version)+" · UTC "+E(date)+"</span>";
     }
+    private static IEnumerable<Guide> Pick(params string[] slugs)=>slugs.Select(slug=>Guides.Single(g=>g.Slug==slug));
+    public static string? InviteUrl(ulong? botId)=>botId is {} id&&id!=0?
+        "https://discord.com/oauth2/authorize?client_id="+id.ToString(CultureInfo.InvariantCulture)+"&scope=bot%20applications.commands&permissions=0&integration_type=0":null;
+    private static string Home()=>"""
+        <section class="landing-hero">
+          <div class="hero-copy"><h1>Czytaj po swojemu.<br>Odkrywaj razem.</h1>
+          <p>OazaBot to bezpłatny bot dla społeczności czytelniczych na Discordzie. Prowadź biblioteczkę, odkrywaj książki i dyskusje, organizuj wspólne lektury i spotkania — bez opuszczania serwera.</p>
+          <div class="actions"><a class="cta" href="/invite">Dodaj do Discorda</a><a class="cta secondary" href="/docs/start">Zacznij korzystać</a></div>
+          <p class="fineprint">Nowe serwery aktywuje operator. Nie potrzebujesz osobnego konta ani hasła.</p></div>
+          <div class="hero-panel"><span class="hero-command">/oaza</span><h2>Twoja czytelnicza przestrzeń</h2>
+          <div class="hero-feature"><strong>📚 Moja biblioteczka</strong><small>Planuj, czytaj, zapisuj postęp</small></div>
+          <div class="hero-feature"><strong>📖 Klub książki</strong><small>Wybierajcie lektury razem</small></div>
+          <div class="hero-feature"><strong>🔔 Przypomnienia</strong><small>Nie przegap kolejnego spotkania</small></div>
+          <p class="fineprint">Przegląd funkcji, nie zrzut ekranu aplikacji.</p></div>
+        </section>
+        <section aria-labelledby="features-title"><h2 id="features-title">Co możesz robić z OazaBotem?</h2>
+        """+Tiles(Pick("library","club","reminders","buddyread","bingo","challenges","profile","contests","tbr","statistics","discovery","events"))+"""
+        <div class="actions"><a class="cta secondary" href="/docs/modules">Poznaj wszystkie funkcje</a></div></section>
+        <section class="split-panel"><div><h2>Masz własny serwer?</h2><p>Wybierz funkcje dla swojej społeczności, ustal dostęp według ról i połącz bota z istniejącymi kanałami. Możesz korzystać wyłącznie z automatycznych wątków albo z całego zestawu narzędzi.</p><div class="actions"><a class="cta" href="/docs/installation">Instrukcja instalacji</a><a class="cta secondary" href="/docs/administrator">Dla administratorów</a></div></div><div><h2>Twoje dane, Twoja decyzja</h2><p>Biblioteczka jest prywatna, dopóki sam nie zdecydujesz o udostępnieniu półek. Eksport danych i ustawienia prywatności znajdziesz w komendzie /prywatnosc.</p><a href="/docs/privacy">Zarządzaj swoimi danymi →</a></div></section>
+        <section class="support-panel"><h2>Potrzebujesz pomocy?</h2><p>Na Discordzie wpisz <code>/pomoc</code>, jeśli komenda jest dostępna. Zajrzyj do <a href="/docs">centrum pomocy</a> lub <a href="/docs/faq">najczęstszych pytań</a>. Problemy i pytania możesz zgłosić na <a href="mailto:discordoazabot@gmail.com">discordoazabot@gmail.com</a>.</p></section>
+        """;
     public static string? Render(string slug,string? query=null)
     {
         string title,content,toc="";
-        if(slug=="index"){
-            title="Dokumentacja OazaBot";content="<div class=\"hero\"><p class=\"eyebrow\">OAZA CZYTELNIKÓW · DROGA DO 1.0</p><h1>OazaBot, krok po kroku.</h1><p>Znajdź swoją następną lekturę, odkrywaj dyskusje i prowadź klub. Wybierz przewodnik dopasowany do Twojej roli.</p></div><div class=\"cards\">"+
-                string.Join("",Guides.Where(g=>g.Slug is ("start" or "club" or "administrator" or "installation" or "hosting" or "privacy" or "faq")).Select(g=>"<a class=\"tile\" href=\"/docs/"+g.Slug+"\"><h2>"+E(g.Label)+"</h2><p>"+E(g.Summary)+"</p><span>Czytaj przewodnik →</span></a>"))+
-                "<a class=\"tile\" href=\"/docs/modules\"><h2>Funkcje czytelnicze i automatyzacje</h2><p>Instrukcje każdego modułu.</p><span>Przeglądaj funkcje →</span></a><a class=\"tile\" href=\"/docs/commands\"><h2>Komendy i zależności</h2><p>Referencja z kodu.</p></a><a class=\"tile\" href=\"/docs/settings\"><h2>Ustawienia i integracje</h2><p>Pełny wykaz opcji oraz rodzajów kanałów.</p><span>Otwórz referencję →</span></a></div><p class=\"note\">Zakres wersji 1.0 zaimplementowany. Testy na żywym Discordzie i aktualne zrzuty ekranów pozostają bramką przed wydaniem.</p>";
+        if(slug=="home"){
+            title="OazaBot — Twój czytelniczy towarzysz na Discordzie";
+            content=Home();
+        }else if(slug=="index"){
+            title="Centrum pomocy";
+            content="<div class=\"hero\"><h1>Centrum pomocy OazaBota</h1><p>Dowiedz się, jak korzystać z funkcji bota i skonfigurować go dla swojej społeczności.</p><div class=\"actions\"><a class=\"cta\" href=\"/docs/start\">Pierwsze kroki</a><a class=\"cta secondary\" href=\"/docs/modules\">Wszystkie funkcje</a></div></div>"+
+                "<h2>Dla czytelników</h2>"+Tiles(Pick("start","reader","club","privacy","faq"))+
+                "<h2>Dla administratorów Discorda</h2>"+Tiles(Pick("installation","administrator","recipes","automation"))+
+                "<h2>Komendy i ustawienia</h2><div class=\"cards\"><a class=\"tile\" href=\"/docs/commands\"><h2>Komendy i zależności</h2><p>Lista komend oraz wymagania dostępu.</p></a><a class=\"tile\" href=\"/docs/settings\"><h2>Ustawienia i integracje</h2><p>Opcje, kanały i role dla administratorów.</p></a></div>"+
+                "<details class=\"advanced\"><summary>Dokumentacja techniczna i historia zmian</summary>"+Tiles(Pick("hosting","operator","technical","runbook","changelog","acceptance"))+"</details>";
         }else if(slug=="search"){title="Szukaj";content=Search(query??"");}
         else if(slug=="settings"){title="Ustawienia";content=Settings();}
         else if(slug=="commands"){title="Komendy";content=Commands();}
@@ -235,8 +262,17 @@ public static class DocumentationSite
             content="<h1>"+E(title)+"</h1>"+string.Join("",sections.Select(s=>"<section id=\""+s.Id+"\"><span id=\"section-"+s.LegacyIndex+"\"></span><h2>"+E(s.Heading)+"</h2>"+RenderMarkdown(s.Source)+"</section>"));
             toc="<aside class=\"toc\"><details open><summary>Na tej stronie</summary>"+string.Join("",sections.Select(s=>"<a href=\"#"+s.Id+"\">"+E(s.Heading)+"</a>"))+"</details></aside>";
         }
-        var nav="<a href=\"/docs\">Start</a>"+Link("start","Pierwsze kroki")+Link("modules","Funkcje")+Link("club","Klub książki")+Link("administrator","Administracja")+Link("installation","Instalacja na Discordzie")+Link("privacy","Prywatność")+Link("faq","FAQ")+Link("recipes","Gotowe konfiguracje")+Link("commands","Komendy i zależności")+Link("settings","Ustawienia i integracje")+"<details><summary>Operator i techniczne</summary>"+string.Join("",Guides.Where(g=>g.Slug is ("hosting" or "operator" or "technical" or "runbook" or "acceptance" or "changelog")).Select(g=>Link(g.Slug,g.Label)))+"</details>"+Link("reader","Pełny przewodnik czytelnika");
-        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+E(title)+" · OazaBot</title><style>"+Css+"</style></head><body><a class=\"skip\" href=\"#main\">Przejdź do treści</a><header><a class=\"brand\" href=\"/\">🌴 OazaBot</a><form action=\"/docs/search\" method=\"get\" role=\"search\"><label for=\"q\" class=\"sr\">Szukaj w dokumentacji</label><input id=\"q\" name=\"q\" maxlength=\"100\" placeholder=\"Szukaj w dokumentacji…\" value=\""+E(query is {Length:>100}?query[..100]:query)+"\"><button type=\"submit\">Szukaj</button></form></header><div class=\"layout\"><nav aria-label=\"Dokumentacja\">"+nav+"</nav><main id=\"main\">"+toc+content+"</main></div><footer>Oaza Czytelników · <a href=\"/admin\">Panel operatora</a> · <a href=\"/health/ready\">Gotowość usługi</a> · <a href=\"/privacy\">Polityka prywatności</a> · <a href=\"/terms\">Regulamin</a><br>"+BuildInfo()+"</footer></body></html>";
+        bool landing=slug=="home";
+        bool technical=slug is ("hosting" or "operator" or "technical" or "runbook" or "acceptance");
+        string Nav(string target,string label)=>"<a href=\"/docs"+(target=="index"?"":"/"+E(target))+"\""+(slug==target?" aria-current=\"page\"":"")+">"+E(label)+"</a>";
+        var nav=Nav("index","Centrum pomocy")+Nav("start","Pierwsze kroki")+Nav("modules","Funkcje")+Nav("reader","Przewodnik czytelnika")+Nav("club","Klub książki")+Nav("privacy","Prywatność")+Nav("faq","Najczęstsze pytania")+
+            "<details"+(slug is ("installation" or "administrator" or "recipes" or "automation" or "commands" or "settings")?" open":"")+"><summary>Dla administratorów</summary>"+Nav("installation","Dodaj bota na serwer")+Nav("administrator","Administracja")+Nav("recipes","Gotowe konfiguracje")+Nav("automation","Automatyzacje")+Nav("commands","Komendy i zależności")+Nav("settings","Ustawienia i integracje")+"</details>"+
+            "<details"+(technical?" open":"")+"><summary>Operator i techniczne</summary>"+string.Join("",Pick("hosting","operator","technical","runbook","acceptance").Select(g=>Nav(g.Slug,g.Label)))+"</details>"+Nav("changelog","Historia zmian");
+        var top="<header><a class=\"brand\" href=\"/\">🌴 OazaBot</a><div class=\"top-links\"><a href=\"/docs\">Pomoc i dokumentacja</a><a href=\"/docs/installation\">Instalacja</a></div><form action=\"/docs/search\" method=\"get\" role=\"search\"><label for=\"q\" class=\"sr\">Szukaj w dokumentacji</label><input id=\"q\" name=\"q\" maxlength=\"100\" placeholder=\"Szukaj w dokumentacji…\" value=\""+E(query is {Length:>100}?query[..100]:query)+"\"><button type=\"submit\">Szukaj</button></form></header>";
+        var layout=landing?"<main id=\"main\" class=\"landing\">"+content+"</main>":"<div class=\"layout\"><nav aria-label=\"Dokumentacja\">"+nav+"</nav><main id=\"main\">"+toc+content+"</main></div>";
+        var footer="<footer><div class=\"footer-links\"><a href=\"/\">OazaBot</a><a href=\"/docs\">Pomoc</a><a href=\"/docs/faq\">FAQ</a><a href=\"/privacy\">Polityka prywatności</a><a href=\"/terms\">Regulamin</a><a href=\"mailto:discordoazabot@gmail.com\">Kontakt</a></div><p>OazaBot to niezależna aplikacja społeczności czytelniczych. Nie jest oficjalnym produktem Discorda.</p><details class=\"footer-tech\"><summary>Informacje techniczne</summary><a href=\"/admin\">Panel operatora</a> · <a href=\"/health/ready\">Gotowość usługi</a> · <a href=\"/docs/technical\">Dokumentacja techniczna</a>"+(technical?"<br>"+BuildInfo():"")+"</details></footer>";
+        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"description\" content=\"OazaBot — biblioteczka, klub książki i narzędzia dla społeczności czytelniczych na Discordzie.\"><title>"+E(title)+(landing?"":" · OazaBot")+"</title><style>"+Css+"</style></head><body><a class=\"skip\" href=\"#main\">Przejdź do treści</a>"+top+layout+footer+"</body></html>";
+
     }
     public static void Map(WebApplication app)
     {
@@ -249,11 +285,12 @@ public static class DocumentationSite
             c.Response.Headers["Referrer-Policy"]="no-referrer";
             return Results.Content(html,"text/html; charset=utf-8",Encoding.UTF8);
         }
-        app.MapGet("/",(HttpContext c)=>Page(c,"index"));
+        app.MapGet("/",(HttpContext c)=>Page(c,"home"));
+        app.MapGet("/invite",(Discord.WebSocket.DiscordSocketClient client)=>Results.Redirect(InviteUrl(client.CurrentUser?.Id)??"/docs/installation"));
         app.MapGet("/docs",(HttpContext c)=>Page(c,"index"));
         app.MapGet("/privacy",(HttpContext c)=>Page(c,"privacy-policy"));
         app.MapGet("/terms",(HttpContext c)=>Page(c,"terms"));
-        app.MapGet("/docs/{slug}",(HttpContext c,string slug)=>Page(c,slug));
+        app.MapGet("/docs/{slug}",(HttpContext c,string slug)=>slug=="home"?Results.Redirect("/"):Page(c,slug));
     }
     private const string Css="""
         :root{color-scheme:light dark;--bg:#f4f3ed;--surface:#fffefa;--ink:#172b29;--muted:#52635d;--line:#d5ded6;--accent:#17694f;--gold:#ab7735;--soft:#e7f2e9}
@@ -264,6 +301,9 @@ public static class DocumentationSite
         .hero{border-bottom:1px solid var(--line);padding-bottom:1.5rem}.eyebrow{letter-spacing:.13em;font-size:.73rem;font-weight:800;color:var(--gold)}.hero p:not(.eyebrow){font-size:1.13rem;color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.5rem 0}.tile,.result{display:block;background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:1.2rem;text-decoration:none;color:var(--ink)}.tile h2{margin:0;font-size:1.3rem}.tile p{color:var(--muted)}.tile span{color:var(--accent);font-weight:700}.tile:hover,.result:hover{border-color:var(--accent)}.note{border-left:3px solid var(--gold);padding:.75rem 1rem;background:var(--surface)}.toc{background:var(--surface);padding:1rem 1.3rem;border:1px solid var(--line);border-radius:.65rem;margin-bottom:1.5rem}.toc summary{font-weight:700;cursor:pointer}.toc a{font-size:.92rem}.results{display:grid;gap:.6rem}.result small,.result strong{display:block}.result small{color:var(--muted)}code,pre{font-family:ui-monospace,Consolas,monospace;font-size:.9em}code{overflow-wrap:anywhere;background:var(--soft);border-radius:.25rem;padding:.1em .2em}pre{overflow:auto;background:var(--surface);border:1px solid var(--line);padding:1rem;border-radius:.5rem}pre code{padding:0;background:none;overflow-wrap:normal}.settings{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);margin:0;border-top:1px solid var(--line)}.settings dt,.settings dd{margin:0;padding:.65rem .5rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.settings dd{color:var(--muted)}
         .table-scroll{overflow:auto}table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{text-align:left;padding:.6rem;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--soft)}nav details{margin:.5rem 0}nav summary{cursor:pointer;font-weight:700}.build{font-size:.78rem;overflow-wrap:anywhere}nav{max-height:calc(100vh - 2rem);overflow:auto}.dependency{border:1px solid var(--line);border-radius:.7rem;padding:1rem;background:var(--surface)}.dependency span{color:var(--muted)}.dependency ul{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0}.dependency li{border:1px solid var(--line);background:var(--soft);border-radius:.5rem;padding:.4rem .7rem;margin:0}
         .preview{max-width:640px;margin:1.5rem 0}.mock{background:#282b31;color:#f1f2f4;border-radius:.8rem;padding:1rem}.mock-head{display:flex;gap:.5rem;align-items:center}.avatar{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:#405b51}.mock-head small{font-size:.65rem;background:#5865f2;padding:0 .25rem;border-radius:.15rem}.mock-card{margin:.75rem 0 0 2.5rem;border-left:4px solid #d6a34a;padding:.7rem 1rem;background:#202328;border-radius:.35rem}.mock-card h3{margin:0;font-size:1.1rem}.mock-actions{display:flex;flex-wrap:wrap;gap:.4rem}.mock-actions span{padding:.35rem .65rem;background:#454b55;border-radius:.25rem;font-size:.82rem}.preview figcaption{font-size:.82rem;color:var(--muted);padding:.55rem 0}footer{border-top:1px solid var(--line);padding:1.5rem;text-align:center;color:var(--muted);font-size:.9rem}
+        .top-links,.footer-links,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem 1.15rem}.top-links a{font-size:.92rem;font-weight:650;text-decoration:none}.landing{max-width:1200px;margin:auto;padding:2.5rem 1.2rem 3rem}.landing-hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:center;gap:2rem;padding:2.25rem 0 2.5rem;border-bottom:1px solid var(--line)}.landing h1{font-size:clamp(2.4rem,5vw,4.4rem);line-height:1.06;margin:0 0 .45em}.hero-copy>p{font-size:1.15rem;color:var(--muted)}.cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;background:var(--accent);color:var(--bg);border:1px solid var(--accent);border-radius:.6rem;padding:.7rem 1.05rem;font-weight:750;text-decoration:none;text-align:center}.cta.secondary{background:var(--surface);color:var(--ink);border-color:var(--line)}.cta:hover{opacity:.87}.fineprint,.hero-copy .fineprint{font-size:.9rem;color:var(--muted)}.hero-panel{background:var(--surface);border:1px solid var(--line);border-radius:1rem;padding:1.45rem}.hero-panel h2{margin:.75rem 0 1.1rem}.hero-command{color:var(--accent);font-family:ui-monospace,monospace;font-weight:700}.hero-feature{padding:.75rem 0;border-top:1px solid var(--line)}.hero-feature strong,.hero-feature small{display:block}.hero-feature small{color:var(--muted)}.landing .cards{grid-template-columns:repeat(3,minmax(0,1fr))}.landing .tile p{min-height:3em}.split-panel{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin:2.5rem 0}.split-panel>div,.support-panel,.advanced{background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:1.35rem}.split-panel h2,.support-panel h2{margin:0 0 .6rem}.advanced summary,.footer-tech summary{cursor:pointer}.advanced summary{font-weight:700}.advanced .cards{margin-bottom:0}nav a[aria-current=page]{color:var(--ink);background:var(--soft);border-radius:.35rem;padding-left:.5rem}nav details a{padding-left:.6rem}.footer-links{justify-content:center}footer p{margin:.75rem auto}.footer-tech{font-size:.82rem}.footer-tech[open] summary{margin-bottom:.5rem}
+        @media(max-width:950px){.landing .cards{grid-template-columns:repeat(2,minmax(0,1fr))}.top-links{gap:.65rem}.landing-hero{gap:1rem}}
+        @media(max-width:720px){.landing{padding:1.25rem 1rem 2rem}.landing-hero,.split-panel{grid-template-columns:1fr}.landing-hero{padding:.7rem 0 1.5rem}.landing .cards{grid-template-columns:1fr}.landing .tile p{min-height:0}.hero-panel{padding:1rem}.top-links{font-size:.9rem}.actions .cta{flex:1 1 11rem}.footer-links{gap:.55rem .9rem}}
         @media(max-width:720px){header{flex-wrap:wrap;padding:1rem}form{width:100%}input{min-width:0;flex:1;width:auto}.layout{grid-template-columns:1fr;gap:1rem;padding:1rem}nav{position:static;max-height:none;display:flex;gap:.35rem .9rem;flex-wrap:wrap;border-left:none;border-bottom:1px solid var(--line);padding:0 0 .7rem}nav a{font-size:.9rem}.cards{grid-template-columns:1fr}.mock-card{margin-left:0}.settings{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
         """;
 }

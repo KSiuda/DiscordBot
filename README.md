@@ -9,6 +9,12 @@ Bot społeczności czytelniczej Oazy. .NET 10, Discord.Net, PostgreSQL lub JSON 
 - [Regulamin](https://oazabot.runasp.net/terms)
 - [Polityka prywatności](https://oazabot.runasp.net/privacy)
 
+## Strona i dokumentacja
+
+- [OazaBot — strona główna](https://oazabot.runasp.net/)
+- [Dodaj do Discorda](https://oazabot.runasp.net/invite)
+- [Centrum pomocy](https://oazabot.runasp.net/docs)
+
 ## Dokumentacja
 
 - [Publiczna dokumentacja na MonsterASP](https://oazabot.runasp.net/docs)

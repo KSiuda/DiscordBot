@@ -4,7 +4,8 @@ using Xunit;
 public sealed class DocumentationSiteTests
 {
     [Theory]
-    [InlineData("index","OazaBot, krok po kroku.")]
+    [InlineData("home","Czytaj po swojemu.")]
+    [InlineData("index","Centrum pomocy OazaBota")]
     [InlineData("installation","Instalacja na Discordzie")]
     [InlineData("reader","Pick My Next Read")]
     [InlineData("administrator","Opcjonalne funkcje")]
@@ -73,7 +74,7 @@ public sealed class DocumentationSiteTests
         Assert.Contains("<table>",html);Assert.Contains("<th scope=\"col\">A</th>",html);
         Assert.Contains("href=\"https://help.monsterasp.net/",html);Assert.DoesNotContain("href=\"https://example.com",html);
         var page=DocumentationSite.Render("library")!;
-        Assert.Contains("Kompilacja (nie wydanie)",page);Assert.Contains("id=\"wymagania\"",page);
+        Assert.DoesNotContain("Kompilacja (nie wydanie)",page);Assert.Contains("Kompilacja (nie wydanie)",DocumentationSite.Render("technical"));Assert.Contains("id=\"wymagania\"",page);
     }
     [Fact]
     public void PublishedInternalDocLinksResolve()
@@ -124,5 +125,31 @@ public sealed class DocumentationSiteTests
         Assert.Contains("href=\"https://policies.google.com/privacy/frameworks\"",html);
         var hostile=DocumentationSite.RenderMarkdown("[fake](https://discord.com.evil.example/privacy) [credentials](https://discord.com@evil.example/privacy)");
         Assert.DoesNotContain("href=",hostile);
+    }
+    [Theory]
+    [InlineData("home")]
+    [InlineData("index")]
+    public void PublicEntryPagesAreUserFacing(string slug)
+    {
+        var html=DocumentationSite.Render(slug)!;
+        Assert.DoesNotContain("DROGA DO 1.0",html);
+        Assert.DoesNotContain("Zakres wersji 1.0 zaimplementowany",html);
+        Assert.DoesNotContain("Kompilacja (nie wydanie)",html);
+        Assert.Contains("href=\"/privacy\"",html);
+        Assert.Contains("href=\"/terms\"",html);
+        Assert.Contains("mailto:discordoazabot@gmail.com",html);
+        Assert.Contains("href=\"/docs/start\"",html);
+    }
+    [Fact]
+    public void HomePromotesRealOnboardingAndPublicInviteUsesLeastPrivilege()
+    {
+        var home=DocumentationSite.Render("home")!;
+        Assert.Contains("href=\"/invite\"",home);
+        Assert.Contains("href=\"/docs/installation\"",home);
+        Assert.Contains("Nowe serwery aktywuje operator",home);
+        Assert.Contains("href=\"/docs/library\"",home);
+        Assert.Equal("https://discord.com/oauth2/authorize?client_id=123&scope=bot%20applications.commands&permissions=0&integration_type=0",DocumentationSite.InviteUrl(123));
+        Assert.Null(DocumentationSite.InviteUrl(null));
+        Assert.Null(DocumentationSite.InviteUrl(0));
     }
 }

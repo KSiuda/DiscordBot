@@ -15,9 +15,10 @@
 - [Klub książki](/docs/club)
 - [Administrator Discorda](/docs/administrator)
 - [Dodaj bota na serwer](/docs/installation)
-- [Operator hostingu](/docs/hosting)
 - [FAQ](/docs/faq)
 
 ## Dostęp
 
 Brak funkcji nie oznacza awarii. /prywatnosc i /moje-dane pozostają dostępne przy wyłączonych modułach na autoryzowanym serwerze.
+
+Potrzebujesz pomocy? Zobacz [FAQ](/docs/faq) lub napisz na discordoazabot@gmail.com.
