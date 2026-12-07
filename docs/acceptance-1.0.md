@@ -5,7 +5,9 @@ Zapisuj datę, wersję/commit, konto testowe i rolę, oczekiwany/rzeczywisty rez
 
 ## Warunki rozpoczęcia
 - [ ] Osobny serwer testowy, dwa zwykłe konta, organizator, administrator, kanały widoczne i ukryte.
-- [ ] Potwierdzone wdrożenie wskazanego SHA, zdrowie aplikacji i połączenie z Discordem, prawidłowe komendy.
+- [ ] Potwierdzone wdrożenie wskazanego SHA (build i deploy zakończone sukcesem), zdrowie aplikacji i połączenie z Discordem, prawidłowe komendy.
+- [ ] HTTPS aktywne dla domeny, /health/live i /docs odpowiadają przez HTTPS, przekierowanie HTTP → HTTPS zweryfikowane, jeśli włączone.
+- [ ] Panel operatora: logowanie oryginalnym hasłem z pary hasło/hash, a nie hashem; rotacja i wygaśnięcie sesji sprawdzone na środowisku testowym.
 - [ ] Backup i próba odtworzenia na odizolowanym środowisku; niezależny trwały rejestr usuwania danych przed aktywacją kasowania.
 
 ## Menu i nawigacja
