@@ -18,6 +18,8 @@ public static class DocumentationSite
         new("hosting","Operator i hosting","hosting-guide.md","Pierwsze wdrożenie, HTTPS, konto operatora."),
         new("operator","Panel operatora","operator-dashboard.md","Logowanie, serwery i bezpieczna obsługa."),
         new("privacy","Prywatność","privacy-guide.md","Zgody, eksport i usuwanie danych."),
+        new("privacy-policy","Polityka prywatności","privacy-policy.md","Informacja o przetwarzaniu danych osobowych."),
+        new("terms","Regulamin","terms-of-service.md","Warunki korzystania z OazaBota."),
         new("faq","FAQ","faq.md","Rozwiązywanie problemów."),
         new("recipes","Gotowe konfiguracje","recipes.md","Minimalny bot, klub i pełna społeczność."),
         new("runbook","Procedury awaryjne","runbook.md","Monitoring i reakcja na awarie."),
@@ -234,7 +236,7 @@ public static class DocumentationSite
             toc="<aside class=\"toc\"><details open><summary>Na tej stronie</summary>"+string.Join("",sections.Select(s=>"<a href=\"#"+s.Id+"\">"+E(s.Heading)+"</a>"))+"</details></aside>";
         }
         var nav="<a href=\"/docs\">Start</a>"+Link("start","Pierwsze kroki")+Link("modules","Funkcje")+Link("club","Klub książki")+Link("administrator","Administracja")+Link("installation","Instalacja na Discordzie")+Link("privacy","Prywatność")+Link("faq","FAQ")+Link("recipes","Gotowe konfiguracje")+Link("commands","Komendy i zależności")+Link("settings","Ustawienia i integracje")+"<details><summary>Operator i techniczne</summary>"+string.Join("",Guides.Where(g=>g.Slug is ("hosting" or "operator" or "technical" or "runbook" or "acceptance" or "changelog")).Select(g=>Link(g.Slug,g.Label)))+"</details>"+Link("reader","Pełny przewodnik czytelnika");
-        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+E(title)+" · OazaBot</title><style>"+Css+"</style></head><body><a class=\"skip\" href=\"#main\">Przejdź do treści</a><header><a class=\"brand\" href=\"/\">🌴 OazaBot</a><form action=\"/docs/search\" method=\"get\" role=\"search\"><label for=\"q\" class=\"sr\">Szukaj w dokumentacji</label><input id=\"q\" name=\"q\" maxlength=\"100\" placeholder=\"Szukaj w dokumentacji…\" value=\""+E(query is {Length:>100}?query[..100]:query)+"\"><button type=\"submit\">Szukaj</button></form></header><div class=\"layout\"><nav aria-label=\"Dokumentacja\">"+nav+"</nav><main id=\"main\">"+toc+content+"</main></div><footer>Oaza Czytelników · <a href=\"/admin\">Panel operatora</a> · <a href=\"/health/ready\">Gotowość usługi</a><br>"+BuildInfo()+"</footer></body></html>";
+        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+E(title)+" · OazaBot</title><style>"+Css+"</style></head><body><a class=\"skip\" href=\"#main\">Przejdź do treści</a><header><a class=\"brand\" href=\"/\">🌴 OazaBot</a><form action=\"/docs/search\" method=\"get\" role=\"search\"><label for=\"q\" class=\"sr\">Szukaj w dokumentacji</label><input id=\"q\" name=\"q\" maxlength=\"100\" placeholder=\"Szukaj w dokumentacji…\" value=\""+E(query is {Length:>100}?query[..100]:query)+"\"><button type=\"submit\">Szukaj</button></form></header><div class=\"layout\"><nav aria-label=\"Dokumentacja\">"+nav+"</nav><main id=\"main\">"+toc+content+"</main></div><footer>Oaza Czytelników · <a href=\"/admin\">Panel operatora</a> · <a href=\"/health/ready\">Gotowość usługi</a> · <a href=\"/privacy\">Polityka prywatności</a> · <a href=\"/terms\">Regulamin</a><br>"+BuildInfo()+"</footer></body></html>";
     }
     public static void Map(WebApplication app)
     {
@@ -249,6 +251,8 @@ public static class DocumentationSite
         }
         app.MapGet("/",(HttpContext c)=>Page(c,"index"));
         app.MapGet("/docs",(HttpContext c)=>Page(c,"index"));
+        app.MapGet("/privacy",(HttpContext c)=>Page(c,"privacy-policy"));
+        app.MapGet("/terms",(HttpContext c)=>Page(c,"terms"));
         app.MapGet("/docs/{slug}",(HttpContext c,string slug)=>Page(c,slug));
     }
     private const string Css="""

@@ -1,5 +1,7 @@
 # Prywatność i dane
 
+Pełna informacja o przetwarzaniu danych: [polityka prywatności](/privacy). [Regulamin](/terms).
+
 ## Zarządzaj własnymi danymi
 
 /prywatnosc lub Prywatność w /oaza działa niezależnie od ról modułów. Pobierz własny eksport JSON (/moje-dane) i przechowuj prywatnie. Ustawienia prywatności pozwalają wycofać zgody.

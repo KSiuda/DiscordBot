@@ -102,4 +102,15 @@ public sealed class DocumentationSiteTests
         foreach(System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(admin,@"https://oazabot\.runasp\.net/docs/([a-z0-9-]+)"))
             Assert.NotNull(DocumentationSite.Render(match.Groups[1].Value));
     }
+    [Theory]
+    [InlineData("privacy-policy","Polityka prywatności","/moje-dane")]
+    [InlineData("terms","Regulamin","wersji beta")]
+    public void LegalDocumentsRenderAndAreLinked(string slug,string title,string body)
+    {
+        var html=DocumentationSite.Render(slug);
+        Assert.NotNull(html);Assert.Contains(title,html);Assert.Contains(body,html);
+        Assert.Contains("href=\"/privacy\"",html);Assert.Contains("href=\"/terms\"",html);
+        var index=DocumentationSite.Render("index");
+        Assert.Contains("href=\"/privacy\"",index);Assert.Contains("href=\"/terms\"",index);
+    }
 }

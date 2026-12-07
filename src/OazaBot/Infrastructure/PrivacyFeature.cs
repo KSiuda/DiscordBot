@@ -61,6 +61,7 @@ public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,Lib
         if(!running)text+="\n\nSerwer nieaktywny. Eksport i usuwanie pozostają dostępne; pozostałe funkcje są zatrzymane.";
         if(erasure?.Enabled!=true)text+="\n\nUsuwanie jest chwilowo niedostępne — skontaktuj się z operatorem.";
         if(pending)text+="\n\nPoprzednie usunięcie wymaga ponowienia. Ponów je lub skontaktuj się z operatorem.";
+        text+="\n\n[Polityka prywatności](https://oazabot.runasp.net/privacy) · [Regulamin](https://oazabot.runasp.net/terms)";
         var embed=new EmbedBuilder().WithTitle("🔐 Prywatność i moje dane").WithDescription(text).Build();
         if(i is SocketMessageComponent c)await c.UpdateAsync(m=>{m.Content="";m.Embed=embed;m.Components=PanelRows.Build(b);m.AllowedMentions=AllowedMentions.None;});
         else await i.RespondAsync(embed:embed,components:PanelRows.Build(b),ephemeral:true,allowedMentions:AllowedMentions.None);
