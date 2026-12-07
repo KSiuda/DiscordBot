@@ -3,7 +3,8 @@
 Nie publikować draftu ani nie podawać jego adresów Discordowi przed wykonaniem poniższych czynności.
 
 - [x] Adres kontaktowy wskazany przez operatora: discordoazabot@gmail.com.
-- [ ] Potwierdzić tożsamość administratora danych i operatora (osoba fizyczna lub organizacja) oraz sprawdzić, czy skrzynka przyjmuje żądania.
+- [x] Operator i administrator danych wskazany przez użytkownika: Konrad Siuda (osoba fizyczna).
+- [ ] Sprawdzić, czy skrzynka kontaktowa przyjmuje żądania.
 - [ ] Sprawdzić podstawy prawne z uwzględnieniem roli operatora i administratorów serwerów.
 - [ ] Potwierdzić region witryny i PostgreSQL; pobrać DPA MonsterASP, ustalić transfery i zabezpieczenia z Discordem, dostawcami katalogów i ewentualnymi innymi odbiorcami.
 - [ ] Ustalić rzeczywiste okresy logów, kopii dostawcy i zewnętrznych, politykę nieaktywnych zakresów oraz utrzymania rejestru usunięć.
