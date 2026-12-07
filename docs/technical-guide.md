@@ -102,6 +102,8 @@ Przed 1.0 wykonaj [checklistę akceptacji](/docs/acceptance), realne testy dwóc
 
 ## Obsługa żądań prywatności
 
+Panel /admin pokazuje stan włączenia rejestru usunięć i kopii. To nie jest certyfikat szyfrowania ani test odtworzenia. Pełny scenariusz akceptacji produkcyjnej: docs/privacy-production-acceptance.md.
+
 Kontakt: discordoazabot@gmail.com. Przy żądaniu byłego użytkownika zweryfikuj tożsamość w proporcjonalny sposób i ustal zakres serwera; nie wymagaj automatycznie skanu dokumentu. Jeśli rejestr usunięć nie jest gotowy, nie obchodź go ręcznym DELETE w produkcji; zabezpiecz zakres, przygotuj rejestr, wykonaj procedurę usuwania, a w razie potrzeby skonsultuj bezpieczny sposób realizacji żądania. Pilnuj terminu odpowiedzi (co do zasady miesiąc zgodnie z RODO). Nie testuj usuwania na danych rzeczywistych czytelników. Nie deklaruj szyfrowania na dysku bez weryfikacji konfiguracji dostawcy. Szczegóły otwartych zadań w repozytorium: docs/legal-publication-checklist.md. Publiczne dokumenty: [polityka prywatności](/privacy) i [regulamin](/terms).
 
 ## Materiały historyczne i szczegóły

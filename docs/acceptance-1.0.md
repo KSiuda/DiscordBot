@@ -61,3 +61,8 @@ Zapisuj datę, wersję/commit, konto testowe i rolę, oczekiwany/rzeczywisty rez
 - [ ] Dezaktywuj podczas przetwarzania: brak nowych operacji, zatrzymanie pracowników; istniejące działania mogą dobiec końca. Komendy pozostają wyłącznie prywatnościowe. Sprawdź eksport i potwierdzane usuwanie oraz backup zakresu.
 - [ ] Wznów: dane, ustawienia i autoryzacja zachowane; brak podwójnych workerów i starych zakolejkowanych wątków. Restart aplikacji nie reaktywuje dezaktywowanych ID z pierwotnej zmiennej.
 - [ ] Główny serwer nie może zostać zdezaktywowany/opuszczony; opuszczenie dodatkowego wymaga zatrzymania. Ponowne zaproszenie nie aktywuje go bez zgody. Testuj błędne hasło, CSRF, brak połączenia i limit aktywnych.
+
+## Akceptacja prywatności na produkcji
+
+- [ ] Przeprowadź scenariusz na dwóch syntetycznych kontach i izolowanym serwerze zgodnie z docs/privacy-production-acceptance.md. Potwierdź eksport, selektywne i pełne usunięcie, obsługę byłego członka oraz izolację serwerów.
+- [ ] Odtwórz oczyszczoną kopię w izolowanym środowisku. Potwierdź szyfrowanie infrastruktury lub bezpieczną alternatywę, zanim zadeklarujesz zgodność z wymaganiami Discorda.

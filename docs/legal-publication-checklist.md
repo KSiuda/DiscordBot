@@ -13,6 +13,8 @@ Dokumenty publiczne opisują bieżącą implementację, nie stanowią certyfikat
 
 ## Otwarte zadania operacyjne
 
+Scenariusz i kryteria akceptacji: [privacy-production-acceptance.md](privacy-production-acceptance.md). Weryfikacja tożsamości właściciela zespołu została wykonana według informacji operatora; nie oznacza jeszcze weryfikacji aplikacji.
+
 - [ ] Potwierdzić, że skrzynka przyjmuje żądania i jest monitorowana.
 - [ ] Odczytać region witryny i PostgreSQL z panelu. Zachować DPA, sprawdzić właściwe zabezpieczenia transferów i retencję logów.
 - [ ] Potwierdzić szyfrowanie danych w spoczynku: PostgreSQL, pliki, kopie i rejestr usunięć. Jeśli nie jest zapewnione przez hosting, opracować szyfrowanie aplikacyjne i zarządzanie kluczami przed deklarowaniem zgodności z Discord Developer Terms.

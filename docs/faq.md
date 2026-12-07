@@ -4,6 +4,10 @@
 
 Sprawdź /pomoc (jeśli dostępna), czy moduł jest włączony, właściwą rolę i wymagania nadrzędne. Poczekaj na synchronizację komend i odśwież klienta. Gdy wszystkie funkcje czytelnicze są wyłączone, /oaza może nie być rejestrowana.
 
+## Bot znika zaraz po zaproszeniu
+
+Sprawdź Dziennik audytu serwera Discord. Zabezpieczenia antyraidowe mogą automatycznie zbanować niezweryfikowaną aplikację. Jeśli tak się stało, administrator serwera może odbanować OazaBota, dodać wyjątek zgodnie z zasadami swojego zabezpieczenia i zaprosić go ponownie. Nie nadawaj botowi Administrator w ramach diagnostyki. Następnie operator autoryzuje serwer przez /admin/servers. Sam brak autoryzacji nie powoduje opuszczenia serwera.
+
 ## Bot nie tworzy wątku
 
 Sprawdź konfigurację kanału w /administracja → Automatyczne wątki i uprawnienia Create Public Threads, View Channel, Read Message History i Send Messages in Threads. Odpowiedzi, boty i wiadomości wewnątrz wątku nie uruchamiają automatyzacji. [Instrukcja](/docs/automation).
