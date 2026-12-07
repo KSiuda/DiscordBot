@@ -24,6 +24,7 @@ public static class BotHelp
         }
         sections.Add("**Prywatność i pomoc**\n/prywatnosc — eksport i usuwanie własnych danych. /moje-dane — szybki eksport JSON. Zgody zmienisz w ustawieniach prywatności społeczności. Jeśli DM nie przychodzą, sprawdź ustawienia Discorda. W razie problemu skontaktuj się z administracją.");
         if(admin)sections.Add("**Administracja**\n/administracja — wątki, pytanie dnia i klub. /uprawnienia — dostęp według ról oraz historia zmian. Nowe moduły są domyślnie dostępne tylko administracji.");
+        sections.Add("**Instrukcje:** [funkcje](https://oazabot.runasp.net/docs/modules) · [komendy](https://oazabot.runasp.net/docs/commands) · [FAQ](https://oazabot.runasp.net/docs/faq)");
         return string.Join("\n\n",sections);
     }
 }
