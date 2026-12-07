@@ -6,7 +6,7 @@ OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja n
 
 .NET 10, ASP.NET Core, Discord.Net 3.20.2, EF Core/Npgsql 10.0.3. Jeden proces obsługuje gateway Discord, prywatne panele, harmonogramy, katalogi i małą aplikację HTTP. Nie używa Message Content Intent; rejestruje komendy aplikacji na jawnie skonfigurowanych serwerach. FeatureDependencies centralizuje pełne zależności modułów i opis warunków konfiguracji, a FeatureAccessService wymaga wszystkich reguł nadrzędnych przy operacji. Plan komend jest przeliczany co około 15 sekund i synchronizowany tylko przy zmianie zestawu/audience lub ponownym połączeniu; porównanie nie zawiera danych użytkowników. Awaria synchronizacji nie znosi sprawdzania dostępu w handlerach. Natywne per-role uprawnienia Discorda pozostają w gestii administratora; usunięcie i odtworzenie komendy może wymagać ponownego ustawienia jej override.
 
-- GuildRuntimeRegistry: oddzielny zakres konfiguracji, magazynu, paneli i harmonogramów dla każdego serwera. Maks. dziesięć jawnie dopuszczonych serwerów; nie jest to publiczny onboarding.
+- GuildRuntimeRegistry: oddzielny zakres konfiguracji, magazynu, paneli i harmonogramów dla każdego serwera. Maks. dziesięć aktywnych i pięćdziesiąt zachowanych zakresów; autoryzacja przez operatora, nie publiczny onboarding.
 - CommunityStore: serializowane transakcje stanu per serwer, migawki i fencing rewizji PostgreSQL. LibraryRepository: asynchroniczne transakcje per właściciel, klucz scope/owner/id, liczniki zachowujące high-water.
 - SocialPartitions: profile, grupy Buddy Read, plansze, wyzwania, konkursy, głosowania TBR i dziennik; wpisy bingo osobno. Zapisuje zmienione partycje. JSON pozostaje alternatywą jednoserwerową.
 - InteractionDispatcher: ograniczone współbieżne operacje i tempo interakcji, deduplikacja w obrębie procesu. Rezerwacje publikacji chronią przed nieświadomymi duplikatami. Brak gwarancji exactly-once na zewnętrznym API.
@@ -31,7 +31,7 @@ Dla user secrets ustaw ASPNETCORE_ENVIRONMENT=Development. Sekrety trzymaj poza 
 MonsterASP: witryna ASP.NET Core .NET 10, AlwaysRunning, połączenie WSS do gateway Discord i HTTPS do API. Użyj jednej instancji, bez równoległych replik. Zmienne środowiskowe:
 
 - Discord__Token, Discord__GuildId — wymagane.
-- Discord__AdditionalGuildIds — opcjonalna lista dodatkowych ID oddzielonych przecinkiem, tylko z PostgreSQL.
+- Discord__AdditionalGuildIds — jednorazowa migracja dotychczasowej listy do PostgreSQL przy pierwszym uruchomieniu nowej wersji. Potem lista jest zarządzana przez /admin/servers; nie dopisuj ID do zmiennej.
 - Storage__Provider — Json (domyślnie) lub Postgres.
 - Storage__Path — ścieżka trwała, zapisywalna, poza wwwroot i plikami nadpisywanymi podczas wdrożenia. W trybie JSON zachowaj także plik .community.json.
 - ConnectionStrings__OazaBot — połączenie do PostgreSQL, z zabezpieczeniem TLS odpowiednim dla hostingu.
@@ -43,6 +43,10 @@ MonsterASP: witryna ASP.NET Core .NET 10, AlwaysRunning, połączenie WSS do gat
 - Monitoring__Key — odrębny sekret dostępu do metryk, przekazywany nagłówkiem X-Monitoring-Key.
 
 Nie pokazuj rzeczywistych wartości zmiennych w dokumentacji ani zrzutach ekranu.
+
+## Serwery Discord
+
+Instrukcja: [Instalacja](/docs/installation). PostgreSQL przechowuje listę w oazabot_guild_enrollments_v1, w zakresie identyfikatora głównego serwera. Pierwsze uruchomienie zasila ją obecnym Discord__GuildId i Discord__AdditionalGuildIds; kolejne ignorują listę dodatkową. Nie zmieniaj głównego ID. Przed aktualizacją zachowaj kopie bazy i konfiguracji. Operator autoryzuje wyłącznie rzeczywiście dołączone serwery. Nowe zakresy odtwarzają rejestr usunięć przed dopuszczeniem interakcji. Zatrzymanie zamyka dopływ operacji, anuluje pracowników i opróżnia kolejkę; rozpoczęte już operacje mogą się zakończyć. Wznowienie nie nakłada dwóch generacji. Kopie i obsługa prywatności zachowanych zakresów działają po dezaktywacji. W trybie JSON nadal tylko główny serwer. Native backup PostgreSQL obejmuje tabelę autoryzacji; logiczny eksport per guild nie obejmuje autoryzacji, więc po odtworzeniu do nowej bazy weryfikuj i przywracaj listę operatora świadomie, bez automatycznej reaktywacji starych serwerów. Zachowuj rejestr usunięć niezależnie.
 
 ## CI, publikacja i stan usługi
 

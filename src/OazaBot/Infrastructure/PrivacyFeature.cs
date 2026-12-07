@@ -3,7 +3,7 @@ using Discord;
 using Discord.WebSocket;
 namespace OazaBot.Infrastructure;
 
-public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,LibraryRepository library,ILogger<PrivacyFeature> logger,PersonalErasureService? erasure=null)
+public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,LibraryRepository library,ILogger<PrivacyFeature> logger,PersonalErasureService? erasure=null,Func<bool>? active=null)
 {
     public static SlashCommandBuilder Command()=>new SlashCommandBuilder().WithName("moje-dane").WithDescription("Pobierz prywatny eksport swoich danych OazaBota na tym serwerze");
     public static SlashCommandBuilder PanelCommand()=>new SlashCommandBuilder().WithName("prywatnosc").WithDescription("Prywatność, eksport i usuwanie własnych danych");
@@ -51,11 +51,14 @@ public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,Lib
     private async Task ShowPanel(SocketInteraction i,SocketGuildUser u)
     {
         var pending=erasure?.Pending(u.Id)==true;
-        var b=PanelRows.Create().WithButton("Pobierz moje dane",Id(u.Id,"export"),disabled:pending,row:0).WithButton("Ustawienia prywatności",$"social:{u.Id}:privacysettings",disabled:pending,row:0);
+        var running=active?.Invoke()!=false;
+        var b=PanelRows.Create().WithButton("Pobierz moje dane",Id(u.Id,"export"),disabled:pending,row:0);
+        if(running)b.WithButton("Ustawienia prywatności",$"social:{u.Id}:privacysettings",disabled:pending,row:0);
         b.WithButton("Usuń wybrane dane",Id(u.Id,"selected"),ButtonStyle.Danger,disabled:erasure?.Enabled!=true,row:1).WithButton("Usuń wszystkie dane",Id(u.Id,"all"),ButtonStyle.Danger,disabled:erasure?.Enabled!=true,row:1);
-        if(FeatureDependencies.Home(store.ReadAccess(),store.ReadIntegrations(),u))b.WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4);
-        b.WithButton("Zamknij",$"panel:{u.Id}:close:x",ButtonStyle.Secondary,row:4);
+        if(running&&FeatureDependencies.Home(store.ReadAccess(),store.ReadIntegrations(),u))b.WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4);
+        b.WithButton("Zamknij",Id(u.Id,"close"),ButtonStyle.Secondary,row:4);
         var text="Eksport i usuwanie dotyczą wyłącznie Twoich danych na tym serwerze. Usunięcie biblioteczki usuwa również kopie książek w bingo. Pełne usunięcie anuluje także Twoje przypomnienia grupowe. Wspólne grupy mogą przejść na innych uczestników; historia klubu zachowuje zbiorcze wyniki. Starsze wiadomości Discorda i kopie zapasowe nie znikają natychmiast. Minimalne identyfikatory pozostają w zabezpieczonym rejestrze usunięć.";
+        if(!running)text+="\n\nSerwer nieaktywny. Eksport i usuwanie pozostają dostępne; pozostałe funkcje są zatrzymane.";
         if(erasure?.Enabled!=true)text+="\n\nUsuwanie jest chwilowo niedostępne — skontaktuj się z operatorem.";
         if(pending)text+="\n\nPoprzednie usunięcie wymaga ponowienia. Ponów je lub skontaktuj się z operatorem.";
         var embed=new EmbedBuilder().WithTitle("🔐 Prywatność i moje dane").WithDescription(text).Build();
@@ -69,6 +72,7 @@ public sealed class PrivacyFeature(BotSettings settings,CommunityStore store,Lib
             var u=Own(c);var p=c.Data.CustomId.Split(':');
             if(p.Length!=3||p[1]!=u.Id.ToString())throw new ArgumentException("To nie Twój panel.");
             if(p[2]=="home"){await ShowPanel(c,u);return;}
+            if(p[2]=="close"){await c.UpdateAsync(m=>{m.Content="Panel zamknięty.";m.Embeds=Array.Empty<Embed>();m.Components=new ComponentBuilder().Build();});return;}
             if(p[2]=="export"){await ExportAsync(c);return;}
             if(erasure?.Enabled!=true)throw new ArgumentException("Usuwanie niedostępne.");
             if(p[2] is not ("all" or "selected"))throw new ArgumentException("Nieznana operacja.");

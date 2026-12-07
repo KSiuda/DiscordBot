@@ -2,6 +2,10 @@
 
 OazaBot uzupełnia istniejące kanały i aktywności, nie wymaga przebudowy serwera. Zacznij od serwera testowego i zwykłego konta do prób. Strona operatora /admin jest osobnym, chronionym narzędziem technicznym, nie publicznym panelem wszystkich administratorów Discorda.
 
+## Instalacja na nowym serwerze
+
+Zobacz [instrukcję instalacji](/docs/installation). Zaproś istniejącego bota i poproś operatora o autoryzację w panelu WWW. Po aktywacji skonfiguruj /administracja. Nie potrzebujesz tokena ani dostępu do hostingu.
+
 ## Role i dostęp
 
 1. Otwórz /administracja → Role i uprawnienia lub /uprawnienia. Wymagane jest Zarządzanie serwerem (Manage Server).

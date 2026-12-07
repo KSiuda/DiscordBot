@@ -11,6 +11,7 @@ public static class DocumentationSite
     private sealed record Guide(string Slug,string Label,string File,string Summary);
     private sealed record Section(string Id,string Heading,string Source);
     private static readonly Guide[] Guides=[
+        new("installation","Instalacja","installation-guide.md","Zaproszenie, autoryzacja serwera i konfiguracja."),
         new("reader","Czytelnik","user-guide.md","Biblioteczka, klub, wspólne lektury i prywatność."),
         new("administrator","Administrator i organizator","admin-guide.md","Role, istniejące kanały, opcjonalne moduły i cykl klubu."),
         new("technical","Techniczna i hosting","technical-guide.md","Konfiguracja, CI/CD, bezpieczeństwo, kopie i odtwarzanie."),

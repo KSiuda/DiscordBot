@@ -48,3 +48,10 @@ Zapisuj datę, wersję/commit, konto testowe i rolę, oczekiwany/rzeczywisty rez
 - [ ] Zmień tryb na Tylko administracja; sprawdź domyślną widoczność komendy, synchronizację bez restartu i ręczne natywne override Discorda. Po ponownym włączeniu sprawdź ewentualnie odtworzone ID komendy.
 - [ ] Wyłącz kartę miesiąca przy włączonym odświeżaniu, usuń mapowanie kanału Czytanek: konfiguracja pozostaje, stan wskazuje brak wymagań.
 - [ ] Wycofaj zgodę i wyeksportuj dane mimo wyłączonych modułów; sprawdź menu i stare przyciski.
+
+## Autoryzacja i cykl życia serwerów
+- [ ] Zaproś bota na drugi testowy serwer: przed autoryzacją nie tworzy wątków, nie rejestruje komend, nie przetwarza zwykłych interakcji i nie inicjuje zakresu danych.
+- [ ] Operator aktywuje z /admin/servers bez restartu. Weryfikuj gotowość, osobne role, biblioteczki, przypomnienia, wątki oraz prawidłowe DM na obu serwerach.
+- [ ] Dezaktywuj podczas przetwarzania: brak nowych operacji, zatrzymanie pracowników; istniejące działania mogą dobiec końca. Komendy pozostają wyłącznie prywatnościowe. Sprawdź eksport i potwierdzane usuwanie oraz backup zakresu.
+- [ ] Wznów: dane, ustawienia i autoryzacja zachowane; brak podwójnych workerów i starych zakolejkowanych wątków. Restart aplikacji nie reaktywuje dezaktywowanych ID z pierwotnej zmiennej.
+- [ ] Główny serwer nie może zostać zdezaktywowany/opuszczony; opuszczenie dodatkowego wymaga zatrzymania. Ponowne zaproszenie nie aktywuje go bez zgody. Testuj błędne hasło, CSRF, brak połączenia i limit aktywnych.

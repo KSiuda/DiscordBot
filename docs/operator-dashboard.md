@@ -30,3 +30,7 @@ Panel: gotowość, stan połączenia Discord, uptime, RAM, skumulowany CPU, licz
 HTTPS jest wymagane, sesja cookie Secure/HttpOnly/SameSite Strict wygasa po 2 godzinach, logowanie i wylogowanie mają ochronę antiforgery; globalne limity 8 logowań i 30 podglądów/min. Brak rejestracji użytkowników. Jest to pojedyncze konto operatora, nie Discord OAuth ani panel dla wszystkich administratorów. Przetestuj: brak sekretu → 404; niezalogowany → login; błędne hasło → brak dostępu; logowanie → podgląd; wylogowanie → ponowny login; zmiana hash → wygaszenie sesji. Na hostingu sprawdź rozpoznawanie HTTPS. Nie wyłączaj wymogu HTTPS w celu obejścia problemu.
 
 Panel nie jest zewnętrznym monitoringiem: gdy aplikacja nie działa, strona również może być niedostępna. /health/live i /health/ready pozostają podstawowymi endpointami. /health/metrics ma oddzielny klucz.
+
+## Zarządzanie serwerami
+
+[/admin/servers](https://oazabot.runasp.net/admin/servers) pokazuje zaproszone, aktywne, nieaktywne i niedostępne serwery. Aktywacja, dezaktywacja i opuszczenie wymagają potwierdzenia oraz hasła operatora. Główny serwer jest chroniony. Nieaktywny zakres nadal ma kopie i obsługę usuwania danych (również po opuszczeniu Discorda). Aktywacja wymaga PostgreSQL. [Instrukcja instalacji](installation-guide.md).
