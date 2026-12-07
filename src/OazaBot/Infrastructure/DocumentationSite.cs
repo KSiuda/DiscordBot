@@ -175,7 +175,7 @@ public static class DocumentationSite
         var b=new StringBuilder("<h1>Komendy i zależności</h1><p>Definicje komend slash z kodu rejestracji, nie lista aktywnych komend konkretnego serwera. Domyślna konfiguracja nie udostępnia modułów czytelnikom; administrator może je udostępnić zgodnie z regułami.</p><div class=\"table-scroll\"><table><thead><tr><th>Komenda</th><th>Opis</th><th>Domyślny dostęp</th></tr></thead><tbody>");
         foreach(var x in CommandDefinitions()){
             var audience=FeatureDependencies.Audience(x.Name,new FeaturePolicy(),new ServerIntegrations());
-            var label=audience switch{CommandAudience.Administration=>"Administracja",CommandAudience.Members=>"Członkowie",_=>"Zależna od konfiguracji"};
+            var label=audience switch{CommandAudience.Administration=>"Zarządzanie serwerem (domyślnie)",CommandAudience.Members=>"Członkowie",_=>"Zależna od konfiguracji"};
             b.Append("<tr><td><code>/").Append(E(x.Name)).Append("</code></td><td>").Append(E(x.Description)).Append("</td><td>").Append(E(label)).Append("</td></tr>");
         }
         b.Append("</tbody></table></div><h2>Komendy kontekstowe wiadomości</h2><p>Na skonfigurowanym forum, przy odpowiednich opcjach i Biblioteczce: ").Append(E(string.Join(" · ",new[]{PanelFeature.ConnectedBookCommand().Name,PanelFeature.ViewConnectedBookCommand().Name,PanelFeature.PublishConnectedBookCommand().Name}))).Append(".</p>");
@@ -187,7 +187,7 @@ public static class DocumentationSite
             foreach(var child in children)b.Append("<li>").Append(E(FeatureAccessService.Label(child))).Append("</li>");
             b.Append("</ul></div>");
         }
-        b.Append("<h2>Pełna lista modułów</h2><dl class=\"settings\">");
+        b.Append("<h2>Pełna lista modułów</h2><p>Domyślnie wszystkie dziesięć modułów: Tylko administracja (Manage Server). Dostęp można rozszerzyć na wybrane role (wystarczy jedna z maks. 25), a poza klubem także na wszystkich. Wyłączenie obejmuje również administrację. Natywne uprawnienia komend Discorda ustawia administrator.</p><dl class=\"settings\">");
         foreach(var f in features){
             var parents=FeatureDependencies.Parents(f);b.Append("<dt>").Append(E(FeatureAccessService.Label(f))).Append("</dt><dd>").Append(parents.Length==0?"Brak modułu nadrzędnego":E(string.Join(", ",parents.Select(FeatureAccessService.Label)))).Append("</dd>");
         }

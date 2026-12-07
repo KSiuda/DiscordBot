@@ -5,6 +5,7 @@ public sealed class DocumentationSiteTests
 {
     [Theory]
     [InlineData("index","OazaBot, krok po kroku.")]
+    [InlineData("installation","Instalacja na Discordzie")]
     [InlineData("reader","Pick My Next Read")]
     [InlineData("administrator","Opcjonalne funkcje")]
     [InlineData("technical","ErasureLedger")]
@@ -87,5 +88,18 @@ public sealed class DocumentationSiteTests
             }
         }
         Assert.Contains("buddyread",seen);Assert.Contains("hosting",seen);Assert.Contains("commands",seen);
+    }
+    [Fact]
+    public void HelpLinksResolveAndRespectAccess()
+    {
+        var policy=new FeaturePolicy();
+        var admin=BotHelp.Build(policy,Array.Empty<ulong>(),true);
+        Assert.True(admin.Length<=4096);
+        Assert.Contains("/docs/library",admin);
+        Assert.Contains("/docs/buddyread",admin);
+        var normal=BotHelp.Build(policy,Array.Empty<ulong>(),false);
+        Assert.DoesNotContain("/docs/buddyread",normal);
+        foreach(System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(admin,@"https://oazabot\.runasp\.net/docs/([a-z0-9-]+)"))
+            Assert.NotNull(DocumentationSite.Render(match.Groups[1].Value));
     }
 }
