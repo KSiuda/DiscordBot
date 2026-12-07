@@ -22,7 +22,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                 try{await client.LoginAsync(TokenType.Bot,settings.Token);await client.StartAsync();return true;}
                 catch{try{await client.StopAsync();}catch{}try{await client.LogoutAsync();}catch{}throw;}
             },logger,"Discord",stoppingToken);
-            await Task.WhenAll(registry.All.SelectMany(g=>new[]{RegisterAsync(g,stoppingToken),ConsumeAsync(g,stoppingToken),g.Community.RunSchedulerAsync(stoppingToken),g.Community.RunClubSchedulerAsync(stoppingToken),g.Social.RunContestSchedulerAsync(client,stoppingToken)}));
+            await SuperviseAsync(stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
@@ -40,6 +40,47 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
             finally { await client.LogoutAsync(); client.Log -= LogAsync; }
         }
     }
+    private async Task SuperviseAsync(CancellationToken stoppingToken)
+    {
+        using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);var ct=lifetime.Token;
+        var running=new Dictionary<ulong,(Task Registration,Task Workers)>();
+        try{
+            while(!ct.IsCancellationRequested){
+                foreach(var g in registry.All){
+                    var id=g.Settings.GuildId;
+                    if(!running.ContainsKey(id))running.Add(id,(RegisterAsync(g,ct),RunGuildWorkersAsync(g,ct)));
+                }
+                // Unexpected registration faults are process-level errors, not silently abandoned tasks.
+                foreach(var task in running.Values.SelectMany(x=>new[]{x.Registration,x.Workers}))if(task.IsCompleted&&!ct.IsCancellationRequested){await task;throw new InvalidOperationException("Guild supervisor terminated unexpectedly.");}
+                await Task.Delay(TimeSpan.FromSeconds(1),ct);
+            }
+        }finally{
+            foreach(var g in registry.All)g.Lifecycle.StopAdmission();
+            lifetime.Cancel();
+            try{await Task.WhenAll(running.Values.SelectMany(x=>new[]{x.Registration,x.Workers}));}catch(OperationCanceledException) when(ct.IsCancellationRequested){}
+        }
+    }
+    private async Task RunGuildWorkersAsync(GuildRuntime g,CancellationToken ct)
+    {
+        bool Available()=>client.ConnectionState==ConnectionState.Connected&&client.GetGuild(g.Settings.GuildId) is not null;
+        while(!ct.IsCancellationRequested){
+            if(!Available()||!g.Lifecycle.TryStart()){await Task.Delay(1000,ct);continue;}
+            using var worker=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var tasks=new[]{ConsumeAsync(g,worker.Token),g.Community.RunSchedulerAsync(worker.Token),g.Community.RunClubSchedulerAsync(worker.Token),g.Social.RunContestSchedulerAsync(client,worker.Token)};
+            try{
+                while(g.Lifecycle.Accepting&&g.Lifecycle.Desired&&Available()&&!ct.IsCancellationRequested&&!tasks.Any(t=>t.IsCompleted))
+                    await Task.Delay(250,ct);
+            }finally{
+                g.Lifecycle.StopAdmission();worker.Cancel();
+                try{await Task.WhenAll(tasks);}catch(OperationCanceledException) when(worker.IsCancellationRequested){}
+                catch(Exception ex){logger.LogError(ex,"Guild worker stopped for {GuildId}",g.Settings.GuildId);}
+                while(g.ThreadQueue.Reader.TryRead(out _)){}
+                // Do not reopen admission until all previously admitted module operations have finished.
+                await g.Lifecycle.FinishAsync(ct);
+            }
+            await Task.Delay(1000,ct);
+        }
+    }
     private Task LogAsync(LogMessage message)
     {
         var level = message.Severity switch
@@ -55,8 +96,11 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     }
     private Task OnMessageAsync(SocketMessage message)
     {
-        if(message.Channel is SocketTextChannel channel&&registry.Find(channel.Guild.Id) is {} g&&g.AutoThreads.ShouldHandle(message)&&!g.ThreadQueue.Writer.TryWrite(()=>g.AutoThreads.HandleAsync(message)))
-            logger.LogWarning("Thread queue full for guild {GuildId}; skipped message {MessageId}",channel.Guild.Id,message.Id);
+        if(message.Channel is SocketTextChannel channel&&registry.Find(channel.Guild.Id) is {} g&&g.AutoThreads.ShouldHandle(message)){
+            var generation=g.Lifecycle.Generation;
+            if(!g.ThreadQueue.Writer.TryWrite(async()=>{using var lease=g.Lifecycle.TryEnter(generation);if(lease is not null)await g.AutoThreads.HandleAsync(message);}))
+                logger.LogWarning("Thread queue full for guild {GuildId}; skipped message {MessageId}",channel.Guild.Id,message.Id);
+        }
         return Task.CompletedTask;
     }
     private Task OnSelectAsync(SocketMessageComponent component)
@@ -66,7 +110,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
             if(component.GuildId is null&&registry.FindDm(id) is {} dm)return DispatchScoped(dm,component,()=>dm.Community.HandleDmAsync(component));
             return RejectGuild(component);
         }
-        var g=registry.Find(component.GuildId);if(g is null)return RejectGuild(component);
+        var g=id.StartsWith("privacy:",StringComparison.Ordinal)?registry.FindRetained(component.GuildId):registry.Find(component.GuildId);if(g is null)return RejectGuild(component);
         if(id.StartsWith("privacy:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Privacy.HandleAsync(component));
         if(id.StartsWith("access:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>g.Access.HandleAsync(component));
         if(id.StartsWith("postcard:",StringComparison.Ordinal))return DispatchScoped(g,component,()=>Guard(g,component,new(true,Feature.Library),()=>g.Panels.OpenPublicPostCardAsync(component)));
@@ -78,15 +122,19 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     }
     private Task OnModalAsync(SocketModal modal)
     {
-        var id=modal.Data.CustomId;var g=registry.Find(modal.GuildId);
+        var id=modal.Data.CustomId;var g=id.StartsWith("privacy:",StringComparison.Ordinal)?registry.FindRetained(modal.GuildId):registry.Find(modal.GuildId);
         if(g is null)return RejectGuild(modal);
         if(id.StartsWith("privacy:",StringComparison.Ordinal))return DispatchScoped(g,modal,()=>g.Privacy.HandleModalAsync(modal));
         if(id.StartsWith("access:",StringComparison.Ordinal))return DispatchScoped(g,modal,()=>g.Access.HandleModalAsync(modal));
         if(id.StartsWith("social:",StringComparison.Ordinal))return DispatchScoped(g,modal,()=>g.Social.HandleModalAsync(modal));
         return id.StartsWith("panel:",StringComparison.Ordinal)?DispatchScoped(g,modal,()=>Guard(g,modal,FeatureAccessService.PanelAccess(id),()=>g.Panels.HandleModalAsync(modal)),id.Contains(":ux.search.")||id.EndsWith(":ux.import")):Task.CompletedTask;
     }
-    private Task DispatchScoped(GuildRuntime g,SocketInteraction i,Func<Task> handler,bool external=false)=>dispatcher.DispatchAsync(i,async()=>{
-        var privacy=i is SocketSlashCommand slash&&slash.Data.Name=="prywatnosc"||i is SocketMessageComponent pc&&pc.Data.CustomId.StartsWith("privacy:",StringComparison.Ordinal)||i is SocketModal pm&&pm.Data.CustomId.StartsWith("privacy:",StringComparison.Ordinal);
+    private Task DispatchScoped(GuildRuntime g,SocketInteraction i,Func<Task> handler,bool external=false){
+        var generation=g.Lifecycle.Generation;
+        return dispatcher.DispatchAsync(i,async()=>{
+        var privacy=i is SocketSlashCommand slash&&slash.Data.Name is ("prywatnosc" or "moje-dane")||i is SocketMessageComponent pc&&pc.Data.CustomId.StartsWith("privacy:",StringComparison.Ordinal)||i is SocketModal pm&&pm.Data.CustomId.StartsWith("privacy:",StringComparison.Ordinal);
+        using var lease=privacy?null:g.Lifecycle.TryEnter(generation);
+        if(!privacy&&lease is null){await i.RespondAsync("Serwer jest nieaktywny lub w trakcie uruchamiania. Prywatność: /prywatnosc.",ephemeral:i.GuildId is not null,allowedMentions:AllowedMentions.None);return;}
         if(g.Erasure.Pending(i.User.Id)&&!privacy){await i.RespondAsync("Usunięcie danych wymaga ponowienia. Skontaktuj się z operatorem.",ephemeral:i.GuildId is not null);return;}
         ulong? origin=i switch{SocketMessageComponent c=>c.Message?.Id,SocketModal m=>m.Message?.Id,_=>i.Id};
         // A public vote card is a new deliberate vote, not an old personal draft.
@@ -95,7 +143,8 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
             await i.RespondAsync("Ten panel pochodzi sprzed usunięcia danych. Otwórz nowy przez /oaza.",ephemeral:i.GuildId is not null,allowedMentions:AllowedMentions.None);return;
         }
         await handler();
-    },external);
+        },external);
+    }
     private async Task RejectGuild(SocketInteraction interaction)
     {
         try{await interaction.RespondAsync("Bot nie jest skonfigurowany dla tego serwera.",ephemeral:interaction.GuildId is not null);}catch(Exception ex){logger.LogWarning(ex,"Could not reject unknown guild");}
@@ -130,7 +179,8 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                         .WithDescription("Pokaż aktywne kanały").WithType(ApplicationCommandOptionType.SubCommand));
                     command.AddOption(CommunityFeature.ThreadSettingsCommand());
                     var policy=g.Store.ReadAccess();var integrations=g.Store.ReadIntegrations();
-                    CommandAudience Audience(string name)=>FeatureDependencies.Audience(name,policy,integrations,(slot,id)=>ServerIntegrationService.Inspect(guild,slot,id).Exists);
+                    var enabled=g.Lifecycle.Desired;
+                    CommandAudience Audience(string name)=>GuildEnrollmentCommandRules.Audience(enabled,name,policy,integrations,(slot,id)=>ServerIntegrationService.Inspect(guild,slot,id).Exists);
                     var slash=new[]{command}.Concat(CommunityFeature.Commands()).Concat(PanelFeature.Commands()).Concat(CatalogFeature.Commands()).Concat(SocialFeature.Commands()).Append(AccessPanel.Command()).Append(PrivacyFeature.Command()).Append(PrivacyFeature.PanelCommand()).Select(b=>(Builder:b,Audience:Audience(b.Name))).Where(x=>x.Audience!=CommandAudience.Hidden).ToArray();
                     var messages=new[]{PanelFeature.ConnectedBookCommand(),PanelFeature.ViewConnectedBookCommand(),PanelFeature.PublishConnectedBookCommand()}.Select(b=>(Builder:b,Audience:Audience(b.Name))).Where(x=>x.Audience!=CommandAudience.Hidden).ToArray();
                     var fingerprint=string.Join("|",slash.Select(x=>"s:"+x.Builder.Name+":"+x.Audience).Concat(messages.Select(x=>"m:"+x.Builder.Name+":"+x.Audience)).Order(StringComparer.Ordinal));
@@ -140,7 +190,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                         foreach(var x in slash){if(x.Audience==CommandAudience.Administration)x.Builder.WithDefaultMemberPermissions(GuildPermission.ManageGuild);commands.Add(x.Builder.Build());}
                         foreach(var x in messages){if(x.Audience==CommandAudience.Administration)x.Builder.WithDefaultMemberPermissions(GuildPermission.ManageGuild);commands.Add(x.Builder.Build());}
                         await guild.BulkOverwriteApplicationCommandAsync(commands.ToArray());
-                        applied=fingerprint;g.State.CommandsRegistered=true;
+                        applied=fingerprint;g.State.CommandsRegistered=enabled==g.Lifecycle.Desired;
                         logger.LogInformation("Synchronized {Count} application commands in guild {GuildId}",commands.Count,guild.Id);
                     }
                 }
@@ -157,7 +207,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     }
     private Task OnCommandAsync(SocketSlashCommand command)
     {
-        var g=registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
+        var g=command.Data.Name is ("prywatnosc" or "moje-dane")?registry.FindRetained(command.GuildId):registry.Find(command.GuildId);if(g is null)return RejectGuild(command);
         if(command.Data.Name=="prywatnosc")return DispatchScoped(g,command,()=>g.Privacy.OpenAsync(command));
         if(command.Data.Name=="moje-dane")return DispatchScoped(g,command,()=>g.Privacy.ExportAsync(command),true);
         if(command.Data.Name=="uprawnienia")return DispatchScoped(g,command,()=>g.Access.OpenAsync(command));

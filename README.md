@@ -7,6 +7,7 @@ Bot społeczności czytelniczej Oazy. .NET 10, Discord.Net, PostgreSQL lub JSON 
 ## Dokumentacja
 
 - [Publiczna dokumentacja na MonsterASP](https://oazabot.runasp.net/docs)
+- [Instalacja na kolejnym serwerze](docs/installation-guide.md)
 - [Przewodnik czytelnika](docs/user-guide.md)
 - [Przewodnik administratora](docs/admin-guide.md)
 - [Dokumentacja techniczna](docs/technical-guide.md)

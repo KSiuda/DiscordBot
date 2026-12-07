@@ -14,8 +14,11 @@ public sealed class StorageBackupService(GuildRuntimeRegistry registry,IConfigur
         diagnostics.Configure(directory is null?"disabled":"enabled");
         if(directory is null)return;
         while(!registry.Initialized&&!ct.IsCancellationRequested)await Task.Delay(TimeSpan.FromSeconds(2),ct);
+        var known=new HashSet<ulong>();
         while(!ct.IsCancellationRequested){
             foreach(var g in registry.All){
+                if(known.Contains(g.Settings.GuildId)&&diagnostics.For(g.Settings.GuildId).Error is null&&diagnostics.For(g.Settings.GuildId).LastSuccess is {} last&&DateTimeOffset.UtcNow-last<TimeSpan.FromHours(6))continue;
+                known.Add(g.Settings.GuildId);
                 var store=g.Store;var settings=g.Settings;var id=settings.GuildId;
                 try{
                     Directory.CreateDirectory(directory);
@@ -37,8 +40,8 @@ public sealed class StorageBackupService(GuildRuntimeRegistry registry,IConfigur
                 }catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
                 catch(Exception ex){diagnostics.Failure(id,ex.GetType().Name);logger.LogError(ex,"Logical backup failed for guild {GuildId}",id);}
             }
-            var retry=registry.All.Any(g=>diagnostics.For(g.Settings.GuildId).Error is not null);
-            await Task.Delay(retry?TimeSpan.FromMinutes(5):TimeSpan.FromHours(6),ct);
+            // Discover newly approved scopes promptly, retaining the normal six-hour backup cadence.
+            await Task.Delay(TimeSpan.FromMinutes(5),ct);
         }
     }
 }

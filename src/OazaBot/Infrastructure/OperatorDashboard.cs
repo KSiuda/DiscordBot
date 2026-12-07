@@ -98,6 +98,55 @@ public static class OperatorDashboard
             try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
             await c.SignOutAsync(Scheme);return Results.Redirect(Root+"/login");
         }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme});
+        app.MapGet(Root+"/servers",(HttpContext c,IAntiforgery csrf,GuildRuntimeRegistry registry,DiscordSocketClient client)=>{
+            var body=new StringBuilder("<h1>Serwery Discord</h1><p>Autoryzuj zaproszony serwer bez zmiany zmiennych i restartu. Dezaktywacja zatrzymuje moduły, ale zachowuje dane, kopie i prywatność. Opuszczenie wymaga dezaktywacji i zakończenia operacji.</p>");
+            body.Append("<p>Aktywne (konfiguracja): ").Append(E(registry.ConfiguredCount)).Append(" / ").Append(GuildEnrollmentRules.MaxActive).Append(" · zachowane zakresy: ").Append(E(registry.All.Count)).Append(" / ").Append(GuildEnrollmentRules.MaxRetained).Append("</p>");
+            if(!registry.DynamicEnabled||!registry.Initialized)body.Append("<p>Zarządzanie wymaga gotowego PostgreSQL.</p>");
+            if(client.ConnectionState!=Discord.ConnectionState.Connected)body.Append("<p>Discord niedostępny — lista zaproszeń może być niepełna.</p>");
+            else if(client.CurrentUser is {} bot)body.Append("<p><a class=\"button\" href=\"https://discord.com/oauth2/authorize?client_id=").Append(E(bot.Id)).Append("&amp;scope=bot%20applications.commands&amp;permissions=0&amp;integration_type=0\">Zaproś OazaBota</a></p><p>Link nie nadaje uprawnień Administrator; skonfiguruj potrzebne uprawnienia kanałowe na Discordzie.</p>");
+            string Action(ulong id,string action,string label)=>"<form method=\"post\" action=\"/admin/servers\">"+Token(c,csrf)+
+                "<input type=\"hidden\" name=\"guild\" value=\""+E(id)+"\"><input type=\"hidden\" name=\"action\" value=\""+E(action)+"\">"+
+                "<label>Wpisz "+E(action)+"</label><input name=\"confirm\" required maxlength=\"12\"><label>Hasło operatora</label><input name=\"password\" type=\"password\" required maxlength=\"256\" autocomplete=\"current-password\"><button type=\"submit\">"+E(label)+"</button></form>";
+            var joined=client.Guilds.ToDictionary(x=>x.Id);var retained=registry.All.ToDictionary(x=>x.Settings.GuildId);
+            foreach(var id in retained.Keys.Concat(joined.Keys).Distinct().OrderBy(x=>x==registry.PrimaryId?0:1).ThenBy(x=>x)){
+                retained.TryGetValue(id,out var g);joined.TryGetValue(id,out var guild);
+                string status=g is null?"Oczekuje na autoryzację":g.Lifecycle.Desired?
+                    guild is null?"Aktywny w konfiguracji — brak serwera":g.Lifecycle.Accepting&&g.State.CommandsRegistered?"Aktywny":"Uruchamianie / synchronizacja":
+                    g.Lifecycle.Stopped?"Nieaktywny":"Zatrzymywanie — operacje w toku";
+                body.Append("<section><h2>").Append(E(guild?.Name??"Serwer niedostępny")).Append("</h2><p>ID: ").Append(E(id)).Append(" · ").Append(E(status)).Append("</p>");
+                if(id==registry.PrimaryId)body.Append("<p>Główny serwer — chroniony przed dezaktywacją i opuszczeniem.</p>");
+                else if(registry.DynamicEnabled&&registry.Initialized){
+                    if(g?.Lifecycle.Desired==true)body.Append(Action(id,"DEZAKTYWUJ","Dezaktywuj"));
+                    else if(guild is not null&&client.ConnectionState==Discord.ConnectionState.Connected){
+                        body.Append(Action(id,"AKTYWUJ","Aktywuj"));
+                        if(g is null||g.Lifecycle.Stopped)body.Append("<details><summary>Opuść serwer</summary>").Append(Action(id,"OPUSC","Opuść serwer (zachowaj dane)")).Append("</details>");
+                    }
+                }
+                if(g is not null&&guild is null)body.Append("<p>Zachowane dane są nadal objęte kopiami i obsługą żądań prywatności.</p>");
+                body.Append("</section>");
+            }
+            return Html("Serwery Discord",body.Append("<p><a class=\"button\" href=\"/admin\">Wstecz</a></p>").ToString());
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme}).RequireRateLimiting("operator-read");
+        app.MapPost(Root+"/servers",async (HttpContext c,IAntiforgery csrf,GuildRuntimeRegistry registry,IConfiguration config)=>{
+            if(!c.Request.HasFormContentType||c.Request.ContentLength is >4096)return Results.BadRequest();
+            if(c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is {IsReadOnly:false} limit)limit.MaxRequestBodySize=4096;
+            c.Features.Set<Microsoft.AspNetCore.Http.Features.IFormFeature>(new Microsoft.AspNetCore.Http.Features.FormFeature(c.Request,new Microsoft.AspNetCore.Http.Features.FormOptions{ValueCountLimit=5,ValueLengthLimit=256,KeyLengthLimit=128,MultipartBodyLengthLimit=4096,BufferBodyLengthLimit=4096}));
+            try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
+            var form=await c.Request.ReadFormAsync(c.RequestAborted);
+            var action=form["action"].ToString();
+            if(form["confirm"].ToString()!=action||!Verify(Hash(config),form["password"].ToString())||!ulong.TryParse(form["guild"],out var id)||id==0)
+                return Results.BadRequest("Nieprawidłowe potwierdzenie.");
+            try{
+                switch(action){
+                    case "AKTYWUJ":await registry.SetEnabledAsync(id,true,CancellationToken.None);break;
+                    case "DEZAKTYWUJ":await registry.SetEnabledAsync(id,false,CancellationToken.None);break;
+                    case "OPUSC":await registry.LeaveAsync(id,CancellationToken.None);break;
+                    default:return Results.BadRequest("Nieznana operacja.");
+                }
+                return Results.Redirect(Root+"/servers");
+            }catch(ArgumentException e){return Html("Nie wykonano","<p>"+E(e.Message)+"</p><a href=\"/admin/servers\">Wstecz</a>");}
+            catch(Exception){return Results.Problem("Nie potwierdzono operacji. Sprawdź stan serwera oraz logi operatora przed ponowieniem.");}
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme}).RequireRateLimiting("operator-login");
         app.MapGet(Root+"/privacy",(HttpContext c,IAntiforgery csrf,GuildRuntimeRegistry registry,DiscordSocketClient client)=>{
             var options=string.Concat(registry.All.Where(g=>g.Erasure.Enabled).Select(g=>"<option value=\""+E(g.Settings.GuildId)+"\">"+E(client.GetGuild(g.Settings.GuildId)?.Name??g.Settings.GuildId.ToString())+" ("+E(g.Settings.GuildId)+")</option>"));
             var categories=string.Concat(PrivacyFeature.Categories.Select(x=>"<p><label><input style=\"width:auto\" type=\"checkbox\" name=\"categories\" value=\""+(int)x.Flag+"\"> "+E(x.Label)+"</label></p>"));
@@ -110,7 +159,7 @@ public static class OperatorDashboard
             c.Features.Set<Microsoft.AspNetCore.Http.Features.IFormFeature>(new Microsoft.AspNetCore.Http.Features.FormFeature(c.Request,new Microsoft.AspNetCore.Http.Features.FormOptions{ValueCountLimit=20,ValueLengthLimit=1024,KeyLengthLimit=128,MultipartBodyLengthLimit=4096,BufferBodyLengthLimit=4096}));
             try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
             var form=await c.Request.ReadFormAsync(c.RequestAborted);
-            if(!Verify(Hash(config),form["password"].ToString())||form["confirm"].ToString()!="USUŃ"||form["owner"].ToString()!=form["repeat"].ToString()||!ulong.TryParse(form["owner"],out var owner)||owner==0||!ulong.TryParse(form["guild"],out var guild)||registry.Find(guild) is not {} g)return Results.BadRequest("Nieprawidłowe potwierdzenie lub serwer.");
+            if(!Verify(Hash(config),form["password"].ToString())||form["confirm"].ToString()!="USUŃ"||form["owner"].ToString()!=form["repeat"].ToString()||!ulong.TryParse(form["owner"],out var owner)||owner==0||!ulong.TryParse(form["guild"],out var guild)||registry.FindRetained(guild) is not {} g)return Results.BadRequest("Nieprawidłowe potwierdzenie lub serwer.");
             try{
                 if(form["all"]=="1"&&form["categories"].Count!=0)throw new ArgumentException("Wybierz wszystkie dane albo kategorie, nie oba warianty.");
                 var categories=form["all"]=="1"?PersonalDataCategories.All:PrivacyFeature.ParseCategories(form["categories"].Select(x=>x??""));
@@ -122,7 +171,7 @@ public static class OperatorDashboard
         }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute{AuthenticationSchemes=Scheme}).RequireRateLimiting("operator-login");
         app.MapGet(Root+"/integrations",(HttpContext c,IAntiforgery csrf,GuildRuntimeRegistry registry,DiscordSocketClient client)=>{
             var body=new StringBuilder("<h1>Integracje z serwerem</h1><p>Powiąż bota z istniejącymi kanałami, forami i rolami. Sama konfiguracja niczego nie publikuje ani nie zmienia na Discordzie. Weryfikacja obejmuje podstawowe uprawnienia do kanału.</p>");
-            foreach(var g in registry.All){
+            foreach(var g in registry.All.Where(x=>x.Lifecycle.Accepting)){
                 var guild=client.GetGuild(g.Settings.GuildId);
                 if(guild is null){body.Append("<section><p>Serwer niedostępny.</p></section>");continue;}
                 var settings=g.Store.ReadIntegrations();
@@ -159,6 +208,7 @@ public static class OperatorDashboard
             try{await csrf.ValidateRequestAsync(c);}catch(AntiforgeryValidationException){return Results.BadRequest();}
             var form=await c.Request.ReadFormAsync(c.RequestAborted);
             if(!ulong.TryParse(form["guild"],out var id)||registry.Find(id) is not {} g||client.GetGuild(id) is not {} guild)return Results.BadRequest("Nieprawidłowy serwer.");
+            using var lease=g.Lifecycle.TryEnter();if(lease is null)return Results.BadRequest("Serwer nieaktywny.");
             try{
                 var key=form["slot"].ToString();
                 if(key.StartsWith("option:",StringComparison.Ordinal)){
@@ -181,8 +231,8 @@ public static class OperatorDashboard
             string D(string name,object? v)=>"<dt>"+E(name)+"</dt><dd>"+E(v)+"</dd>";
             string Card(string name,string value)=>"<section><h2>"+E(name)+"</h2><strong class=\"big\">"+E(value)+"</strong></section>";
             var body=new StringBuilder("<header><div><h1>🌴 OazaBot</h1><p>Stan aplikacji · "+E(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"))+"</p></div><form method=\"post\" action=\"/admin/logout\">"+Token(c,csrf)+"<button>Wyloguj</button></form></header>");
-            body.Append("<a class=\"button\" href=\"/admin\">Odśwież</a> <a class=\"button\" href=\"/admin/privacy\">Zarządzanie danymi</a> <a class=\"button\" href=\"/admin/integrations\">Integracje z serwerem</a><div class=\"grid\">");
-            body.Append(Card("Gotowość",ready?"Gotowy":"Niegotowy")).Append(Card("Discord",client.ConnectionState.ToString())).Append(Card("Serwery",$"{registry.All.Count}/{registry.ConfiguredCount}")).Append(Card("RAM",(process.WorkingSet64/1048576)+" MiB")).Append("</div>");
+            body.Append("<a class=\"button\" href=\"/admin\">Odśwież</a> <a class=\"button\" href=\"/admin/privacy\">Zarządzanie danymi</a> <a class=\"button\" href=\"/admin/integrations\">Integracje z serwerem</a> <a class=\"button\" href=\"/admin/servers\">Serwery Discord</a><div class=\"grid\">");
+            body.Append(Card("Gotowość",ready?"Gotowy":"Niegotowy")).Append(Card("Discord",client.ConnectionState.ToString())).Append(Card("Serwery",$"{registry.All.Count(g=>g.Lifecycle.Accepting)}/{registry.ConfiguredCount}")).Append(Card("RAM",(process.WorkingSet64/1048576)+" MiB")).Append("</div>");
             body.Append("<section><h2>Proces i interakcje</h2><dl>").Append(D("Czas od uruchomienia",(DateTimeOffset.UtcNow-Started).ToString(@"d\.hh\:mm\:ss"))).Append(D("Magazyn",config["Storage:Provider"]??"Json")).Append(D("CPU łącznie (s)",Math.Round(process.TotalProcessorTime.TotalSeconds,1))).Append(D("Aktywne",M(metrics,"active"))).Append(D("Przyjęte",M(metrics,"accepted"))).Append(D("Odrzucone",M(metrics,"rejected"))).Append(D("Błędy dispatchera",M(metrics,"failed"))).Append(D("ACK p95 (ms)",M(ack,"p95Ms"))).Append(D("ACK p99 (ms)",M(ack,"p99Ms"))).Append(D("Próbki ACK",M(ack,"samples"))).Append("</dl><p>Liczniki od restartu; nie obejmują wszystkich błędów biznesowych.</p></section>");
             body.Append("<section><h2>Magazyn i kopie</h2><dl>").Append(D("Inicjalizacja",registry.Initialized?"gotowa":"oczekuje / ponawia")).Append(D("Kopie lokalne",backups.Mode)).Append("</dl><p>Stan lokalnych plików nie potwierdza odtworzenia ani kopii dostawcy hostingu.</p></section>");
             foreach(var g in registry.All){
