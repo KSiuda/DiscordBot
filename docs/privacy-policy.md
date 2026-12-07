@@ -4,7 +4,7 @@
 
 ## 1. Kto odpowiada za dane
 
-Administratorem danych związanych z działaniem OazaBota jest [IMIĘ I NAZWISKO LUB NAZWA OPERATORA DO UZUPEŁNIENIA]. Kontakt w sprawach prywatności i realizacji praw: [PUBLICZNY KONTAKT DO UZUPEŁNIENIA]. Nie publikuj swoich prywatnych danych w publicznych zgłoszeniach.
+Administratorem danych związanych z działaniem OazaBota jest [IMIĘ I NAZWISKO LUB NAZWA OPERATORA DO UZUPEŁNIENIA]. Kontakt w sprawach prywatności i realizacji praw: discordoazabot@gmail.com. Nie publikuj swoich prywatnych danych w publicznych zgłoszeniach.
 
 Discord jest odrębną usługą i przetwarza dane na własnych zasadach. Administratorzy poszczególnych serwerów ustalają własne zasady społeczności i dostęp do kanałów oraz modułów.
 

@@ -4,7 +4,7 @@
 
 ## 1. O usłudze i operatorze
 
-OazaBot to niezależna aplikacja społeczności czytelniczych na Discordzie, udostępniana obecnie bezpłatnie w wersji beta. Operator: [IMIĘ I NAZWISKO LUB NAZWA OPERATORA DO UZUPEŁNIENIA]. Kontakt: [PUBLICZNY KONTAKT DO UZUPEŁNIENIA]. OazaBot nie jest oficjalną usługą Discorda.
+OazaBot to niezależna aplikacja społeczności czytelniczych na Discordzie, udostępniana obecnie bezpłatnie w wersji beta. Operator: [IMIĘ I NAZWISKO LUB NAZWA OPERATORA DO UZUPEŁNIENIA]. Kontakt: discordoazabot@gmail.com. OazaBot nie jest oficjalną usługą Discorda.
 
 Bot udostępnia m.in. biblioteczki, przypomnienia, klub książki, wspólne lektury, bingo, wyzwania oraz automatyzacje serwerowe. Dostępność funkcji zależy od konfiguracji danego serwera, uprawnień użytkownika i działania usług zewnętrznych. Instalacja na nowym serwerze wymaga zgody operatora.
 
