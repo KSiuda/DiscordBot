@@ -5,7 +5,9 @@ Zapisuj datę, wersję/commit, konto testowe i rolę, oczekiwany/rzeczywisty rez
 
 ## Warunki rozpoczęcia
 - [ ] Osobny serwer testowy, dwa zwykłe konta, organizator, administrator, kanały widoczne i ukryte.
-- [ ] Potwierdzone wdrożenie wskazanego SHA, zdrowie aplikacji i połączenie z Discordem, prawidłowe komendy.
+- [ ] Potwierdzone wdrożenie wskazanego SHA (build i deploy zakończone sukcesem), zdrowie aplikacji i połączenie z Discordem, prawidłowe komendy.
+- [ ] HTTPS aktywne dla domeny, /health/live i /docs odpowiadają przez HTTPS, przekierowanie HTTP → HTTPS zweryfikowane, jeśli włączone.
+- [ ] Panel operatora: logowanie oryginalnym hasłem z pary hasło/hash, a nie hashem; rotacja i wygaśnięcie sesji sprawdzone na środowisku testowym.
 - [ ] Backup i próba odtworzenia na odizolowanym środowisku; niezależny trwały rejestr usuwania danych przed aktywacją kasowania.
 
 ## Menu i nawigacja
@@ -31,12 +33,16 @@ Zapisuj datę, wersję/commit, konto testowe i rolę, oczekiwany/rzeczywisty rez
 - [ ] Brak wycieku pomiędzy serwerami, brak dostępu przez stary custom ID, brak publicznych pingów.
 - [ ] PostgreSQL i awaria Discord API: ograniczone ponowienia, rezerwacje publikacji, brak duplikatów; monitorowanie logów bez prywatnych danych.
 
+## Dokumentacja
+- [ ] Sprawdź każdy przewodnik z aktualnym UI, poprawność linków i ekranów na telefonie, kompletność referencji komend i zależności oraz identyfikator kompilacji w stopce.
+- [ ] Zrzuty rzeczywistych ekranów pozostają osobnym zadaniem; makiety są jawnie oznaczone.
+
 ## Wyjście
 - [ ] Brak otwartych błędów blokujących, CI zielone, deployment sprawdzony.
 - [ ] Dokumentacja PL i rzeczywiste zrzuty, finalna lista zmian, RC i decyzja o wydaniu.
 
 ## Dodatkowe regresje UX / zapis
-- [ ] Wyłącz Biblioteczkę, pozostaw Losuj z TBR, Buddy Read i Bingo: stare selektory książek odrzucają operację, istniejące grupy/plansze pozostają dostępne.
+- [ ] Wyłącz Biblioteczkę, pozostaw Losuj z TBR, Buddy Read i Bingo: stare selektory i inne operacje zależnych modułów są blokowane, dane grup/plansz pozostają zachowane; po ponownym włączeniu są dostępne zgodnie z rolami.
 - [ ] Zmiana zgody pozostawia panel widoczności; Wstecz prowadzi do wizytówki, jeśli jest włączona.
 - [ ] Z podmenu aktywności wróć z Bingo, Buddy Read i Wyzwań; przełącz nową nawigację na starą.
 - [ ] Zmieniaj profil przy dużej liczbie głosów TBR; sprawdź zapis zmienionych partycji i restart.

@@ -2,6 +2,8 @@
 
 Zacznij od `/oaza` na Discordzie. OazaBot to narzędzie Twojej społeczności: biblioteczka, klub, przypomnienia i wspólne czytanie w jednym miejscu. Nie potrzebujesz konta na stronie ani hasła operatora.
 
+Przewodnik zbiorczy. Konkretne zadania: [katalog funkcji](/docs/modules) i [FAQ](/docs/faq).
+
 ## Pierwsze kroki
 
 1. Wpisz /oaza i wybierz Biblioteczkę, Klub książki, Przypomnienia albo Społeczność / Odkrywaj Oazę.
@@ -87,7 +89,7 @@ W Odkrywaj Oazę lub narzędziach wybierz Wydarzenia czytelnicze, jeśli moduły
 
 ## Dla piszących
 
-W narzędziach wybierz Dla piszących → Konkursy literackie lub /konkursy. Filtruj nabory, sprawdzaj źródło i termin, ustaw przypomnienie. Przed wysłaniem pracy zawsze przeczytaj aktualny regulamin organizatora.
+W narzędziach wybierz Dla piszących → Konkursy literackie lub /konkursy. Filtruj nabory, sprawdzaj źródło i termin, ustaw przypomnienie (wymaga dostępu do modułu Przypomnienia). Przed wysłaniem pracy zawsze przeczytaj aktualny regulamin organizatora.
 
 ## Prywatność i usuwanie danych
 

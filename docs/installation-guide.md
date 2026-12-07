@@ -1,6 +1,6 @@
-# Instalacja OazaBota
+# Instalacja OazaBota na kolejnym serwerze
 
-OazaBot działa na jednej instancji hostingu i korzysta z osobnych danych każdego zaakceptowanego serwera. Nie potrzebujesz nowego tokena, nowej witryny ani osobnej bazy. Operator decyduje, które serwery obsługiwać; samo zaproszenie nie uruchamia funkcji.
+Zaproszenie istniejącego bota nie wymaga tokena, nowej witryny ani osobnej bazy. Jeśli stawiasz nową instancję, zobacz [pierwsze wdrożenie i hosting](/docs/hosting).
 
 ## Administrator Discorda: zaproszenie
 
@@ -9,9 +9,9 @@ OazaBot działa na jednej instancji hostingu i korzysta z osobnych danych każde
 3. Nie nadawaj botowi Administrator. Przyznaj widoczność kanału, historię wiadomości, wysyłanie, osadzanie kart, tworzenie publicznych wątków i wysyłanie w wątkach tam, gdzie używasz modułów. Klubowe wydarzenia wymagają stosownych uprawnień.
 4. Podaj operatorowi nazwę oraz ID serwera (Ustawienia użytkownika → Zaawansowane → Tryb deweloperski; prawy klik ikony serwera → Kopiuj ID). Nie przesyłaj tokena ani hasła.
 
-## Operator: autoryzacja na MonsterASP
+## Operator: autoryzacja kolejnego serwera na MonsterASP
 
-1. Zaloguj się do [panelu operatora](/admin).
+1. Zaloguj się przez HTTPS do [panelu operatora](/admin), używając oryginalnego hasła, nie hasha. Zakładamy działający hosting i wcześniej skonfigurowane konto operatora.
 2. Otwórz [Serwery Discord](/admin/servers). Zobaczysz zaproszone serwery oczekujące na autoryzację, aktywne i nieaktywne.
 3. Zweryfikuj ID, wpisz AKTYWUJ i hasło operatora. Bot przygotuje izolowany zakres PostgreSQL, odtworzy ewentualne intencje usunięć i uruchomi obsługę. Nie zmienia się token, zmienne środowiskowe ani wdrożenie.
 4. Odśwież panel i sprawdź status Aktywny oraz [gotowość](/health/ready). Synchronizacja komend jest okresowa; klient Discord może potrzebować odświeżenia. Jeśli nie ma gotowości, sprawdź połączenie, zaproszenie i logi.

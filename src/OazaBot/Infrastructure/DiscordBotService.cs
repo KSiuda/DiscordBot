@@ -165,19 +165,7 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
             {
                 try
                 {
-                    var command = new SlashCommandBuilder().WithName("autothread")
-                        .WithDescription("Konfiguracja automatycznych wątków")
-                        .WithDefaultMemberPermissions(GuildPermission.ManageGuild);
-                    foreach (var action in new[] { "enable", "disable" })
-                        command.AddOption(new SlashCommandOptionBuilder().WithName(action)
-                            .WithDescription(action == "enable" ? "Włącz na kanale" : "Wyłącz na kanale")
-                            .WithType(ApplicationCommandOptionType.SubCommand)
-                            .AddOption(new SlashCommandOptionBuilder().WithName("kanal")
-                                .WithDescription("Kanał tekstowy").WithType(ApplicationCommandOptionType.Channel)
-                                .WithRequired(true)));
-                    command.AddOption(new SlashCommandOptionBuilder().WithName("list")
-                        .WithDescription("Pokaż aktywne kanały").WithType(ApplicationCommandOptionType.SubCommand));
-                    command.AddOption(CommunityFeature.ThreadSettingsCommand());
+                    var command = AutoThreadCommand();
                     var policy=g.Store.ReadAccess();var integrations=g.Store.ReadIntegrations();
                     var enabled=g.Lifecycle.Desired;
                     CommandAudience Audience(string name)=>GuildEnrollmentCommandRules.Audience(enabled,name,policy,integrations,(slot,id)=>ServerIntegrationService.Inspect(guild,slot,id).Exists);
@@ -290,5 +278,22 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
             }
             catch (Exception replyError) { logger.LogWarning(replyError, "Could not reply to command"); }
         }
+    }
+    internal static SlashCommandBuilder AutoThreadCommand()
+    {
+        var command = new SlashCommandBuilder().WithName("autothread")
+            .WithDescription("Konfiguracja automatycznych wątków")
+            .WithDefaultMemberPermissions(GuildPermission.ManageGuild);
+        foreach (var action in new[] { "enable", "disable" })
+            command.AddOption(new SlashCommandOptionBuilder().WithName(action)
+                .WithDescription(action == "enable" ? "Włącz na kanale" : "Wyłącz na kanale")
+                .WithType(ApplicationCommandOptionType.SubCommand)
+                .AddOption(new SlashCommandOptionBuilder().WithName("kanal")
+                    .WithDescription("Kanał tekstowy").WithType(ApplicationCommandOptionType.Channel)
+                    .WithRequired(true)));
+        command.AddOption(new SlashCommandOptionBuilder().WithName("list")
+            .WithDescription("Pokaż aktywne kanały").WithType(ApplicationCommandOptionType.SubCommand));
+        command.AddOption(CommunityFeature.ThreadSettingsCommand());
+        return command;
     }
 }

@@ -7,7 +7,11 @@ Bot społeczności czytelniczej Oazy. .NET 10, Discord.Net, PostgreSQL lub JSON 
 ## Dokumentacja
 
 - [Publiczna dokumentacja na MonsterASP](https://oazabot.runasp.net/docs)
+- [Pierwsze kroki](docs/quickstart.md)
 - [Instalacja na kolejnym serwerze](docs/installation-guide.md)
+- [Pierwsze wdrożenie i hosting](docs/hosting-guide.md)
+- [FAQ](docs/faq.md) · [Gotowe konfiguracje](docs/recipes.md) · [Procedury awaryjne](docs/runbook.md)
+- [Historia zmian](docs/changelog.md) · [Archiwum](docs/archive/README.md)
 - [Przewodnik czytelnika](docs/user-guide.md)
 - [Przewodnik administratora](docs/admin-guide.md)
 - [Dokumentacja techniczna](docs/technical-guide.md)
@@ -23,4 +27,4 @@ SDK .NET 10, testowy serwer Discord i token w user secrets lub środowisku. Patr
 
 ## Historia
 
-Starsze dokumenty techniczne i instrukcje w docs opisują wcześniejsze iteracje; szczegóły weryfikuj względem aktualnego kodu. [Poprzedni README i historia implementacji](https://github.com/KSiuda/DiscordBot/blob/9a5fb80f6a65e1910707f2ce68c287021c23ac98/README.md).
+Starsze dokumenty techniczne przeniesiono do docs/archive; dawne ścieżki prowadzą do informacji o przeniesieniu. Nie stosuj archiwalnych procedur. [Poprzedni README i historia implementacji](https://github.com/KSiuda/DiscordBot/blob/9a5fb80f6a65e1910707f2ce68c287021c23ac98/README.md).

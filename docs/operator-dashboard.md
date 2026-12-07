@@ -4,26 +4,44 @@ Adres: https://oazabot.runasp.net/admin
 
 Domyślnie endpoint jest niedostępny (404). Włącz go wyłącznie przez sekret środowiskowy **Dashboard__PasswordHash**: SHA-256 losowego, silnego hasła (minimum 24 znaki; zalecane 32 losowe bajty zapisane hex). Nie używaj hasła do innego serwisu, tokena Discord ani Monitoring__Key.
 
-## Konfiguracja na Windows PowerShell
+## HTTPS na MonsterASP
+
+W Websites → witryna → HTTPS włącz Let's Encrypt dla domeny. Poczekaj na działające HTTPS (według dostawcy do 10 minut), sprawdź /health/live i dopiero potem włącz Force redirect to HTTPS. [Instrukcja MonsterASP](https://help.monsterasp.net/domains-https/https/lets-encrypt).
+
+## Konfiguracja na Windows PowerShell 5.1 lub 7
 
 ```powershell
 $bytes = New-Object byte[] 32
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 $rng.GetBytes($bytes)
-$password = [BitConverter]::ToString($bytes).Replace("-", "")
 $rng.Dispose()
+$password = [BitConverter]::ToString($bytes).Replace("-", "")
 $sha = [System.Security.Cryptography.SHA256]::Create()
 $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($password))).Replace("-", "")
 $sha.Dispose()
-$password
-$hash
+Write-Host "HASLO DO LOGOWANIA (zapisz w menedzerze hasel):"
+Write-Host $password
+Write-Host "HASH DO Dashboard__PasswordHash (MonsterASP):"
+Write-Host $hash
 ```
 
-Zapisz hasło w menedżerze haseł. W MonsterASP wpisz wyłącznie hash do Dashboard__PasswordHash, uruchom ponownie aplikację. Odwiedź HTTPS /admin i zaloguj się hasłem. Zmiana hash unieważnia dotychczasowe sesje.
+1. Zapisz $password w menedżerze haseł; to hasło logowania i potwierdzania operacji w panelu.
+2. W MonsterASP → Scripting → Environment variables ustaw Dashboard__PasswordHash na $hash (64 znaki HEX bez spacji i cudzysłowów). Nie wklejaj tam hasła.
+3. Użyj Restart application (AppPool), aby odczytać nową zmienną. Ponowny deploy nie jest konieczny.
+4. Otwórz https://oazabot.runasp.net/admin i zaloguj się $password, a nie $hash. Obie wartości wyglądają podobnie i mają tę samą długość, lecz pełnią różne funkcje. Zmiana hasha unieważnia dotychczasowe sesje.
+5. Jeśli nie masz oryginalnego hasła, wygeneruj nową parę i powtórz kroki 1–4; nie da się praktycznie odzyskać silnego losowego hasła z hasha.
+
+## Diagnostyka
+
+- ERR_CONNECTION_RESET: sprawdź certyfikat, działanie HTTPS na /health/live, logi i zasoby hostingu. Nie wyłączaj wymogu TLS w kodzie.
+- 404: panel wymaga HTTPS i poprawnego Dashboard__PasswordHash. Sprawdź też restart aplikacji, wersję wdrożenia i rozpoznawanie HTTPS przez ASP.NET Core.
+- „Nieprawidłowe dane logowania”: sprawdź, czy używasz oryginalnego hasła z tej samej pary co zapisany hash. Wielkość liter hasła ma znaczenie.
+- 429: odczekaj po przekroczeniu limitu prób logowania.
+- Instrukcja krok po kroku: [hosting i pierwsze wdrożenie](/docs/hosting). Instrukcja konfiguracji zmiennych: [MonsterASP](https://help.monsterasp.net/websites/configuration/environment-variables).
 
 ## Zakres
 
-Panel: gotowość, stan połączenia Discord, uptime, RAM, skumulowany CPU, liczniki interakcji i opóźnienie ACK, liczby przypomnień i oczekujących DM oraz zagregowane dane modułów per serwer. Bez przeglądania treści wiadomości, notatek i prywatnych rekordów czytelników ani sekretów. Integracje i opcje można zmieniać przez /admin/integrations; /admin/privacy obsługuje potwierdzane usuwanie danych z ochroną rejestru. Aktualny przewodnik: [dokumentacja techniczna](technical-guide.md). Odświeżanie ręczne. Liczniki procesu resetują się przy restarcie.
+Panel: gotowość, stan połączenia Discord, uptime, RAM, skumulowany CPU, liczniki interakcji i opóźnienie ACK, liczby przypomnień i oczekujących DM oraz zagregowane dane modułów per serwer. Bez przeglądania treści wiadomości, notatek i prywatnych rekordów czytelników ani sekretów. Integracje i opcje można zmieniać przez /admin/integrations; /admin/privacy obsługuje potwierdzane usuwanie danych z ochroną rejestru. Aktualny przewodnik: [dokumentacja techniczna](/docs/technical). Odświeżanie ręczne. Liczniki procesu resetują się przy restarcie.
 
 ## Bezpieczeństwo i testy
 
@@ -33,4 +51,4 @@ Panel nie jest zewnętrznym monitoringiem: gdy aplikacja nie działa, strona ró
 
 ## Zarządzanie serwerami
 
-[/admin/servers](https://oazabot.runasp.net/admin/servers) pokazuje zaproszone, aktywne, nieaktywne i niedostępne serwery. Aktywacja, dezaktywacja i opuszczenie wymagają potwierdzenia oraz hasła operatora. Główny serwer jest chroniony. Nieaktywny zakres nadal ma kopie i obsługę usuwania danych (również po opuszczeniu Discorda). Aktywacja wymaga PostgreSQL. [Instrukcja instalacji](installation-guide.md).
+[/admin/servers](https://oazabot.runasp.net/admin/servers) pokazuje zaproszone, aktywne, nieaktywne i niedostępne serwery. Aktywacja, dezaktywacja i opuszczenie wymagają potwierdzenia oraz hasła operatora. Główny serwer jest chroniony. Nieaktywny zakres nadal ma kopie i obsługę usuwania danych (również po opuszczeniu Discorda). Aktywacja wymaga PostgreSQL. [Instrukcja instalacji](/docs/installation).

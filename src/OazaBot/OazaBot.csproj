@@ -4,11 +4,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>OazaBot-local-dev</UserSecretsId>
+    <DocumentationBuildUtc>$([System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))</DocumentationBuildUtc>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../../docs/installation-guide.md;../../docs/user-guide.md;../../docs/admin-guide.md;../../docs/technical-guide.md;../../docs/acceptance-1.0.md" LogicalName="OazaBot.Docs.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../docs/installation-guide.md;../../docs/user-guide.md;../../docs/admin-guide.md;../../docs/technical-guide.md;../../docs/acceptance-1.0.md;../../docs/quickstart.md;../../docs/hosting-guide.md;../../docs/operator-dashboard.md;../../docs/privacy-guide.md;../../docs/faq.md;../../docs/recipes.md;../../docs/runbook.md;../../docs/changelog.md;../../docs/module-library.md;../../docs/module-reminders.md;../../docs/module-club.md;../../docs/module-profile.md;../../docs/module-buddyread.md;../../docs/module-bingo.md;../../docs/module-challenges.md;../../docs/module-contests.md;../../docs/module-statistics.md;../../docs/module-tbr.md;../../docs/module-discovery.md;../../docs/module-events.md;../../docs/module-automation.md" LogicalName="OazaBot.Docs.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="DocumentationBuildUtc" Value="$(DocumentationBuildUtc)" />
     <PackageReference Include="Discord.Net" Version="3.20.2" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   </ItemGroup>

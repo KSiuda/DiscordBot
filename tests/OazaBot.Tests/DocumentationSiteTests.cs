@@ -5,11 +5,35 @@ public sealed class DocumentationSiteTests
 {
     [Theory]
     [InlineData("index","OazaBot, krok po kroku.")]
+    [InlineData("installation","Instalacja na Discordzie")]
     [InlineData("reader","Pick My Next Read")]
     [InlineData("administrator","Opcjonalne funkcje")]
     [InlineData("technical","ErasureLedger")]
     [InlineData("acceptance","akceptacyjne")]
     [InlineData("settings","Czytanki")]
+    [InlineData("commands","/autothread")]
+    [InlineData("modules","Buddy Read")]
+    [InlineData("start","Pierwsze kroki")]
+    [InlineData("hosting","Operator i hosting")]
+    [InlineData("operator","Panel operatora")]
+    [InlineData("privacy","Prywatność")]
+    [InlineData("faq","FAQ")]
+    [InlineData("recipes","Gotowe konfiguracje")]
+    [InlineData("runbook","Procedury awaryjne")]
+    [InlineData("changelog","Historia zmian")]
+    [InlineData("library","Biblioteczka")]
+    [InlineData("reminders","Przypomnienia")]
+    [InlineData("club","Klub książki")]
+    [InlineData("profile","Profile czytelnicze")]
+    [InlineData("buddyread","Buddy Read")]
+    [InlineData("bingo","Bingo")]
+    [InlineData("challenges","Wyzwania")]
+    [InlineData("contests","Konkursy literackie")]
+    [InlineData("statistics","Statystyki Oazy")]
+    [InlineData("tbr","Losuj z TBR i Pick My Next Read")]
+    [InlineData("discovery","Odkrywaj Oazę")]
+    [InlineData("events","Wydarzenia czytelnicze")]
+    [InlineData("automation","Automatyzacje")]
     public void EmbeddedPagesRender(string slug,string expected)
     {
         var html=DocumentationSite.Render(slug);
@@ -34,5 +58,48 @@ public sealed class DocumentationSiteTests
         foreach(var x in ClubOptions.Definitions)Assert.Contains(System.Net.WebUtility.HtmlEncode(x.Label),html);
         foreach(var x in ServerIntegrationRules.Definitions)Assert.Contains(System.Net.WebUtility.HtmlEncode(x.Label),html);
         Assert.Contains("nie jest zrzutem ekranu",DocumentationSite.Render("reader"));
+    }
+    [Fact]
+    public void SearchNormalizesPolishAndSupportsSimpleTypos()
+    {
+        Assert.Contains("/docs/library",DocumentationSite.Render("search","biblioteczkaa"));
+        Assert.Contains("/docs/automation",DocumentationSite.Render("search","watki"));
+        Assert.Contains("/docs/hosting",DocumentationSite.Render("search","https"));
+    }
+    [Fact]
+    public void TablesLinksAndBuildIdentityAreRendered()
+    {
+        var html=DocumentationSite.RenderMarkdown("| A | B |\n| --- | --- |\n| x | y |\n\n[help](https://help.monsterasp.net/domains-https/https/lets-encrypt)\n\n[bad](https://example.com)");
+        Assert.Contains("<table>",html);Assert.Contains("<th scope=\"col\">A</th>",html);
+        Assert.Contains("href=\"https://help.monsterasp.net/",html);Assert.DoesNotContain("href=\"https://example.com",html);
+        var page=DocumentationSite.Render("library")!;
+        Assert.Contains("Kompilacja (nie wydanie)",page);Assert.Contains("id=\"wymagania\"",page);
+    }
+    [Fact]
+    public void PublishedInternalDocLinksResolve()
+    {
+        var queue=new Queue<string>(new[]{"index","reader","administrator","technical","acceptance"});
+        var seen=new HashSet<string>();
+        while(queue.TryDequeue(out var slug)){
+            if(!seen.Add(slug))continue;
+            var html=DocumentationSite.Render(slug);Assert.NotNull(html);
+            foreach(System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(html,"href=\"/docs/([a-z0-9-]+)(?:#[^\"]+)?\"")){
+                var target=match.Groups[1].Value;if(target!="search")queue.Enqueue(target);
+            }
+        }
+        Assert.Contains("buddyread",seen);Assert.Contains("hosting",seen);Assert.Contains("commands",seen);
+    }
+    [Fact]
+    public void HelpLinksResolveAndRespectAccess()
+    {
+        var policy=new FeaturePolicy();
+        var admin=BotHelp.Build(policy,Array.Empty<ulong>(),true);
+        Assert.True(admin.Length<=4096);
+        Assert.Contains("/docs/library",admin);
+        Assert.Contains("/docs/buddyread",admin);
+        var normal=BotHelp.Build(policy,Array.Empty<ulong>(),false);
+        Assert.DoesNotContain("/docs/buddyread",normal);
+        foreach(System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(admin,@"https://oazabot\.runasp\.net/docs/([a-z0-9-]+)"))
+            Assert.NotNull(DocumentationSite.Render(match.Groups[1].Value));
     }
 }

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Globalization;
+using System.Reflection;
 
 namespace OazaBot.Infrastructure;
 
@@ -9,9 +11,30 @@ namespace OazaBot.Infrastructure;
 public static class DocumentationSite
 {
     private sealed record Guide(string Slug,string Label,string File,string Summary);
-    private sealed record Section(string Id,string Heading,string Source);
+    private sealed record Section(string Id,string Heading,string Source,int LegacyIndex);
     private static readonly Guide[] Guides=[
-        new("installation","Instalacja","installation-guide.md","Zaproszenie, autoryzacja serwera i konfiguracja."),
+        new("installation","Instalacja na Discordzie","installation-guide.md","Zaproszenie, autoryzacja serwera i konfiguracja."),
+        new("start","Pierwsze kroki","quickstart.md","Zacznij korzystać w kilka minut."),
+        new("hosting","Operator i hosting","hosting-guide.md","Pierwsze wdrożenie, HTTPS, konto operatora."),
+        new("operator","Panel operatora","operator-dashboard.md","Logowanie, serwery i bezpieczna obsługa."),
+        new("privacy","Prywatność","privacy-guide.md","Zgody, eksport i usuwanie danych."),
+        new("faq","FAQ","faq.md","Rozwiązywanie problemów."),
+        new("recipes","Gotowe konfiguracje","recipes.md","Minimalny bot, klub i pełna społeczność."),
+        new("runbook","Procedury awaryjne","runbook.md","Monitoring i reakcja na awarie."),
+        new("changelog","Historia zmian","changelog.md","Zakres i status wydania."),
+        new("library","Biblioteczka","module-library.md","Wymagania, komendy i instrukcje."),
+        new("reminders","Przypomnienia","module-reminders.md","Wymagania, komendy i instrukcje."),
+        new("club","Klub książki","module-club.md","Wymagania, komendy i instrukcje."),
+        new("profile","Profile czytelnicze","module-profile.md","Wymagania, komendy i instrukcje."),
+        new("buddyread","Buddy Read","module-buddyread.md","Wymagania, komendy i instrukcje."),
+        new("bingo","Bingo","module-bingo.md","Wymagania, komendy i instrukcje."),
+        new("challenges","Wyzwania","module-challenges.md","Wymagania, komendy i instrukcje."),
+        new("contests","Konkursy literackie","module-contests.md","Wymagania, komendy i instrukcje."),
+        new("statistics","Statystyki Oazy","module-statistics.md","Wymagania, komendy i instrukcje."),
+        new("tbr","Losuj z TBR i Pick My Next Read","module-tbr.md","Wymagania, komendy i instrukcje."),
+        new("discovery","Odkrywaj Oazę","module-discovery.md","Wymagania, komendy i instrukcje."),
+        new("events","Wydarzenia czytelnicze","module-events.md","Wymagania, komendy i instrukcje."),
+        new("automation","Automatyzacje","module-automation.md","Wymagania, komendy i instrukcje."),
         new("reader","Czytelnik","user-guide.md","Biblioteczka, klub, wspólne lektury i prywatność."),
         new("administrator","Administrator i organizator","admin-guide.md","Role, istniejące kanały, opcjonalne moduły i cykl klubu."),
         new("technical","Techniczna i hosting","technical-guide.md","Konfiguracja, CI/CD, bezpieczeństwo, kopie i odtwarzanie."),
@@ -27,7 +50,7 @@ public static class DocumentationSite
     private static Section[] Sections(string markdown)
     {
         var list=new List<Section>();var body=new StringBuilder();string heading="Wprowadzenie";bool code=false;
-        void Flush(){if(body.Length>0){list.Add(new("section-"+(list.Count+1),heading,body.ToString()));body.Clear();}}
+        void Flush(){if(body.Length>0){var root=Regex.Replace(Normalize(heading),"[^a-z0-9]+","-").Trim('-');if(root.Length==0)root="sekcja";var id=root;int n=2;while(list.Any(x=>x.Id==id))id=root+"-"+n++;list.Add(new(id,heading,body.ToString(),list.Count+1));body.Clear();}}
         foreach(var line in Lines(markdown)){
             if(line.StartsWith("```",StringComparison.Ordinal)){code=!code;body.AppendLine(line);continue;}
             if(!code&&line.StartsWith("## ",StringComparison.Ordinal)){Flush();heading=line[3..];continue;}
@@ -38,7 +61,7 @@ public static class DocumentationSite
     }
     private static readonly Regex InlineTokens=new(@"\[([^\]\r\n]+)\]\(([^\s)]+)\)|`([^`\r\n]+)`|\*\*([^*\r\n]+)\*\*",RegexOptions.CultureInvariant);
     private static bool SafeLink(string url)=>url.StartsWith("/",StringComparison.Ordinal)&&!url.StartsWith("//",StringComparison.Ordinal)&&!url.Contains('\\')||
-        Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.Host=="github.com";
+        Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.UserInfo.Length==0&&uri.IsDefaultPort&&(uri.Host=="github.com"||uri.Host=="help.monsterasp.net"||uri.Host=="oazabot.runasp.net");
     private static string Inline(string value)
     {
         var b=new StringBuilder();int last=0;
@@ -59,7 +82,19 @@ public static class DocumentationSite
         var b=new StringBuilder();var para=new List<string>();string? list=null;bool code=false;
         void Paragraph(){if(para.Count==0)return;b.Append("<p>").Append(Inline(string.Join(" ",para))).Append("</p>");para.Clear();}
         void CloseList(){if(list is null)return;b.Append("</").Append(list).Append('>');list=null;}
-        foreach(var line in Lines(markdown)){
+        var lines=Lines(markdown);
+        for(int i=0;i<lines.Length;i++){
+            var line=lines[i];
+            if(!code&&line.TrimStart().StartsWith('|')&&i+1<lines.Length&&Regex.IsMatch(lines[i+1],@"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$")){
+                Paragraph();CloseList();string[] Cells(string row)=>row.Trim().Trim('|').Split('|').Select(x=>x.Trim()).ToArray();
+                var headers=Cells(line);b.Append("<div class=\"table-scroll\"><table><thead><tr>");
+                foreach(var cell in headers)b.Append("<th scope=\"col\">").Append(Inline(cell)).Append("</th>");
+                b.Append("</tr></thead><tbody>");i+=2;
+                while(i<lines.Length&&lines[i].TrimStart().StartsWith('|')){
+                    var cells=Cells(lines[i]);b.Append("<tr>");for(int k=0;k<headers.Length;k++)b.Append("<td>").Append(Inline(k<cells.Length?cells[k]:"")).Append("</td>");b.Append("</tr>");i++;
+                }
+                b.Append("</tbody></table></div>");i--;continue;
+            }
             if(line.StartsWith("```",StringComparison.Ordinal)){Paragraph();CloseList();b.Append(code?"</code></pre>":"<pre><code>");code=!code;continue;}
             if(code){b.Append(E(line)).Append('\n');continue;}
             if(string.IsNullOrWhiteSpace(line)){Paragraph();CloseList();continue;}
@@ -108,44 +143,98 @@ public static class DocumentationSite
         }
         return b.Append("</dl>").ToString();
     }
+    private static string Normalize(string value)
+    {
+        var b=new StringBuilder();foreach(var c in value.ToLowerInvariant().Replace('ł','l').Normalize(NormalizationForm.FormD))
+            if(CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)b.Append(c);
+        return b.ToString();
+    }
+    private static string[] Words(string value)=>Regex.Matches(Normalize(value),@"[\p{L}\p{N}]+").Select(x=>x.Value).ToArray();
+    private static readonly string[][] Synonyms=[["tbr","planowane","losuj"],["buddyread","buddy","wspolne"],["haslo","hash","logowanie"],["watek","watki","autothread"],["przypomnienie","przypomnienia","dm"],["backup","kopia","kopie"],["bingo","plansza"]];
+    private static bool Near(string a,string b)
+    {
+        if(a.Length<4||b.Length<4||Math.Abs(a.Length-b.Length)>1)return false;
+        int i=0,j=0,errors=0;
+        while(i<a.Length&&j<b.Length){if(a[i]==b[j]){i++;j++;continue;}if(++errors>1)return false;if(a.Length>=b.Length)i++;if(b.Length>=a.Length)j++;}
+        return errors+(a.Length-i)+(b.Length-j)<=1;
+    }
+    private static int Score(string[] words,string title,string body)
+    {
+        var top=Words(title);var all=Words(body);int score=0;
+        foreach(var word in words){
+            var alternatives=Synonyms.FirstOrDefault(g=>g.Contains(word))??[word];
+            int Match(string[] source)=>source.Contains(word)?5:source.Any(x=>alternatives.Contains(x))?3:source.Any(x=>word.Length>=3&&x.StartsWith(word,StringComparison.Ordinal))?2:source.Any(x=>Near(word,x))?1:0;
+            var t=Match(top);var a=Match(all);if(t==0&&a==0)return 0;score+=t*4+a;
+        }
+        return score;
+    }
+    private static IEnumerable<(string Name,string Description)> CommandDefinitions()=>
+        new[]{DiscordBotService.AutoThreadCommand()}.Concat(CommunityFeature.Commands()).Concat(PanelFeature.Commands()).Concat(CatalogFeature.Commands()).Concat(SocialFeature.Commands()).Append(AccessPanel.Command()).Append(PrivacyFeature.Command()).Append(PrivacyFeature.PanelCommand()).Select(b=>(b.Name,b.Description)).Distinct().OrderBy(x=>x.Name);
+    private static string Commands()
+    {
+        var b=new StringBuilder("<h1>Komendy i zależności</h1><p>Definicje komend slash z kodu rejestracji, nie lista aktywnych komend konkretnego serwera. Domyślna konfiguracja nie udostępnia modułów czytelnikom; administrator może je udostępnić zgodnie z regułami.</p><div class=\"table-scroll\"><table><thead><tr><th>Komenda</th><th>Opis</th><th>Domyślny dostęp</th></tr></thead><tbody>");
+        foreach(var x in CommandDefinitions()){
+            var audience=FeatureDependencies.Audience(x.Name,new FeaturePolicy(),new ServerIntegrations());
+            var label=audience switch{CommandAudience.Administration=>"Zarządzanie serwerem (domyślnie)",CommandAudience.Members=>"Członkowie",_=>"Zależna od konfiguracji"};
+            b.Append("<tr><td><code>/").Append(E(x.Name)).Append("</code></td><td>").Append(E(x.Description)).Append("</td><td>").Append(E(label)).Append("</td></tr>");
+        }
+        b.Append("</tbody></table></div><h2>Komendy kontekstowe wiadomości</h2><p>Na skonfigurowanym forum, przy odpowiednich opcjach i Biblioteczce: ").Append(E(string.Join(" · ",new[]{PanelFeature.ConnectedBookCommand().Name,PanelFeature.ViewConnectedBookCommand().Name,PanelFeature.PublishConnectedBookCommand().Name}))).Append(".</p>");
+        var features=Enum.GetValues<Feature>();
+        b.Append("<h2>Diagram zależności</h2><p>Wymagania wszystkich modułów muszą być spełnione jednocześnie.</p>");
+        foreach(var parent in features){
+            var children=features.Where(f=>FeatureDependencies.Parents(f).Contains(parent)).ToArray();if(children.Length==0)continue;
+            b.Append("<div class=\"dependency\"><strong>").Append(E(FeatureAccessService.Label(parent))).Append("</strong><span> ↓ wymagany przez</span><ul>");
+            foreach(var child in children)b.Append("<li>").Append(E(FeatureAccessService.Label(child))).Append("</li>");
+            b.Append("</ul></div>");
+        }
+        b.Append("<h2>Pełna lista modułów</h2><p>Domyślnie wszystkie dziesięć modułów: Tylko administracja (Manage Server). Dostęp można rozszerzyć na wybrane role (wystarczy jedna z maks. 25), a poza klubem także na wszystkich. Wyłączenie obejmuje również administrację. Natywne uprawnienia komend Discorda ustawia administrator.</p><dl class=\"settings\">");
+        foreach(var f in features){
+            var parents=FeatureDependencies.Parents(f);b.Append("<dt>").Append(E(FeatureAccessService.Label(f))).Append("</dt><dd>").Append(parents.Length==0?"Brak modułu nadrzędnego":E(string.Join(", ",parents.Select(FeatureAccessService.Label)))).Append("</dd>");
+        }
+        return b.Append("</dl><p>Przypomnienia o konkursach wymagają Przypomnień; nie jest to warunek przeglądania konkursów. Dodatkowe opcje i kanały: <a href=\"/docs/settings\">referencja ustawień</a>. Role i uprawnienia: <a href=\"/docs/administrator\">administracja</a>.</p>").ToString();
+    }
     private static string Search(string raw)
     {
-        var q=raw.Trim();if(q.Length>100)q=q[..100];var words=q.Split(' ',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
-        var b=new StringBuilder("<h1>Wyszukiwanie w instrukcjach</h1><p>Wyniki dla: <strong>"+E(q)+"</strong></p><div class=\"results\">");int count=0;
-        if(words.Length>0){
-            foreach(var g in Guides)foreach(var s in Sections(Documents.Value[g.Slug])){
-                if(!words.All(w=>(g.Label+" "+s.Heading+" "+s.Source).Contains(w,StringComparison.OrdinalIgnoreCase)))continue;
-                count++;b.Append("<a class=\"result\" href=\"/docs/").Append(g.Slug).Append('#').Append(s.Id).Append("\"><small>").Append(E(g.Label)).Append("</small><strong>").Append(E(s.Heading)).Append("</strong></a>");
-            }
-            foreach(var x in ClubOptions.Definitions){
-                if(!words.All(w=>x.Label.Contains(w,StringComparison.OrdinalIgnoreCase)))continue;
-                count++;b.Append("<a class=\"result\" href=\"/docs/settings\"><small>Ustawienia</small><strong>").Append(E(x.Label)).Append("</strong></a>");
-            }
-            foreach(var x in ServerIntegrationRules.Definitions){
-                if(!words.All(w=>x.Label.Contains(w,StringComparison.OrdinalIgnoreCase)))continue;
-                count++;b.Append("<a class=\"result\" href=\"/docs/settings\"><small>Integracje</small><strong>").Append(E(x.Label)).Append("</strong></a>");
-            }
-        }
-        if(count==0)b.Append("<p>Brak wyników. Spróbuj krótszego hasła albo wybierz przewodnik.</p>");
+        var q=raw.Trim();if(q.Length>100)q=q[..100];var words=Words(q).Take(12).ToArray();
+        var results=new List<(string Url,string Label,string Heading,int Score)>();
+        void Add(string url,string label,string heading,string body){var score=Score(words,label+" "+heading,body);if(score>0&&words.Length>0)results.Add((url,label,heading,score));}
+        foreach(var g in Guides)foreach(var section in Sections(Documents.Value[g.Slug]))Add("/docs/"+g.Slug+"#"+section.Id,g.Label,section.Heading,section.Source);
+        foreach(var x in ClubOptions.Definitions)Add("/docs/settings","Ustawienia",x.Label,FeatureDependencies.RequirementText(x.Option));
+        foreach(var x in ServerIntegrationRules.Definitions)Add("/docs/settings","Integracje",x.Label,"");
+        foreach(var x in CommandDefinitions())Add("/docs/commands","Komendy","/"+x.Name,x.Description);
+        var b=new StringBuilder("<h1>Wyszukiwanie w instrukcjach</h1><p>Wyniki dla: <strong>"+E(q)+"</strong></p><div class=\"results\">");
+        foreach(var x in results.OrderByDescending(x=>x.Score).ThenBy(x=>x.Heading).Take(40))b.Append("<a class=\"result\" href=\"").Append(E(x.Url)).Append("\"><small>").Append(E(x.Label)).Append("</small><strong>").Append(E(x.Heading)).Append("</strong></a>");
+        if(results.Count==0)b.Append("<p>Brak wyników. Spróbuj krótszego hasła albo wybierz przewodnik.</p>");
         return b.Append("</div>").ToString();
+    }
+    private static bool IsModule(Guide g)=>g.File.StartsWith("module-",StringComparison.Ordinal);
+    private static string Tiles(IEnumerable<Guide> guides)=>"<div class=\"cards\">"+string.Join("",guides.Select(g=>"<a class=\"tile\" href=\"/docs/"+g.Slug+"\"><h2>"+E(g.Label)+"</h2><p>"+E(g.Summary)+"</p><span>Czytaj przewodnik →</span></a>"))+"</div>";
+    private static string BuildInfo()
+    {
+        var assembly=typeof(DocumentationSite).Assembly;
+        var version=assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion??"nieznana";
+        var date=assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(x=>x.Key=="DocumentationBuildUtc")?.Value??"nieznana";
+        return "<span class=\"build\">Kompilacja (nie wydanie): "+E(version)+" · UTC "+E(date)+"</span>";
     }
     public static string? Render(string slug,string? query=null)
     {
         string title,content,toc="";
         if(slug=="index"){
             title="Dokumentacja OazaBot";content="<div class=\"hero\"><p class=\"eyebrow\">OAZA CZYTELNIKÓW · DROGA DO 1.0</p><h1>OazaBot, krok po kroku.</h1><p>Znajdź swoją następną lekturę, odkrywaj dyskusje i prowadź klub. Wybierz przewodnik dopasowany do Twojej roli.</p></div><div class=\"cards\">"+
-                string.Join("",Guides.Select(g=>"<a class=\"tile\" href=\"/docs/"+g.Slug+"\"><h2>"+E(g.Label)+"</h2><p>"+E(g.Summary)+"</p><span>Czytaj przewodnik →</span></a>"))+
-                "<a class=\"tile\" href=\"/docs/settings\"><h2>Ustawienia i integracje</h2><p>Pełny wykaz opcji oraz rodzajów kanałów.</p><span>Otwórz referencję →</span></a></div><p class=\"note\">Zakres wersji 1.0 zaimplementowany. Testy na żywym Discordzie i aktualne zrzuty ekranów pozostają bramką przed wydaniem.</p>";
+                string.Join("",Guides.Where(g=>g.Slug is ("start" or "club" or "administrator" or "installation" or "hosting" or "privacy" or "faq")).Select(g=>"<a class=\"tile\" href=\"/docs/"+g.Slug+"\"><h2>"+E(g.Label)+"</h2><p>"+E(g.Summary)+"</p><span>Czytaj przewodnik →</span></a>"))+
+                "<a class=\"tile\" href=\"/docs/modules\"><h2>Funkcje czytelnicze i automatyzacje</h2><p>Instrukcje każdego modułu.</p><span>Przeglądaj funkcje →</span></a><a class=\"tile\" href=\"/docs/commands\"><h2>Komendy i zależności</h2><p>Referencja z kodu.</p></a><a class=\"tile\" href=\"/docs/settings\"><h2>Ustawienia i integracje</h2><p>Pełny wykaz opcji oraz rodzajów kanałów.</p><span>Otwórz referencję →</span></a></div><p class=\"note\">Zakres wersji 1.0 zaimplementowany. Testy na żywym Discordzie i aktualne zrzuty ekranów pozostają bramką przed wydaniem.</p>";
         }else if(slug=="search"){title="Szukaj";content=Search(query??"");}
         else if(slug=="settings"){title="Ustawienia";content=Settings();}
+        else if(slug=="commands"){title="Komendy";content=Commands();}
+        else if(slug=="modules"){title="Funkcje";content="<h1>Funkcje i automatyzacje</h1>"+Tiles(Guides.Where(IsModule));}
         else{
             var guide=Guides.SingleOrDefault(x=>x.Slug==slug);if(guide is null)return null;
             title=guide.Label;var sections=Sections(Documents.Value[slug]);
-            content="<h1>"+E(title)+"</h1>"+string.Join("",sections.Select(s=>"<section id=\""+s.Id+"\"><h2>"+E(s.Heading)+"</h2>"+RenderMarkdown(s.Source)+"</section>"));
+            content="<h1>"+E(title)+"</h1>"+string.Join("",sections.Select(s=>"<section id=\""+s.Id+"\"><span id=\"section-"+s.LegacyIndex+"\"></span><h2>"+E(s.Heading)+"</h2>"+RenderMarkdown(s.Source)+"</section>"));
             toc="<aside class=\"toc\"><details open><summary>Na tej stronie</summary>"+string.Join("",sections.Select(s=>"<a href=\"#"+s.Id+"\">"+E(s.Heading)+"</a>"))+"</details></aside>";
         }
-        var nav="<a href=\"/docs\">Start</a>"+string.Join("",Guides.Select(g=>Link(g.Slug,g.Label)))+Link("settings","Ustawienia i integracje");
-        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+E(title)+" · OazaBot</title><style>"+Css+"</style></head><body><a class=\"skip\" href=\"#main\">Przejdź do treści</a><header><a class=\"brand\" href=\"/\">🌴 OazaBot</a><form action=\"/docs/search\" method=\"get\" role=\"search\"><label for=\"q\" class=\"sr\">Szukaj w dokumentacji</label><input id=\"q\" name=\"q\" maxlength=\"100\" placeholder=\"Szukaj w dokumentacji…\" value=\""+E(query is {Length:>100}?query[..100]:query)+"\"><button type=\"submit\">Szukaj</button></form></header><div class=\"layout\"><nav aria-label=\"Dokumentacja\">"+nav+"</nav><main id=\"main\">"+toc+content+"</main></div><footer>Oaza Czytelników · <a href=\"/admin\">Panel operatora</a> · <a href=\"/health/ready\">Gotowość usługi</a></footer></body></html>";
+        var nav="<a href=\"/docs\">Start</a>"+Link("start","Pierwsze kroki")+Link("modules","Funkcje")+Link("club","Klub książki")+Link("administrator","Administracja")+Link("installation","Instalacja na Discordzie")+Link("privacy","Prywatność")+Link("faq","FAQ")+Link("recipes","Gotowe konfiguracje")+Link("commands","Komendy i zależności")+Link("settings","Ustawienia i integracje")+"<details><summary>Operator i techniczne</summary>"+string.Join("",Guides.Where(g=>g.Slug is ("hosting" or "operator" or "technical" or "runbook" or "acceptance" or "changelog")).Select(g=>Link(g.Slug,g.Label)))+"</details>"+Link("reader","Pełny przewodnik czytelnika");
+        return "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+E(title)+" · OazaBot</title><style>"+Css+"</style></head><body><a class=\"skip\" href=\"#main\">Przejdź do treści</a><header><a class=\"brand\" href=\"/\">🌴 OazaBot</a><form action=\"/docs/search\" method=\"get\" role=\"search\"><label for=\"q\" class=\"sr\">Szukaj w dokumentacji</label><input id=\"q\" name=\"q\" maxlength=\"100\" placeholder=\"Szukaj w dokumentacji…\" value=\""+E(query is {Length:>100}?query[..100]:query)+"\"><button type=\"submit\">Szukaj</button></form></header><div class=\"layout\"><nav aria-label=\"Dokumentacja\">"+nav+"</nav><main id=\"main\">"+toc+content+"</main></div><footer>Oaza Czytelników · <a href=\"/admin\">Panel operatora</a> · <a href=\"/health/ready\">Gotowość usługi</a><br>"+BuildInfo()+"</footer></body></html>";
     }
     public static void Map(WebApplication app)
     {
@@ -169,7 +258,8 @@ public static class DocumentationSite
         header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem max(1.2rem,calc((100vw - 1200px)/2));background:var(--surface);border-bottom:1px solid var(--line)}.brand{font-size:1.35rem;font-weight:800;white-space:nowrap;text-decoration:none;color:var(--ink)}form{display:flex;gap:.45rem;max-width:100%;margin:0}input,button{font:inherit;border:1px solid var(--line);border-radius:.5rem;padding:.55rem .75rem}input{width:clamp(10rem,30vw,24rem);background:var(--bg);color:var(--ink)}button{background:var(--accent);color:var(--bg);font-weight:700;cursor:pointer}.sr,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.skip:focus{display:block;padding:.5rem}
         .layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:2.5rem;max-width:1200px;margin:auto;padding:2rem 1.2rem 3rem}nav{align-self:start;border-left:2px solid var(--line);padding-left:1rem;position:sticky;top:1rem}nav a,.toc a{display:block;padding:.45rem 0;text-decoration:none;font-weight:600;line-height:1.35}nav a:hover,.toc a:hover{text-decoration:underline}main{min-width:0;max-width:880px}h1,h2,h3{line-height:1.25;letter-spacing:-.025em}h1{font-size:clamp(2rem,4vw,3rem);margin:.2em 0 .65em}h2{font-size:1.5rem;margin:2.1rem 0 .75rem}h3{font-size:1.13rem}section{scroll-margin-top:1rem}p,li{max-width:80ch}li+li{margin-top:.45rem}ul,ol{padding-left:1.5rem}
         .hero{border-bottom:1px solid var(--line);padding-bottom:1.5rem}.eyebrow{letter-spacing:.13em;font-size:.73rem;font-weight:800;color:var(--gold)}.hero p:not(.eyebrow){font-size:1.13rem;color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.5rem 0}.tile,.result{display:block;background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:1.2rem;text-decoration:none;color:var(--ink)}.tile h2{margin:0;font-size:1.3rem}.tile p{color:var(--muted)}.tile span{color:var(--accent);font-weight:700}.tile:hover,.result:hover{border-color:var(--accent)}.note{border-left:3px solid var(--gold);padding:.75rem 1rem;background:var(--surface)}.toc{background:var(--surface);padding:1rem 1.3rem;border:1px solid var(--line);border-radius:.65rem;margin-bottom:1.5rem}.toc summary{font-weight:700;cursor:pointer}.toc a{font-size:.92rem}.results{display:grid;gap:.6rem}.result small,.result strong{display:block}.result small{color:var(--muted)}code,pre{font-family:ui-monospace,Consolas,monospace;font-size:.9em}code{overflow-wrap:anywhere;background:var(--soft);border-radius:.25rem;padding:.1em .2em}pre{overflow:auto;background:var(--surface);border:1px solid var(--line);padding:1rem;border-radius:.5rem}pre code{padding:0;background:none;overflow-wrap:normal}.settings{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);margin:0;border-top:1px solid var(--line)}.settings dt,.settings dd{margin:0;padding:.65rem .5rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.settings dd{color:var(--muted)}
+        .table-scroll{overflow:auto}table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{text-align:left;padding:.6rem;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--soft)}nav details{margin:.5rem 0}nav summary{cursor:pointer;font-weight:700}.build{font-size:.78rem;overflow-wrap:anywhere}nav{max-height:calc(100vh - 2rem);overflow:auto}.dependency{border:1px solid var(--line);border-radius:.7rem;padding:1rem;background:var(--surface)}.dependency span{color:var(--muted)}.dependency ul{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0}.dependency li{border:1px solid var(--line);background:var(--soft);border-radius:.5rem;padding:.4rem .7rem;margin:0}
         .preview{max-width:640px;margin:1.5rem 0}.mock{background:#282b31;color:#f1f2f4;border-radius:.8rem;padding:1rem}.mock-head{display:flex;gap:.5rem;align-items:center}.avatar{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:#405b51}.mock-head small{font-size:.65rem;background:#5865f2;padding:0 .25rem;border-radius:.15rem}.mock-card{margin:.75rem 0 0 2.5rem;border-left:4px solid #d6a34a;padding:.7rem 1rem;background:#202328;border-radius:.35rem}.mock-card h3{margin:0;font-size:1.1rem}.mock-actions{display:flex;flex-wrap:wrap;gap:.4rem}.mock-actions span{padding:.35rem .65rem;background:#454b55;border-radius:.25rem;font-size:.82rem}.preview figcaption{font-size:.82rem;color:var(--muted);padding:.55rem 0}footer{border-top:1px solid var(--line);padding:1.5rem;text-align:center;color:var(--muted);font-size:.9rem}
-        @media(max-width:720px){header{flex-wrap:wrap;padding:1rem}form{width:100%}input{min-width:0;flex:1;width:auto}.layout{grid-template-columns:1fr;gap:1rem;padding:1rem}nav{position:static;display:flex;gap:.35rem .9rem;flex-wrap:wrap;border-left:none;border-bottom:1px solid var(--line);padding:0 0 .7rem}nav a{font-size:.9rem}.cards{grid-template-columns:1fr}.mock-card{margin-left:0}.settings{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+        @media(max-width:720px){header{flex-wrap:wrap;padding:1rem}form{width:100%}input{min-width:0;flex:1;width:auto}.layout{grid-template-columns:1fr;gap:1rem;padding:1rem}nav{position:static;max-height:none;display:flex;gap:.35rem .9rem;flex-wrap:wrap;border-left:none;border-bottom:1px solid var(--line);padding:0 0 .7rem}nav a{font-size:.9rem}.cards{grid-template-columns:1fr}.mock-card{margin-left:0}.settings{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
         """;
 }

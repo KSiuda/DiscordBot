@@ -1,6 +1,6 @@
 # Dokumentacja techniczna i eksploatacja
 
-OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja na Discordzie i hostingu jest nadal wymagana. Repozytorium: [KSiuda/DiscordBot](https://github.com/KSiuda/DiscordBot). Stan testów przed zmianą dokumentacji: CI #571, 291/291.
+OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja na Discordzie i hostingu jest nadal wymagana. Repozytorium: [KSiuda/DiscordBot](https://github.com/KSiuda/DiscordBot). CI #584 dla commita 77ee2e3 zakończył build i Web Deploy sukcesem; nie zastępuje to akceptacji na żywo.
 
 ## Architektura
 
@@ -44,6 +44,10 @@ MonsterASP: witryna ASP.NET Core .NET 10, AlwaysRunning, połączenie WSS do gat
 
 Nie pokazuj rzeczywistych wartości zmiennych w dokumentacji ani zrzutach ekranu.
 
+W MonsterASP zmienne ustawiaj w Websites → witryna → Scripting → Environment variables; po zmianie użyj Restart application (AppPool). W HTTPS aktywuj certyfikat dla domeny, zweryfikuj HTTPS na /health/live i dopiero później wymuś przekierowanie. Pełna procedura pierwszego wdrożenia, generowania hasła (PowerShell 5.1/7) oraz diagnostyka: [Instalacja](/docs/installation). Do /admin wpisuj oryginalne hasło, a nie Dashboard__PasswordHash.
+
+Dla pierwszego wdrożenia zobacz [hosting](/docs/hosting), a dla awarii [procedury operatora](/docs/runbook).
+
 ## Serwery Discord
 
 Instrukcja: [Instalacja](/docs/installation). PostgreSQL przechowuje listę w oazabot_guild_enrollments_v1, w zakresie identyfikatora głównego serwera. Pierwsze uruchomienie zasila ją obecnym Discord__GuildId i Discord__AdditionalGuildIds; kolejne ignorują listę dodatkową. Nie zmieniaj głównego ID. Przed aktualizacją zachowaj kopie bazy i konfiguracji. Operator autoryzuje wyłącznie rzeczywiście dołączone serwery. Nowe zakresy odtwarzają rejestr usunięć przed dopuszczeniem interakcji. Zatrzymanie zamyka dopływ operacji, anuluje pracowników i opróżnia kolejkę; rozpoczęte już operacje mogą się zakończyć. Wznowienie nie nakłada dwóch generacji. Kopie i obsługa prywatności zachowanych zakresów działają po dezaktywacji. W trybie JSON nadal tylko główny serwer. Native backup PostgreSQL obejmuje tabelę autoryzacji; logiczny eksport per guild nie obejmuje autoryzacji, więc po odtworzeniu do nowej bazy weryfikuj i przywracaj listę operatora świadomie, bez automatycznej reaktywacji starych serwerów. Zachowuj rejestr usunięć niezależnie.
@@ -63,6 +67,8 @@ Workflow CI buduje, uruchamia testy z PostgreSQL i publikuje artefakt. Web Deplo
 - [/admin](/admin) — prywatny panel operatora, dostępny po konfiguracji hasha i przez HTTPS.
 
 Panel operatora pokazuje stan procesu i serwerów, metryki i zagregowane dane. Pozwala konfigurować integracje/opcje oraz zarządzać usuwaniem danych bez przeglądania prywatnych rekordów. Sesja Secure, HttpOnly, SameSite Strict, czas 2 h, ochrona antiforgery i limity; pojedyncze konto operatora, nie Discord OAuth. Przy zmianie hasha poprzednie sesje są unieważniane. Nie wyłączaj wymogu HTTPS.
+
+Workflow Availability check (`.github/workflows/health-check.yml`) sprawdza live i ready przez HTTPS co 30 minut (17 i 47 minuta godziny), z ponowieniami. Może być uruchomiony ręcznie; powiadomienia zależą od ustawień GitHuba, a harmonogram nie gwarantuje SLA.
 
 ## Kopie, migracja i odtworzenie
 
