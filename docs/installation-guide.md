@@ -2,6 +2,8 @@
 
 Zaproszenie istniejącego bota nie wymaga tokena, nowej witryny ani osobnej bazy. Jeśli stawiasz nową instancję, zobacz [pierwsze wdrożenie i hosting](/docs/hosting).
 
+Przed instalacją zapoznaj się z [regulaminem](/terms) i [polityką prywatności](/privacy).
+
 ## Administrator Discorda: zaproszenie
 
 1. Poproś operatora o link instalacyjny istniejącej aplikacji OazaBot. Operator może użyć przycisku Zaproś OazaBota w /admin/servers (bez nadawania dodatkowych uprawnień) lub przygotować link w Discord Developer Portal: Installation → Guild Install, zakresy bot oraz applications.commands.

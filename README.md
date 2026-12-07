@@ -4,6 +4,11 @@ Bot społeczności czytelniczej Oazy. .NET 10, Discord.Net, PostgreSQL lub JSON 
 
 **Stan:** zakres funkcjonalny 1.0 zaimplementowany; trwają testy akceptacyjne. Nie jest to oznaczenie finalnego wydania.
 
+## Warunki i prywatność
+
+- [Regulamin](https://oazabot.runasp.net/terms)
+- [Polityka prywatności](https://oazabot.runasp.net/privacy)
+
 ## Dokumentacja
 
 - [Publiczna dokumentacja na MonsterASP](https://oazabot.runasp.net/docs)
