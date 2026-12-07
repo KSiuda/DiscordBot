@@ -1,6 +1,6 @@
 # Dokumentacja techniczna i eksploatacja
 
-OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja na Discordzie i hostingu jest nadal wymagana. Repozytorium: [KSiuda/DiscordBot](https://github.com/KSiuda/DiscordBot). Stan testów przed zmianą dokumentacji: CI #571, 291/291.
+OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja na Discordzie i hostingu jest nadal wymagana. Repozytorium: [KSiuda/DiscordBot](https://github.com/KSiuda/DiscordBot). CI #584 dla commita 77ee2e3 zakończył build i Web Deploy sukcesem; nie zastępuje to akceptacji na żywo.
 
 ## Architektura
 
@@ -43,6 +43,8 @@ MonsterASP: witryna ASP.NET Core .NET 10, AlwaysRunning, połączenie WSS do gat
 - Monitoring__Key — odrębny sekret dostępu do metryk, przekazywany nagłówkiem X-Monitoring-Key.
 
 Nie pokazuj rzeczywistych wartości zmiennych w dokumentacji ani zrzutach ekranu.
+
+W MonsterASP zmienne ustawiaj w Websites → witryna → Scripting → Environment variables; po zmianie użyj Restart application (AppPool). W HTTPS aktywuj certyfikat dla domeny, zweryfikuj HTTPS na /health/live i dopiero później wymuś przekierowanie. Pełna procedura pierwszego wdrożenia, generowania hasła (PowerShell 5.1/7) oraz diagnostyka: [Instalacja](/docs/installation). Do /admin wpisuj oryginalne hasło, a nie Dashboard__PasswordHash.
 
 ## Serwery Discord
 
