@@ -63,7 +63,7 @@ public static class DocumentationSite
     }
     private static readonly Regex InlineTokens=new(@"\[([^\]\r\n]+)\]\(([^\s)]+)\)|`([^`\r\n]+)`|\*\*([^*\r\n]+)\*\*",RegexOptions.CultureInvariant);
     private static bool SafeLink(string url)=>url.StartsWith("/",StringComparison.Ordinal)&&!url.StartsWith("//",StringComparison.Ordinal)&&!url.Contains('\\')||
-        Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.UserInfo.Length==0&&uri.IsDefaultPort&&(uri.Host=="github.com"||uri.Host=="help.monsterasp.net"||uri.Host=="oazabot.runasp.net");
+        Uri.TryCreate(url,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.UserInfo.Length==0&&uri.IsDefaultPort&&(uri.Host=="github.com"||uri.Host=="help.monsterasp.net"||uri.Host=="oazabot.runasp.net"||uri.Host=="www.monsterasp.net"||uri.Host=="discord.com"||uri.Host=="policies.google.com");
     private static string Inline(string value)
     {
         var b=new StringBuilder();int last=0;

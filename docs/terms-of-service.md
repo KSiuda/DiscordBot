@@ -1,6 +1,6 @@
 # Regulamin korzystania z OazaBota
 
-**Projekt do zatwierdzenia przez operatora.** Wersja 1.0; data wejścia w życie: [DATA PUBLIKACJI DO UZUPEŁNIENIA].
+Wersja 1.0 — 8 grudnia 2026 r. Obowiązuje od publikacji na oficjalnej stronie OazaBota.
 
 ## 1. O usłudze i operatorze
 
@@ -10,7 +10,7 @@ Bot udostępnia m.in. biblioteczki, przypomnienia, klub książki, wspólne lekt
 
 ## 2. Warunki korzystania
 
-- Korzystaj z własnego, uprawnionego konta Discord, zgodnie z wymaganiami wieku, warunkami korzystania i zasadami społeczności Discorda oraz prawem.
+- Korzystaj z własnego, uprawnionego konta Discord, zgodnie z wymaganiami wieku, [warunkami korzystania](https://discord.com/terms) i [zasadami społeczności Discorda](https://discord.com/guidelines) oraz prawem.
 - Szanuj prywatność innych osób. Nie publikuj cudzych danych osobowych bez podstawy prawnej ani informacji, których nie masz prawa udostępniać.
 - Nie wykorzystuj bota do spamu, nękania, oszustw, obchodzenia zabezpieczeń, naruszania praw autorskich, automatycznego przeciążania usługi ani uzyskiwania dostępu do cudzych danych.
 - Nie wpisuj do notatek, przypomnień i innych pól poufnych danych, haseł ani danych szczególnych kategorii, np. danych zdrowotnych.

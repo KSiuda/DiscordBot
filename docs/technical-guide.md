@@ -100,6 +100,10 @@ Monitoruj readiness, opóźnienie ACK, błędy interakcji, RAM, CPU, zasoby bazy
 
 Przed 1.0 wykonaj [checklistę akceptacji](/docs/acceptance), realne testy dwóch ról i serwera, hostingu oraz niezależnej kopii rejestru. Nie oznaczaj wydania jako gotowego na podstawie samego CI.
 
+## Obsługa żądań prywatności
+
+Kontakt: discordoazabot@gmail.com. Przy żądaniu byłego użytkownika zweryfikuj tożsamość w proporcjonalny sposób i ustal zakres serwera; nie wymagaj automatycznie skanu dokumentu. Jeśli rejestr usunięć nie jest gotowy, nie obchodź go ręcznym DELETE w produkcji; zabezpiecz zakres, przygotuj rejestr, wykonaj procedurę usuwania, a w razie potrzeby skonsultuj bezpieczny sposób realizacji żądania. Pilnuj terminu odpowiedzi (co do zasady miesiąc zgodnie z RODO). Nie testuj usuwania na danych rzeczywistych czytelników. Nie deklaruj szyfrowania na dysku bez weryfikacji konfiguracji dostawcy. Szczegóły otwartych zadań w repozytorium: docs/legal-publication-checklist.md. Publiczne dokumenty: [polityka prywatności](/privacy) i [regulamin](/terms).
+
 ## Materiały historyczne i szczegóły
 
 Starsze runbooki w repozytorium zawierają szczegóły migracji, pomiarów i implementacji, ale mogą opisywać stan wcześniejszej wersji. Niniejsze przewodniki są aktualnym punktem startowym; szczegóły konfiguracji sprawdzaj względem kodu i release checklisty. Nie stosuj historycznych instrukcji restore bez aktualnego rejestru usunięć.
