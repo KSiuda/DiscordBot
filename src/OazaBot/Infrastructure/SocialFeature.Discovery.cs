@@ -45,15 +45,7 @@ public sealed partial class SocialFeature
 {
     private bool Can(SocketGuildUser user,FeaturePolicy policy,Feature feature)
         =>FeatureAccessService.Evaluate(policy,feature,(IGuildUser)user).Allowed;
-    private static bool PlaceVisible(SocketGuildUser user,IntegrationSlot slot,ulong id)
-    {
-        if(user.Guild.GetChannel(id) is not {} channel)return false;
-        var definition=ServerIntegrationRules.Definition(slot);
-        if(definition.Kind==IntegrationKind.Forum&&channel is not SocketForumChannel)return false;
-        if(definition.Kind==IntegrationKind.Text&&(channel is not SocketTextChannel||channel.GetType()!=typeof(SocketTextChannel)))return false;
-        var member=user.GetPermissions(channel);var bot=user.Guild.CurrentUser.GetPermissions(channel);
-        return member.ViewChannel&&member.ReadMessageHistory&&bot.ViewChannel&&bot.ReadMessageHistory;
-    }
+    private static bool PlaceVisible(SocketGuildUser user,IntegrationSlot slot,ulong id)=>FeatureDependencies.Visible(user,slot,id);
     private async Task DiscoveryHome(SocketInteraction i,SocketGuildUser u)
     {
         var d=store.Read(x=>x);var policy=d.Access;var options=d.Integrations.Club;
@@ -82,12 +74,12 @@ public sealed partial class SocialFeature
         if(options.CommunityPlaceLinks){
             var places=CommunityDiscoveryRules.Places(d.Integrations,club,(slot,id)=>PlaceVisible(u,slot,id));
             if(places.Length>0){lines.Add("");lines.Add("**🌴 Miejsca na Oazie**");lines.Add(string.Join(" • ",places.Take(3).Select(x=>x.Label))+(places.Length>3?" i więcej":"")+".");}
-            b.WithButton("Miejsca na Oazie",Id(u,"places"),row:1);
+            if(places.Length>0)b.WithButton("Miejsca na Oazie",Id(u,"places"),row:1);
         }
         if(Can(u,policy,Feature.CommunityStatistics))b.WithButton("Statystyki Oazy",Id(u,"stats"),row:2);
         if(options.ReaderDirectory&&Can(u,policy,Feature.ReaderProfile))b.WithButton("Katalog czytelników",Id(u,"directory.0"),row:2);
         if(options.CommonReadingDiscovery&&lib&&Can(u,policy,Feature.ReaderProfile))b.WithButton("Wspólne lektury",Id(u,"common.0"),row:2);
-        if(options.ReadingSessions||options.JournalSharing||options.ReadingChronicle)b.WithButton("Wydarzenia czytelnicze",Id(u,"events"),row:1);
+        if(FeatureDependencies.Events(policy,d.Integrations,u))b.WithButton("Wydarzenia czytelnicze",Id(u,"events"),row:1);
         b.WithButton("Narzędzia czytelnicze",Id(u,"tools"),row:3);
         b.WithButton("Prywatność i moje dane",$"privacy:{u.Id}:home",ButtonStyle.Secondary,row:3);
         lines.Add("");lines.Add("To prywatny panel. Twoja biblioteczka i profil nie są udostępniane bez Twojej zgody.");

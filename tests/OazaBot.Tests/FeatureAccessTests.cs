@@ -10,7 +10,8 @@ public sealed class FeatureAccessTests
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{12}).Allowed);
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{13}).Allowed);
         Assert.False(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{11,99}).Allowed);
-        Assert.True(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{90}).Allowed);
+        Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{90}).Allowed);
+        Assert.True(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{12,90}).Allowed);
         Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{12}).Allowed);
     }
     [Fact]
@@ -34,7 +35,8 @@ public sealed class FeatureAccessTests
         p.Set(Feature.Library,AccessMode.Roles,[10]);p.Set(Feature.Bingo,AccessMode.Everyone);
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,new ulong[]{10}).Allowed);
         Assert.True(FeatureAccessService.Evaluate(p,Feature.Library,Array.Empty<ulong>(),admin:true).Allowed);
-        Assert.True(FeatureAccessService.Evaluate(p,Feature.Bingo,Array.Empty<ulong>()).Allowed);
+        Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,Array.Empty<ulong>()).Allowed);
+        Assert.True(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{10}).Allowed);
         p.Set(Feature.Bingo,AccessMode.Disabled);p.Set(Feature.BookClub,AccessMode.Disabled);
         Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,new ulong[]{10}).Allowed);
         Assert.False(FeatureAccessService.Evaluate(p,Feature.Bingo,Array.Empty<ulong>(),admin:true).Allowed);

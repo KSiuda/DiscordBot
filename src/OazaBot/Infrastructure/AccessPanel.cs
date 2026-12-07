@@ -26,11 +26,11 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
         else if(i is SocketMessageComponent c)await c.UpdateAsync(m=>{m.Content="";m.Embed=e;m.Components=components;m.AllowedMentions=AllowedMentions.None;});
         else await i.RespondAsync(embed:e,components:components,ephemeral:true,allowedMentions:AllowedMentions.None);
     }
-    private static ComponentBuilder Navigation(ComponentBuilder b,SocketGuildUser u,bool back)=> (back?b.WithButton("Wstecz",Id(u,"home"),ButtonStyle.Secondary,row:4):b).WithButton("Administracja",$"panel:{u.Id}:nav:admin",ButtonStyle.Secondary,row:4).WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4).WithButton("Zamknij",$"panel:{u.Id}:close:x",ButtonStyle.Secondary,row:4);
+    private ComponentBuilder Navigation(ComponentBuilder b,SocketGuildUser u,bool back){if(back)b.WithButton("Wstecz",Id(u,"home"),ButtonStyle.Secondary,row:4);b.WithButton("Administracja",$"panel:{u.Id}:nav:admin",ButtonStyle.Secondary,row:4);if(FeatureDependencies.Home(store.ReadAccess(),store.ReadIntegrations(),u))b.WithButton("Menu główne",$"panel:{u.Id}:nav:home",ButtonStyle.Secondary,row:4);return b.WithButton("Zamknij",$"panel:{u.Id}:close:x",ButtonStyle.Secondary,row:4);}
     private Task Show(SocketInteraction i,SocketGuildUser u,string? notice=null)
     {
         var p=store.ReadAccess();
-        var body="**Dostęp do funkcji**\n"+string.Join("\n",Enum.GetValues<Feature>().Select(f=>FeatureAccessService.Label(f)+": "+Describe(u,p.Rule(f))))+(notice is null?"":"\n\n"+notice);
+        var body="**Dostęp do funkcji**\n"+string.Join("\n",Enum.GetValues<Feature>().Select(f=>FeatureAccessService.Label(f)+": "+Describe(u,p.Rule(f))+(FeatureDependencies.Parents(f).Length==0?"":" → "+FeatureDependencies.Describe(p,f))))+(notice is null?"":"\n\n"+notice);
         var menu=new SelectMenuBuilder().WithCustomId(Id(u,"feature")).WithPlaceholder("Wybierz funkcję");
         foreach(var f in Enum.GetValues<Feature>())menu.AddOption(FeatureAccessService.Label(f),f.ToString());
         var b=Navigation(PanelRows.Create().WithSelectMenu(menu,row:0).WithButton("Historia zmian",Id(u,"audit"),row:1),u,false);
@@ -38,8 +38,9 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
     }
     private Task FeatureMenu(SocketInteraction i,SocketGuildUser u,Feature f,string? notice=null)
     {
-        var rule=store.ReadAccess().Rule(f);
-        var body="**Aktualny dostęp:** "+Describe(u,rule,true)+"\n\nWybierz sposób dostępu. Przy wybranych rolach wystarczy dowolna jedna z nich. Administracja ma dostęp, chyba że funkcja jest wyłączona dla wszystkich."+(f==Feature.BookClub?"\nKlub pozostaje dostępny tylko dla administracji i przypisanych ról.":"")+(notice is null?"":"\n\n"+notice);
+        var policy=store.ReadAccess();var rule=policy.Rule(f);
+        var parents=FeatureDependencies.Parents(f);
+        var body="**Skonfigurowany dostęp:** "+Describe(u,rule,true)+"\n**Efektywny dostęp:** "+FeatureDependencies.Describe(policy,f)+(parents.Length==0?"":"\n**Wymaga:** "+string.Join(", ",parents.Select(x=>FeatureAccessService.Label(x)+" ("+Describe(u,policy.Rule(x))+")")))+"\n\nWybierz sposób dostępu. Przy wybranych rolach wystarczy dowolna jedna z nich. Administracja ma dostęp, chyba że funkcja jest wyłączona dla wszystkich."+(f==Feature.BookClub?"\nKlub pozostaje dostępny tylko dla administracji i przypisanych ról.":"")+(notice is null?"":"\n\n"+notice);
         var b=PanelRows.Create().WithButton("Tylko administracja",Id(u,"mode."+f+".Administration"),disabled:rule.Mode==AccessMode.Administration,row:0)
             .WithButton("Wybrane role",Id(u,"roles."+f),row:0);
         if(f!=Feature.BookClub)b.WithButton("Wszyscy",Id(u,"mode."+f+".Everyone"),disabled:rule.Mode==AccessMode.Everyone,row:0);
@@ -80,7 +81,7 @@ public sealed class AccessPanel(BotSettings settings,CommunityStore store,ILogge
             if(ids.Length is <1 or >25)throw new ArgumentException("Wybierz od 1 do 25 ról.");
             await InteractionTelemetry.ObserveAsync(m,m.DeferAsync(ephemeral:true));
             await store.ChangeAccessAsync(u.Id,p=>p.Set(f,AccessMode.Roles,ids));
-            await FeatureMenu(m,u,f,"Zapisano. Zmiany obowiązują od razu.");
+            await FeatureMenu(m,u,f,"Zapisano. Zmiany obowiązują od razu. Lista komend odświeży się automatycznie.");
         }catch(Exception e){await Error(m,e);}
     }
     private async Task Error(SocketInteraction i,Exception e)

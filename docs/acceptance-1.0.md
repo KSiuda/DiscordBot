@@ -41,3 +41,10 @@ Zapisuj datę, wersję/commit, konto testowe i rolę, oczekiwany/rzeczywisty rez
 - [ ] Z podmenu aktywności wróć z Bingo, Buddy Read i Wyzwań; przełącz nową nawigację na starą.
 - [ ] Zmieniaj profil przy dużej liczbie głosów TBR; sprawdź zapis zmienionych partycji i restart.
 - [ ] Po błędzie formularza sprawdź, że odpowiedź jest prywatna, a panel nadal dostępny.
+
+## Modułowość i komendy
+- [ ] Wyłącz wszystkie dziesięć modułów i niezależne opcje społeczne, pozostaw AutoThreads: konto zwykłe nie widzi /oaza, /pomoc, /spolecznosc ani komend modułów; prywatność i eksport pozostają dostępne.
+- [ ] Włącz Biblioteczkę dla roli A, Buddy Read dla B: A lub B osobno nie daje dostępu do Buddy Read; A+B daje. Wyłącz Biblioteczkę i sprawdź stare kontrolki, ponownie włącz — dane i reguły zachowane.
+- [ ] Zmień tryb na Tylko administracja; sprawdź domyślną widoczność komendy, synchronizację bez restartu i ręczne natywne override Discorda. Po ponownym włączeniu sprawdź ewentualnie odtworzone ID komendy.
+- [ ] Wyłącz kartę miesiąca przy włączonym odświeżaniu, usuń mapowanie kanału Czytanek: konfiguracja pozostaje, stan wskazuje brak wymagań.
+- [ ] Wycofaj zgodę i wyeksportuj dane mimo wyłączonych modułów; sprawdź menu i stare przyciski.

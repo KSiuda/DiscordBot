@@ -7,7 +7,7 @@ Zacznij od `/oaza` na Discordzie. OazaBot to narzędzie Twojej społeczności: b
 1. Wpisz /oaza i wybierz Biblioteczkę, Klub książki, Przypomnienia albo Społeczność / Odkrywaj Oazę.
 2. Przyciski otwierają prywatne panele; w normalnym użyciu inni członkowie ich nie widzą.
 3. Wstecz prowadzi do panelu nadrzędnego, Menu główne do /oaza, Zamknij usuwa aktualny panel.
-4. Jeżeli funkcji nie ma, może być wyłączona, ograniczona rolą lub wymagać konfiguracji kanału. /pomoc pokazuje dostępne funkcje.
+4. Jeżeli funkcji nie ma, może być wyłączona, ograniczona rolą lub wymagać konfiguracji kanału. Buddy Read, Bingo, Wyzwania i losowanie z TBR wymagają również dostępu do Biblioteczki. /pomoc pokazuje dostępne funkcje. Gdy nie masz dostępu do żadnej funkcji czytelniczej, menu Oazy nie jest potrzebne; /prywatnosc i /moje-dane pozostają dostępne.
 
 <!-- preview:home -->
 

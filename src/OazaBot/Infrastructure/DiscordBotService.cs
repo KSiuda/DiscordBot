@@ -107,11 +107,12 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     }
     private async Task RegisterAsync(GuildRuntime g,CancellationToken ct)
     {
+        string? applied=null;
         while (!ct.IsCancellationRequested)
         {
             var guild = client.GetGuild(g.Settings.GuildId);
-            if(guild is null||client.ConnectionState!=ConnectionState.Connected)g.State.CommandsRegistered=false;
-            if (client.ConnectionState == ConnectionState.Connected && guild is not null && !g.State.CommandsRegistered)
+            if(guild is null||client.ConnectionState!=ConnectionState.Connected){g.State.CommandsRegistered=false;applied=null;}
+            if (client.ConnectionState == ConnectionState.Connected && guild is not null)
             {
                 try
                 {
@@ -128,14 +129,20 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
                     command.AddOption(new SlashCommandOptionBuilder().WithName("list")
                         .WithDescription("Pokaż aktywne kanały").WithType(ApplicationCommandOptionType.SubCommand));
                     command.AddOption(CommunityFeature.ThreadSettingsCommand());
-                    await guild.BulkOverwriteApplicationCommandAsync(new ApplicationCommandProperties[]{command.Build()}
-                        .Concat(CommunityFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Concat(PanelFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Concat(CatalogFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Concat(SocialFeature.Commands().Select(extra=>(ApplicationCommandProperties)extra.Build()))
-                        .Append(PanelFeature.ConnectedBookCommand().Build()).Append(PanelFeature.ViewConnectedBookCommand().Build()).Append(PanelFeature.PublishConnectedBookCommand().Build()).Append(AccessPanel.Command().Build()).Append(PrivacyFeature.Command().Build()).Append(PrivacyFeature.PanelCommand().Build()).ToArray());
-                    g.State.CommandsRegistered = true;
-                    logger.LogInformation("Registered /autothread in guild {GuildId}", guild.Id);
+                    var policy=g.Store.ReadAccess();var integrations=g.Store.ReadIntegrations();
+                    CommandAudience Audience(string name)=>FeatureDependencies.Audience(name,policy,integrations,(slot,id)=>ServerIntegrationService.Inspect(guild,slot,id).Exists);
+                    var slash=new[]{command}.Concat(CommunityFeature.Commands()).Concat(PanelFeature.Commands()).Concat(CatalogFeature.Commands()).Concat(SocialFeature.Commands()).Append(AccessPanel.Command()).Append(PrivacyFeature.Command()).Append(PrivacyFeature.PanelCommand()).Select(b=>(Builder:b,Audience:Audience(b.Name))).Where(x=>x.Audience!=CommandAudience.Hidden).ToArray();
+                    var messages=new[]{PanelFeature.ConnectedBookCommand(),PanelFeature.ViewConnectedBookCommand(),PanelFeature.PublishConnectedBookCommand()}.Select(b=>(Builder:b,Audience:Audience(b.Name))).Where(x=>x.Audience!=CommandAudience.Hidden).ToArray();
+                    var fingerprint=string.Join("|",slash.Select(x=>"s:"+x.Builder.Name+":"+x.Audience).Concat(messages.Select(x=>"m:"+x.Builder.Name+":"+x.Audience)).Order(StringComparer.Ordinal));
+                    if(applied!=fingerprint||!g.State.CommandsRegistered){
+                        g.State.CommandsRegistered=false;
+                        var commands=new List<ApplicationCommandProperties>();
+                        foreach(var x in slash){if(x.Audience==CommandAudience.Administration)x.Builder.WithDefaultMemberPermissions(GuildPermission.ManageGuild);commands.Add(x.Builder.Build());}
+                        foreach(var x in messages){if(x.Audience==CommandAudience.Administration)x.Builder.WithDefaultMemberPermissions(GuildPermission.ManageGuild);commands.Add(x.Builder.Build());}
+                        await guild.BulkOverwriteApplicationCommandAsync(commands.ToArray());
+                        applied=fingerprint;g.State.CommandsRegistered=true;
+                        logger.LogInformation("Synchronized {Count} application commands in guild {GuildId}",commands.Count,guild.Id);
+                    }
                 }
                 catch (Exception ex) { logger.LogError(ex, "Command registration failed; will retry"); }
             }
@@ -165,6 +172,12 @@ public sealed class DiscordBotService(DiscordSocketClient client,BotSettings set
     {
         var member=i.User as IGuildUser;
         var decision=member is null||i.GuildId!=g.Settings.GuildId?new AccessDecision(false,"Brak dostępu."):FeatureAccessService.Authorize(g.Store.ReadAccess(),operation,member.RoleIds,FeatureAccessService.IsAdmin(member),g.Store.ReadIntegrations().Get(IntegrationSlot.ClubOrganizerRole));
+        if(decision.Allowed&&member is SocketGuildUser u){
+            bool home=i is SocketSlashCommand slash&&slash.Data.Name is ("oaza" or "pomoc")||
+                i is SocketMessageComponent component&&component.Data.CustomId.Split(':') is {Length:4} parts&&parts[2]=="nav"&&parts[3] is ("home" or "help");
+            if(home&&!FeatureDependencies.Home(g.Store.ReadAccess(),g.Store.ReadIntegrations(),u))
+                decision=new(false,"Brak dostępnych modułów. Prywatność: /prywatnosc; administracja: /administracja.");
+        }
         if(!decision.Allowed){await i.RespondAsync(decision.Message,ephemeral:true,allowedMentions:AllowedMentions.None);return;}
         await next();
     }

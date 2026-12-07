@@ -106,12 +106,12 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             int row=0;foreach(var section in OptionSections.All)b.WithButton(section.Label,Id(user.Id,"nav",section.Route),row:row++/2);
             b.WithButton("Integracje",Id(user.Id,"nav","integrations"),ButtonStyle.Secondary,row:2);
         }else if(OptionSections.IsSection(route)){
-            var section=OptionSections.Get(route);var settings=store.ReadIntegrations().Club;
+            var section=OptionSections.Get(route);var state=store.ReadIntegrations();var settings=state.Club;var policy=store.ReadAccess();
             title="⚙️ "+section.Label;
             var definitions=ClubOptions.Definitions.Where(x=>section.Options.Contains(x.Option)).ToArray();
-            description=string.Join("\n",definitions.Select(x=>$"**{x.Label}** — {settings.Label(x)}"));
+            description=string.Join("\n",definitions.Select(x=>$"**{x.Label}** — {settings.Label(x)}\n{FeatureDependencies.OptionStatus(policy,state,x.Option,(slot,id)=>ServerIntegrationService.Inspect(user.Guild,slot,id).Ready)}"));
             var menu=new SelectMenuBuilder().WithCustomId(Id(user.Id,"action",route)).WithPlaceholder("Wybierz ustawienie");
-            foreach(var x in definitions)menu.AddOption(x.Label,x.Option.ToString(),settings.Label(x));
+            foreach(var x in definitions)menu.AddOption(x.Label,x.Option.ToString(),Clip(FeatureDependencies.OptionStatus(policy,state,x.Option,(slot,id)=>ServerIntegrationService.Inspect(user.Guild,slot,id).Ready),100));
             b.WithSelectMenu(menu,row:0);
             b.WithButton("Wszystkie kategorie",Id(user.Id,"nav","cluboptions"),ButtonStyle.Secondary,row:1);
             b.WithButton("Integracje",Id(user.Id,"nav","integrations"),ButtonStyle.Secondary,row:1);
@@ -137,13 +137,13 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             description=route=="admin"?AdminSummary(user):route=="help"?BotHelp.Build(store.ReadAccess(),((IGuildUser)user).RoleIds,Admin(user)):await HomeSummary(user);
             if(route=="home"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
-                b.WithButton(store.ReadIntegrations().Club.CommunityDiscoveryHome?"Odkrywaj Oazę":"Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
+                if(FeatureDependencies.Social(store.ReadAccess(),store.ReadIntegrations(),user))b.WithButton(store.ReadIntegrations().Club.CommunityDiscoveryHome?"Odkrywaj Oazę":"Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);
                 b.WithButton("Pomoc",Id(user.Id,"nav","help"),row:1);
                 b.WithButton("Prywatność",$"privacy:{user.Id}:home",ButtonStyle.Secondary,row:1);
                 if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="help"){
                 AddAccessButton(b,user,Feature.Library,"books",0);AddAccessButton(b,user,Feature.Reminders,"reminders",0);AddAccessButton(b,user,Feature.BookClub,"club",0);
-                b.WithButton(store.ReadIntegrations().Club.CommunityDiscoveryHome?"Odkrywaj Oazę":"Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
+                if(FeatureDependencies.Social(store.ReadAccess(),store.ReadIntegrations(),user))b.WithButton(store.ReadIntegrations().Club.CommunityDiscoveryHome?"Odkrywaj Oazę":"Społeczność",$"social:{user.Id}:home",ButtonStyle.Primary,row:1);if(Admin(user))b.WithButton("Administracja",Id(user.Id,"nav","admin"),row:1);
             }else if(route=="admin"){
                 b.WithButton("Automatyczne wątki",Id(user.Id,"nav","threads"),row:1).WithButton("Role i uprawnienia",$"access:{user.Id}:home",row:1).WithButton("Integracje",Id(user.Id,"nav","integrations"),row:1);
                 b.WithButton("Pytanie dnia",Id(user.Id,"nav","daily"),row:0);AddAccessButton(b,user,Feature.BookClub,"clubadmin",0,"Zarządzaj klubem");AddAccessButton(b,user,Feature.Reminders,"reminderadmin",0,"Przypomnienia grupowe");
@@ -158,7 +158,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             title=route switch{"books"=>"📚 Biblioteczka","reminders"=>"🔔 Przypomnienia prywatne","reminderadmin"=>"🔔 Przypomnienia grupowe","club"=>"📖 Klub książki","clubadmin"=>"⚙ Zarządzanie klubem","clubround"=>"🗳️ Rundy i głosowania","clubmeeting"=>"📅 Lektura i spotkania","clubarchive"=>"📚 Archiwum i historia","clubrecovery"=>"🔧 Odzyskiwanie publikacji","threads"=>"💬 Automatyczne wątki",_=>"❓ Pytanie dnia"};
             description="Wybierz operację z listy.";
             if(route=="books")description=await library.ReadAsync(user.Id,d=>{var own=d.Books.ToArray();return $"Przeczytane: {own.Count(x=>x.Status=="przeczytana")} • Czytam: {own.Count(x=>x.Status=="czytana")} • Planowane: {own.Count(x=>x.Status=="planowana")}";});
-            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";if(store.ReadIntegrations().Club.NextReadVoting)b.WithButton("Pick My Next Read",$"social:{user.Id}:nextlist.0",row:1);if(store.ReadIntegrations().Club.CommunityDiscoveryHome)b.WithButton("Odkrywaj Oazę",$"social:{user.Id}:home",row:1);var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,(IGuildUser)user);if(FeatureAccessService.ShowButton(decision,Admin(user)))b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
+            if(route=="books"){description+="\nWybierz półkę lub wyszukaj książkę.";if(FeatureDependencies.NextRead(store.ReadAccess(),store.ReadIntegrations(),((IGuildUser)user).RoleIds,Admin(user),(slot,id)=>FeatureDependencies.Visible(user,slot,id)))b.WithButton("Pick My Next Read",$"social:{user.Id}:nextlist.0",row:1);if(store.ReadIntegrations().Club.CommunityDiscoveryHome&&FeatureDependencies.Social(store.ReadAccess(),store.ReadIntegrations(),user))b.WithButton("Odkrywaj Oazę",$"social:{user.Id}:home",row:1);var decision=FeatureAccessService.Evaluate(store.ReadAccess(),Feature.RandomTbr,(IGuildUser)user);if(FeatureAccessService.ShowButton(decision,Admin(user)))b.WithButton(decision.Allowed?"Losuj z TBR":"🔒 Losuj z TBR",$"social:{user.Id}:tbr",disabled:!decision.Allowed,row:1);}
             if(route=="club"||ClubPanelSections.IsSection(route))description=ClubSummary(user,route!="club");
             if(route is "reminders" or "reminderadmin")description=ReminderSummary(user,route=="reminderadmin");
             if(route=="daily")description=DailySummary();
@@ -186,7 +186,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         if(ClubPanelSections.IsSection(route))b.WithButton("Zarządzaj klubem",Id(user.Id,"nav","clubadmin"),ButtonStyle.Secondary,row:3);
         if(route=="clubadmin")b.WithButton("Panel uczestnika",Id(user.Id,"nav","club"),ButtonStyle.Secondary,row:3);
         if(Admin(user)&&(OptionSections.IsSection(route)||route is ("daily" or "threads" or "clubadmin" or "reminderadmin" or "integrations" or "cluboptions")))b.WithButton("Administracja",Id(user.Id,"nav","admin"),ButtonStyle.Secondary,row:3);
-        if(route!="home")b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
+        if(route!="home"&&FeatureDependencies.Home(store.ReadAccess(),store.ReadIntegrations(),user))b.WithButton("Menu główne",Id(user.Id,"nav","home"),ButtonStyle.Secondary,row:3);
         b.WithButton("Zamknij",Id(user.Id,"close","x"),ButtonStyle.Secondary,row:3);
         var body=result is null?description:description+"\n\n"+result;
         var embed=EmbedFor(title,body);

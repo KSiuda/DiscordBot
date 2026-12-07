@@ -86,13 +86,16 @@ public sealed partial class SocialFeature
         var body=$"{(c.Group?"Grupowe":"Osobiste")} • {Day(c.Start)} – {Day(c.End)}\nStan: {(status=="active"?"aktywne":status=="upcoming"?"nadchodzące":"zakończone")}\nCel: {c.Target} {ChallengeV2Rules.Unit(c)}";
         if(joined){
             var end=ChallengeV2Rules.EffectiveEnd(c,today);long progress=0;
+            HashSet<ulong> Eligible()=>members.Where(memberId=>u.Guild.GetUser(memberId) is {} member&&!member.IsBot&&Can(member,store.ReadAccess(),Feature.Challenges)).ToHashSet();
+            HashSet<ulong>? eligible=null;
             if(end>=c.Start){
                 if(c.Group){
-                    var totals=await SharedTotals(members,c.Start,end);progress=c.Pages?totals.Pages:totals.Books;
+                    eligible=Eligible();
+                    var totals=await SharedTotals(eligible,c.Start,end);progress=c.Pages?totals.Pages:totals.Books;
                 }else progress=await library.ReadAsync(u.Id,d=>ChallengeV2Rules.PersonalProgress(c,u.Id,d.Books,today));
             }
             var valid=store.ReadSocial(d=>d.Social.Challenges.Any(x=>x==c)&&d.Social.ChallengeMembers.Where(m=>m.Challenge==id).Select(m=>m.User).ToHashSet().SetEquals(members));
-            if(!valid)throw new ArgumentException("Wyzwanie lub skład grupy się zmieniły. Odśwież panel.");
+            if(!valid||!Can(u,store.ReadAccess(),Feature.Challenges)||eligible is not null&&!eligible.SetEquals(Eligible()))throw new ArgumentException("Wyzwanie, dostęp lub skład grupy się zmieniły. Odśwież panel.");
             var filled=(int)Math.Clamp(Math.Floor(10d*progress/c.Target),0,10);
             body+=$"\nPostęp: **{progress}/{c.Target}**\n"+new string('■',filled)+new string('□',10-filled)+$" {Math.Min(100,Math.Floor(100d*progress/c.Target))}%"+(progress>=c.Target?" • Cel osiągnięty!":"");
             if(c.Group)body+=$"\nUczestnicy: {members.Count}";

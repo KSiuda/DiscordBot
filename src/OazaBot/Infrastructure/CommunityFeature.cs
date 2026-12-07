@@ -582,7 +582,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                             if(sessionId is not null){
                                 var member=guild.GetUser(reminder.Owner);
                                 bool Visible(ulong id)=>member is not null&&guild.GetTextChannel(id) is {} ch&&member.GetPermissions(ch).ViewChannel&&member.GetPermissions(ch).ReadMessageHistory&&guild.CurrentUser.GetPermissions(ch).ViewChannel&&guild.CurrentUser.GetPermissions(ch).ReadMessageHistory;
-                                if(!ReleaseAccessRules.SessionReminderAllowed(store.ReadIntegrations(),sessionId,DateTimeOffset.UtcNow,Visible)){
+                                if(member is null||!FeatureAccessService.Evaluate(store.ReadAccess(),Feature.Reminders,(IGuildUser)member).Allowed||!ReleaseAccessRules.SessionReminderAllowed(store.ReadIntegrations(),sessionId,DateTimeOffset.UtcNow,Visible)){
                                     await store.ChangeAsync(d=>d.Reminders.RemoveAll(x=>x==reminder));return;
                                 }
                             }

@@ -97,7 +97,7 @@ public static class DocumentationSite
         foreach(var category in OptionSections.All){
             b.Append("<h2>").Append(E(category.Label)).Append("</h2><dl class=\"settings\">");
             foreach(var option in ClubOptions.Definitions.Where(x=>category.Options.Contains(x.Option)))
-                b.Append("<dt>").Append(E(option.Label)).Append("</dt><dd>").Append(E(defaults.Label(option))).Append(option.Numeric?" (0–"+option.Maximum+")":"").Append("</dd>");
+                b.Append("<dt>").Append(E(option.Label)).Append("</dt><dd>").Append(E(defaults.Label(option))).Append(option.Numeric?" (0–"+option.Maximum+")":"").Append("<br>Wymaga: ").Append(E(FeatureDependencies.RequirementText(option.Option))).Append("</dd>");
             b.Append("</dl>");
         }
         b.Append("<h2>Integracje</h2><p>Wskaż istniejące kanały i role. Samo przypisanie nie publikuje wiadomości.</p><dl class=\"settings\">");
