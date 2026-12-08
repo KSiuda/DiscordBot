@@ -30,8 +30,8 @@ public sealed class DocumentationSiteTests
     [InlineData("bingo","Bingo")]
     [InlineData("challenges","Wyzwania")]
     [InlineData("contests","Konkursy literackie")]
-    [InlineData("statistics","Statystyki Oazy")]
-    [InlineData("tbr","Losuj z TBR i Pick My Next Read")]
+    [InlineData("statistics","Statystyki społeczności")]
+    [InlineData("tbr","Wybór następnej lektury")]
     [InlineData("discovery","Odkrywaj Oazę")]
     [InlineData("events","Wydarzenia czytelnicze")]
     [InlineData("automation","Automatyzacje")]
@@ -151,5 +151,31 @@ public sealed class DocumentationSiteTests
         Assert.Equal("https://discord.com/oauth2/authorize?client_id=123&scope=bot%20applications.commands&permissions=0&integration_type=0",DocumentationSite.InviteUrl(123));
         Assert.Null(DocumentationSite.InviteUrl(null));
         Assert.Null(DocumentationSite.InviteUrl(0));
+    }
+    [Fact]
+    public void NavigationPrioritizesReaderGuideAndDoesNotDuplicateBookClub()
+    {
+        var html=DocumentationSite.Render("modules")!;
+        var start=html.IndexOf("<nav aria-label=",StringComparison.Ordinal);
+        var end=html.IndexOf("</nav>",start,StringComparison.Ordinal);
+        var nav=html[start..end];
+        Assert.DoesNotContain("href=\"/docs/club\"",nav);
+        Assert.True(nav.IndexOf("href=\"/docs/start\"",StringComparison.Ordinal)<nav.IndexOf("href=\"/docs/reader\"",StringComparison.Ordinal));
+        Assert.True(nav.IndexOf("href=\"/docs/reader\"",StringComparison.Ordinal)<nav.IndexOf("href=\"/docs/modules\"",StringComparison.Ordinal));
+        Assert.Contains("Pełny przewodnik czytelnika",nav);
+        Assert.Contains("Lista komend",nav);
+        Assert.Contains("Dokumentacja techniczna",nav);
+        Assert.Contains("mailto:discordoazabot@gmail.com",nav);
+        Assert.Contains("id=\"role-i-dostep\"",DocumentationSite.Render("administrator"));
+        Assert.Contains("id=\"zaleznosci\"",DocumentationSite.Render("commands"));
+    }
+    [Fact]
+    public void CatalogGroupsAllThirteenModuleGuidesWithoutDuplicatingThem()
+    {
+        var html=DocumentationSite.Render("modules")!;
+        var main=html[html.IndexOf("<main id=\"main\">",StringComparison.Ordinal)..html.IndexOf("</main>",StringComparison.Ordinal)];
+        foreach(var heading in new[]{"Moje czytanie","Czytanie w społeczności","Wyzwania i wydarzenia","Zarządzanie społecznością"})Assert.Contains(heading,main);
+        foreach(var slug in new[]{"library","reminders","tbr","profile","club","buddyread","discovery","statistics","bingo","challenges","contests","events","automation"})
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(main,"href=\"/docs/"+slug+"\"").Cast<System.Text.RegularExpressions.Match>());
     }
 }
