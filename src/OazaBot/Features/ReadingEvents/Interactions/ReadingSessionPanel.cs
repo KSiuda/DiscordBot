@@ -12,8 +12,6 @@ internal sealed class ReadingSessionPanel(CommunityStore store)
 {
     private static bool SessionAccess(SocketGuildUser u, ServerIntegrations s, ReadingSession r)
         => ReadingEventRules.SessionMapped(s, r) && FeatureDependencies.Visible(u, IntegrationSlot.ReadingSessionAnnouncements, r.AnnouncementChannel) && FeatureDependencies.Visible(u, IntegrationSlot.ReadingSessionChat, r.ChatChannel);
-    internal static bool SessionChannels(SocketGuildUser u, ServerIntegrations s)
-        => s.Club.ReadingSessions && FeatureDependencies.Visible(u, IntegrationSlot.ReadingSessionAnnouncements, s.Get(IntegrationSlot.ReadingSessionAnnouncements)) && FeatureDependencies.Visible(u, IntegrationSlot.ReadingSessionChat, s.Get(IntegrationSlot.ReadingSessionChat));
     public async Task ReadingEventHome(SocketInteraction i, SocketGuildUser u)
     {
         var d = store.Read(x => x);

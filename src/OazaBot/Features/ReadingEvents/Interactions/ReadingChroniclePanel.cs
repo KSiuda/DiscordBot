@@ -26,7 +26,7 @@ internal sealed class ReadingChroniclePanel(CommunityStore store, ReadingTotalsC
         var end = start.AddMonths(1).AddDays(-1);
         if (end > Today)
             end = Today;
-        var sessions = ReadingSessionPanel.SessionChannels(u, d.Integrations);
+        var sessions = SessionChannels(u, d.Integrations);
         var bingo = Can(u, d.Access, Feature.Bingo);
         var challenges = Can(u, d.Access, Feature.Challenges);
         var club = Can(u, d.Access, Feature.BookClub) && d.Integrations.Club.ReadingArchive;
@@ -53,7 +53,7 @@ internal sealed class ReadingChroniclePanel(CommunityStore store, ReadingTotalsC
         }
         // Recheck the relevant access/configuration after the potentially slow aggregate query.
         var current = store.Read(x => x);
-        if (!current.Integrations.Club.ReadingChronicle || d.Integrations.Get(IntegrationSlot.ReadingSessionAnnouncements) != current.Integrations.Get(IntegrationSlot.ReadingSessionAnnouncements) || d.Integrations.Get(IntegrationSlot.ReadingSessionChat) != current.Integrations.Get(IntegrationSlot.ReadingSessionChat) || sessions != ReadingSessionPanel.SessionChannels(u, current.Integrations) || bingo != Can(u, current.Access, Feature.Bingo) || challenges != Can(u, current.Access, Feature.Challenges) || club != (Can(u, current.Access, Feature.BookClub) && current.Integrations.Club.ReadingArchive))
+        if (!current.Integrations.Club.ReadingChronicle || d.Integrations.Get(IntegrationSlot.ReadingSessionAnnouncements) != current.Integrations.Get(IntegrationSlot.ReadingSessionAnnouncements) || d.Integrations.Get(IntegrationSlot.ReadingSessionChat) != current.Integrations.Get(IntegrationSlot.ReadingSessionChat) || sessions != SessionChannels(u, current.Integrations) || bingo != Can(u, current.Access, Feature.Bingo) || challenges != Can(u, current.Access, Feature.Challenges) || club != (Can(u, current.Access, Feature.BookClub) && current.Integrations.Club.ReadingArchive))
             throw new ArgumentException("Dostęp się zmienił. Odśwież kronikę.");
         var b = Back(u, "events").WithButton("Ten miesiąc", Id(u, "chronicle.month"), row: 0).WithButton("Poprzedni miesiąc", Id(u, "chronicle.previous"), row: 0);
         await Show(i, "🌴 Kronika Oazy • " + Day(start) + " – " + Day(end), (lines.Count == 0 ? "Brak dostępnych źródeł." : string.Join("\n", lines)) + "\n\nPodsumowanie danych zapisanych w bocie, nie potwierdzenie obecności ani osiągnięć poszczególnych osób. Bez automatycznej publikacji.", b);
