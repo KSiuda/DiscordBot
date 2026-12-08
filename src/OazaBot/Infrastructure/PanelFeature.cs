@@ -425,7 +425,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 return;
             }
             await InteractionTelemetry.ObserveAsync(component, component.DeferAsync());
-            var result = await community.ExecutePanelAsync(action.Module, new CommunityFeature.ActionArgs(action.Id, new Dictionary<string, object?>()), user);
+            var result = await community.ExecutePanelAsync(action.Module, new ActionArgs(action.Id, new Dictionary<string, object?>()), user);
             var (embed, components) = await Render(user, p[3], result);
             await component.ModifyOriginalResponseAsync(m => { m.Content = ""; m.Embed = embed; m.Components = components; m.AllowedMentions = AllowedMentions.None; });
         }
@@ -536,7 +536,7 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
             if (action.Id == "reset" && (!values.TryGetValue("confirm", out var confirm) || !Equals(confirm, "RESET")))
                 throw new ArgumentException("Nie potwierdzono resetu.");
             await InteractionTelemetry.ObserveAsync(modal, modal.DeferAsync());
-            var result = await community.ExecutePanelAsync(action.Module, new CommunityFeature.ActionArgs(actionId, values), user);
+            var result = await community.ExecutePanelAsync(action.Module, new ActionArgs(actionId, values), user);
             var (embed, components) = await Render(user, route, result);
             await modal.ModifyOriginalResponseAsync(m => { m.Embed = embed; m.Components = components; m.AllowedMentions = AllowedMentions.None; });
         }
