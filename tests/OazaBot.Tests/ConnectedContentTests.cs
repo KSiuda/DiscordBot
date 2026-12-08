@@ -317,7 +317,7 @@ public sealed class ConnectedContentTests
         ConnectedContentRules.Link(settings, Link(), 1);
         ConnectedContentRules.Link(settings, new(IntegrationSlot.BuddyRead, 1, 10, 21, ConnectedBook.Create("Ogrody Księżyca", "Steven Erikson")), 1);
         Assert.Equal(20UL, Assert.Single(ConnectedContentRules.Search(settings, 1, "ogrody", link => link.ThreadId != 21)).ThreadId);
-        Assert.Equal(2, ConnectedContentRules.Search(settings, 1, "erikson", _ => true).Length);
+        Assert.Equal(new ulong[] { 21, 20 }, ConnectedContentRules.Search(settings, 1, "erikson", _ => true).Select(link => link.ThreadId));
         Assert.Empty(ConnectedContentRules.Search(settings, 2, "ogrody", _ => true));
         settings.Club = settings.Club.Set(ClubOption.LinkedDiscovery, "0");
         Assert.Empty(ConnectedContentRules.Search(settings, 1, "ogrody", _ => true));
