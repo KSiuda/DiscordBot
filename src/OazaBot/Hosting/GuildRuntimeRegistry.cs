@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using OazaBot.Infrastructure;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.Infrastructure.Persistence;
+using OazaBot.Features.Library.Interactions;
 namespace OazaBot.Hosting;
 
 // Explicit operator approval, not public self-service. Every guild has separate features and storage.

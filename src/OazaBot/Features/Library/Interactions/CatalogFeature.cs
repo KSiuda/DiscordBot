@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using Discord;
 using Discord.WebSocket;
 using OazaBot.DiscordTransport.Interactions;
-namespace OazaBot.Infrastructure;
+using OazaBot.Infrastructure;
+using OazaBot.Features.Library.Import;
+namespace OazaBot.Features.Library.Interactions;
 
 public sealed class CatalogFeature(BotSettings settings, BookCatalog catalog, CommunityStore store, LibraryRepository library, IHttpClientFactory factory, ILogger<CatalogFeature> logger)
 {
