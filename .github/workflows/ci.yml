@@ -90,3 +90,30 @@ jobs:
           $destination = "contentPath='$($env:WEBSITE_NAME)',computerName='$endpoint',userName='$($env:SERVER_USERNAME)',password='$($env:SERVER_PASSWORD.Replace("'", "''"))',authType='Basic',includeAcls='False'"
           & $exe '-verb:sync' "-source:contentPath=$source" "-dest:$destination" '-enableRule:AppOffline' '-enableRule:DoNotDeleteRule' '-disableLink:AppPoolExtension' '-disableLink:ContentExtension' '-disableLink:CertificateExtension'
           if ($LASTEXITCODE -ne 0) { throw "Web Deploy failed with exit code $LASTEXITCODE." }
+      - name: Warm up application and verify bot readiness
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://oazabot.runasp.net/health/ready'
+          $attempts = 12
+
+          for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+            try {
+              $response = Invoke-RestMethod -Uri $url -Method Get -TimeoutSec 10 -MaximumRedirection 0 -Headers @{ 'Cache-Control' = 'no-cache' }
+              if ($response.status -eq 'ready') {
+                Write-Host "OazaBot is ready (attempt $attempt/$attempts)."
+                exit 0
+              }
+              Write-Host "Unexpected readiness response (attempt $attempt/$attempts)."
+            }
+            catch {
+              Write-Host "Readiness check failed (attempt $attempt/$attempts): $($_.Exception.Message)"
+            }
+
+            if ($attempt -lt $attempts) {
+              Start-Sleep -Seconds 5
+            }
+          }
+
+          throw 'Web Deploy completed, but OazaBot did not become ready. Check the hosting logs and Discord connection.'
