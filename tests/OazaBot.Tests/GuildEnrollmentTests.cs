@@ -68,10 +68,10 @@ public sealed class GuildEnrollmentTests
         Assert.Equal(CommandAudience.Administration,GuildEnrollmentCommandRules.Audience(true,"autothread",p,s));
     }
     [Fact]
+    [Trait("Category", "PostgreSQL")]
     public async Task PostgresPersistsApprovalAndDoesNotReseedPausedGuilds()
     {
-        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");
-        if(string.IsNullOrWhiteSpace(connection))return;
+        var connection = TestEnvironment.RequirePostgres();
         var primary=(ulong)Random.Shared.NextInt64(100,long.MaxValue-100);
         var a=primary+1;var b=primary+2;var other=primary+3;
         var store=new GuildEnrollmentStore(connection,primary);

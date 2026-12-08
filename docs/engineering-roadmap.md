@@ -1,0 +1,22 @@
+# Engineering Excellence — OazaBot
+
+Cel: doprowadzić istniejącego bota do spójnego standardu technicznego przed stabilnym wydaniem 1.0, bez przepisywania działającej aplikacji.
+
+Obowiązują zasady z [AGENTS.md](../AGENTS.md). Zachowujemy jeden proces, jeden deployment, PostgreSQL jako produkcyjny magazyn i jawne granice serwerów.
+
+| Etap | Zakres | Kryterium zakończenia |
+| --- | --- | --- |
+| 1. Code quality baseline | EditorConfig, formatowanie, analizatory, standard commitów i uczciwe raportowanie testów | Formatowanie całego kodu bez zmian zachowania; obowiązkowa bramka formatowania; brak niewyjaśnionych ostrzeżeń; odrębne testy PostgreSQL i soak |
+| 2. Production hardening | Integralność rejestru usunięć, niejednoznaczne wysyłki, lifecycle interakcji, komunikaty po defer i limity operatora | Testy regresji awarii, zachowana izolacja i bezpieczne odtworzenie danych |
+| 3. Modularizacja | Granice funkcji, transport Discord, hosting i infrastruktura | Mniejsze, spójne odpowiedzialności; brak zmian zachowania i schematu w PR-ach przenoszących kod |
+| 4. Application layer | Typowane operacje, TimeProvider, konfiguracja Options, kontrakty magazynów | Reguły możliwe do testowania bez Discorda; jawne zależności |
+| 5. Web modernization | Strona i panel operatora, wspólne layouty, typowane formularze | Zachowane URL-e, uprawnienia, CSRF, HTTPS i testy HTTP |
+| 6. Testing & observability | Testy architektoniczne, pokrycie, diagnostyka, monitoring i weryfikacja wdrożenia | Udokumentowana weryfikacja regresji i pomiary na izolowanym środowisku |
+| 7. Release 1.0 | Akceptacja Discord desktop/mobile, backup/restore, dokumentacja | Spełniona [checklista akceptacji](acceptance-1.0.md), decyzja operatora |
+
+Każdy etap składa się z małych PR-ów. Nie łączymy w jednym commicie masowego formatowania, zmiany zachowania i migracji danych. Nie wymuszamy mikroserwisów, dodatkowych projektów ani bibliotek bez konkretnej potrzeby.
+
+## Status
+
+- Etap 1 rozpoczęty: standard pracy i konfiguracja formatowania. Włączenie twardej bramki formatowania nastąpi dopiero po uzyskaniu czystego wyniku dla całego kodu.
+- Pozostałe etapy nie są jeszcze zakończone. Zielony CI nie zastępuje testów akceptacyjnych na rzeczywistym Discordzie.

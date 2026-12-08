@@ -22,10 +22,10 @@ public sealed class StoragePerformanceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    [Trait("Category", "PostgreSQL")]
     public async Task PostgresMigrationAndConcurrentVoteScenarios()
     {
-        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");
-        if(string.IsNullOrWhiteSpace(connection)){output.WriteLine("PostgreSQL integration scenarios require OAZA_TEST_POSTGRES.");return;}
+        var connection = TestEnvironment.RequirePostgres();
         var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-1);
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
         var path=Path.Combine(dir,"legacy.json");var channelPath=Path.Combine(dir,"channels.json");

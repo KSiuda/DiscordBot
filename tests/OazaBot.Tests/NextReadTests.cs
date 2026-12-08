@@ -25,7 +25,7 @@ public sealed class NextReadTests
         var d=Ready();var id=NextReadRules.Create(d,1,10,[Book(1),Book(2)],Now);var p=NextReadRules.Find(d.Social,id);
         Assert.Throws<ArgumentException>(()=>NextReadRules.Vote(d,id,1,1,Now));
         NextReadRules.Vote(d,id,2,1,Now);NextReadRules.Vote(d,id,2,2,Now);
-        Assert.Equal(1,p.Votes.Count);Assert.Equal(2,p.Votes[2]);Assert.Empty(NextReadRules.Winners(p,Now));
+        Assert.Single(p.Votes);Assert.Equal(2,p.Votes[2]);Assert.Empty(NextReadRules.Winners(p,Now));
         NextReadRules.Vote(d,id,3,1,Now);
         Assert.Equal(new[]{1,2},NextReadRules.Winners(p,Now.AddHours(48)));
         NextReadRules.Vote(d,id,3,null,Now);

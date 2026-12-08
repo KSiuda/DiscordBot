@@ -28,13 +28,13 @@ Bot społeczności czytelniczej Oazy. .NET 10, Discord.Net, PostgreSQL lub JSON 
 - [Dokumentacja techniczna](docs/technical-guide.md)
 - [Testy akceptacyjne 1.0](docs/acceptance-1.0.md)
 - [Panel operatora](https://oazabot.runasp.net/admin)
-- [Roadmapa](docs/release-roadmap.md)
+- [Roadmapa](docs/release-roadmap.md) · [Engineering Excellence](docs/engineering-roadmap.md) · [Zasady pracy](AGENTS.md)
 
 Instrukcje są osadzane w aplikacji podczas kompilacji, więc publiczna dokumentacja i repozytorium korzystają z tej samej treści. Schematy ekranów są opisane jako poglądowe; rzeczywiste zrzuty z testów są osobną bramką akceptacji.
 
 ## Lokalnie
 
-SDK .NET 10, testowy serwer Discord i token w user secrets lub środowisku. Patrz dokumentacja techniczna. Testy: `dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj -c Release`. Wdrożenie przez GitHub Actions i Web Deploy z main. Nie commituj sekretów.
+SDK .NET 10, testowy serwer Discord i token w user secrets lub środowisku. Patrz dokumentacja techniczna. Szybkie testy bez PostgreSQL i soak: `dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj -c Release --filter "Category!=PostgreSQL&Category!=Soak"`. Scenariusze PostgreSQL i soak wymagają osobnej konfiguracji — patrz dokumentacja techniczna. Wdrożenie przez GitHub Actions i Web Deploy z main. Nie commituj sekretów.
 
 ## Historia
 

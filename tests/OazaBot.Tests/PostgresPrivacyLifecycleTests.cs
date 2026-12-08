@@ -3,16 +3,15 @@ using System.Text.Json;
 using Npgsql;
 using OazaBot.Infrastructure;
 using Xunit;
-using Xunit.Abstractions;
 
 [Collection("PostgreSQL schema")]
-public sealed class PostgresPrivacyLifecycleTests(ITestOutputHelper output)
+public sealed class PostgresPrivacyLifecycleTests
 {
     [Fact]
+    [Trait("Category", "PostgreSQL")]
     public async Task ExportSelectiveEraseFullEraseAndRestoreDoNotExposeOrResurrectData()
     {
-        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");
-        if(string.IsNullOrWhiteSpace(connection)){output.WriteLine("Requires isolated OAZA_TEST_POSTGRES");return;}
+        var connection = TestEnvironment.RequirePostgres();
         var guild=(ulong)Random.Shared.NextInt64(100,long.MaxValue-2);
         var otherGuild=guild+1;
         const ulong owner=1,otherOwner=2;

@@ -21,8 +21,16 @@ Wymagane SDK .NET 10. Stwórz osobną aplikację Discord i serwer testowy, zains
 dotnet user-secrets set "Discord:Token" "<token testowy>" --project src/OazaBot
 dotnet user-secrets set "Discord:GuildId" "<ID serwera testowego>" --project src/OazaBot
 dotnet run --project src/OazaBot
-dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj -c Release
+dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj -c Release --filter "Category!=PostgreSQL&Category!=Soak"
 ```
+
+Testy PostgreSQL uruchamiaj na osobnej, jednorazowej bazie po ustawieniu `OAZA_TEST_POSTGRES` (connection string):
+
+```bash
+dotnet test tests/OazaBot.Tests/OazaBot.Tests.csproj -c Release --filter "Category=PostgreSQL"
+```
+
+Długotrwały test wymaga dodatkowo `OAZA_SOAK_SECONDS` (1–86400 sekund) oraz filtra `Category=Soak`. Brak konfiguracji wybranego scenariusza jest błędem, a nie zaliczonym testem. Nie uruchamiaj tych scenariuszy na produkcji.
 
 Dla user secrets ustaw ASPNETCORE_ENVIRONMENT=Development. Sekrety trzymaj poza repozytorium i logami. Testuj na osobnym magazynie danych.
 
@@ -58,7 +66,7 @@ Instrukcja: [Instalacja](/docs/installation). PostgreSQL przechowuje listę w oa
 dotnet publish src/OazaBot/OazaBot.csproj -c Release -o publish
 ```
 
-Workflow CI buduje, uruchamia testy z PostgreSQL i publikuje artefakt. Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Zielony deploy potwierdza wykonanie publikacji, nie działanie każdego modułu.
+Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, publikuje raporty TRX oraz artefakt aplikacji. Osobny job format-preview publikuje patch formatowania; do czasu zakończenia normalizacji różnice formatowania nie blokują wdrożenia. Etapy jakości: [Engineering Excellence](https://github.com/KSiuda/OazaBot/blob/main/docs/engineering-roadmap.md). Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Zielony deploy potwierdza wykonanie publikacji, nie działanie każdego modułu.
 
 - [Strona bota](/) i [publiczna dokumentacja](/docs) — nie wymagają logowania.
 - [/health/live](/health/live) — proces odpowiada.
