@@ -58,7 +58,7 @@ Nie publikuj hasła, hasha, tokena, connection stringa ani zrzutów z odsłonię
 - ERR_CONNECTION_RESET przy HTTPS — sprawdź certyfikat i odczekaj czas propagacji podany wyżej. Jeśli problem nie ustąpi, sprawdź Logs i Resource w MonsterASP, przetestuj inną sieć i w razie potrzeby skontaktuj się z hostingiem. Nie obchodź zabezpieczeń TLS.
 - HTTP 404 dla /admin przy działającym /health/live — sprawdź HTTPS, dokładną nazwę Dashboard__PasswordHash, format 64 znaków HEX i restart po zmianie. Jeśli wszystkie warunki są spełnione, sprawdź, czy aplikacja widzi żądanie jako HTTPS i czy najnowszy deploy rzeczywiście się odbył.
 - „Nieprawidłowe dane logowania” — formularz jest dostępny; sprawdź, czy podajesz $password, nie $hash, oraz czy obie wartości pochodzą z tego samego uruchomienia skryptu. Hasło jest wrażliwe na wielkość liter. Jeśli nie masz oryginalnego hasła, wykonaj rotację.
-- HTTP 429 podczas logowania — limit 8 prób na minutę; odczekaj przed kolejną próbą.
+- HTTP 429 podczas logowania — limit 8 prób na minutę na adres IP widoczny dla serwera; odczekaj przed kolejną próbą. Uwierzytelnione operacje mają osobne budżety odczytu i zapisu.
 - Po zakończeniu sprawdź komendy na głównym serwerze Discord. Udany deploy nie zastępuje testów na żywo; wykonaj [checklistę akceptacji](/docs/acceptance).
 
 
