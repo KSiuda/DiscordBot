@@ -1,6 +1,5 @@
 using Discord;
 using Discord.WebSocket;
-using OazaBot.DiscordTransport.Components;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.Infrastructure;
 using static OazaBot.DiscordTransport.Components.DiscordText;
@@ -10,9 +9,11 @@ namespace OazaBot.DiscordTransport.Components;
 // Stateless UI primitives shared by the social interaction modules.
 internal static class SocialPanelUi
 {
-    public static string Id(SocketGuildUser u, string key) => $"social:{u.Id}:{key}";
+    public static string Id(SocketGuildUser u, string key) => Id(u.Id, key);
+    internal static string Id(ulong owner, string key) => $"social:{owner}:{key}";
     public static string On(bool v) => v ? "włączone" : "wyłączone";
-    public static ComponentBuilder Back(SocketGuildUser u, string parent = "home") => PanelRows.Create().WithButton("Wstecz", Id(u, parent), ButtonStyle.Secondary, row: 4).WithButton("Menu główne", $"panel:{u.Id}:nav:home", ButtonStyle.Secondary, row: 4).WithButton("Zamknij", Id(u, "close"), ButtonStyle.Secondary, row: 4);
+    public static ComponentBuilder Back(SocketGuildUser u, string parent = "home") => Back(u.Id, parent);
+    internal static ComponentBuilder Back(ulong owner, string parent = "home") => PanelRows.Create().WithButton("Wstecz", Id(owner, parent), ButtonStyle.Secondary, row: 4).WithButton("Menu główne", $"panel:{owner}:nav:home", ButtonStyle.Secondary, row: 4).WithButton("Zamknij", Id(owner, "close"), ButtonStyle.Secondary, row: 4);
     public static Embed Card(string title, string body) => new EmbedBuilder().WithTitle(Clip(title, 250)).WithDescription(BookIdentity.Clip(body, 4000)).WithColor(new Color(0xD6A34A)).WithFooter("Oaza Czytelników • panel prywatny").Build();
     public static async Task Show(SocketInteraction i, string title, string body, ComponentBuilder b)
     {
