@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using Discord;
 using Discord.WebSocket;
 
 namespace OazaBot.Infrastructure;
@@ -30,10 +31,17 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
     public Task DispatchAsync(SocketInteraction interaction, Func<Task> handler, bool external = false)
     {
         InteractionTelemetry.Start(interaction);
-        return DispatchCoreAsync(interaction.Id, interaction.User.Id, handler, () => interaction.HasResponded, message => RejectAsync(interaction, message), external);
+        return DispatchCoreAsync(
+            interaction.Id,
+            interaction.User.Id,
+            handler,
+            () => interaction.HasResponded,
+            message => RejectAsync(interaction, message),
+            message => interaction.FollowupAsync(message, ephemeral: interaction.GuildId is not null, allowedMentions: AllowedMentions.None),
+            external);
     }
 
-    internal Task DispatchCoreAsync(ulong interactionId, ulong owner, Func<Task> handler, Func<bool> hasResponded, Func<string, Task> reject, bool external = false)
+    internal Task DispatchCoreAsync(ulong interactionId, ulong owner, Func<Task> handler, Func<bool> hasResponded, Func<string, Task> reject, Func<string, Task> followup, bool external = false)
     {
         var now = Environment.TickCount64;
         var slots = external ? _external : _normal;
@@ -78,7 +86,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
 
                     // Register before releasing the admission lock. Completion takes
                     // the same lock, so shutdown cannot miss an accepted operation.
-                    var work = Task.Run(() => ExecuteAsync(interactionId, owner, slots, personalLease, handler, hasResponded, reject));
+                    var work = Task.Run(() => ExecuteAsync(interactionId, owner, slots, personalLease, handler, hasResponded, reject, followup));
                     _running.Add(interactionId, work);
                     _ = work.ContinueWith(task => logger.LogError(task.Exception, "Interaction task terminated unexpectedly"),
                         CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
@@ -92,7 +100,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
         return reject(rejection);
     }
 
-    private async Task ExecuteAsync(ulong interactionId, ulong owner, SemaphoreSlim slots, IDisposable personalLease, Func<Task> handler, Func<bool> hasResponded, Func<string, Task> reject)
+    private async Task ExecuteAsync(ulong interactionId, ulong owner, SemaphoreSlim slots, IDisposable personalLease, Func<Task> handler, Func<bool> hasResponded, Func<string, Task> reject, Func<string, Task> followup)
     {
         var start = Stopwatch.GetTimestamp();
         try
@@ -100,14 +108,16 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
             Accepted.Add(1);
             await handler();
             if (!hasResponded())
+            {
                 RecordFailure();
+                await NotifyFailureAsync(hasResponded, reject, followup);
+            }
         }
         catch (Exception ex)
         {
             RecordFailure();
             logger.LogWarning(ex, "Unhandled interaction failure");
-            if (!hasResponded())
-                await reject("Nie udało się wykonać operacji.");
+            await NotifyFailureAsync(hasResponded, reject, followup);
         }
         finally
         {
@@ -129,6 +139,24 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
                     _running.Remove(interactionId);
                 }
             }
+        }
+    }
+
+    private async Task NotifyFailureAsync(Func<bool> hasResponded, Func<string, Task> respond, Func<string, Task> followup)
+    {
+        const string message = "Nie udało się potwierdzić wyniku operacji. Sprawdź jej stan przed ponowieniem.";
+        try
+        {
+            // Acknowledged interactions need a follow-up, not a second initial
+            // response. Do not retry a failed notification with an unknown outcome.
+            if (hasResponded())
+                await followup(message);
+            else
+                await respond(message);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not notify user about interaction failure");
         }
     }
 
@@ -173,7 +201,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
         try
         {
             if (!interaction.HasResponded)
-                await interaction.RespondAsync(message, ephemeral: interaction.GuildId is not null);
+                await interaction.RespondAsync(message, ephemeral: interaction.GuildId is not null, allowedMentions: AllowedMentions.None);
         }
         catch (Exception ex)
         {
