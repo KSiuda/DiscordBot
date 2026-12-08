@@ -5,10 +5,11 @@ using OazaBot.Infrastructure;
 using static OazaBot.DiscordTransport.Components.DiscordText;
 using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 using static OazaBot.DiscordTransport.Interactions.SocialInteractionAccess;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionArguments;
 
 namespace OazaBot.Features.Bingo.Interactions;
 
-internal sealed class BingoPanel(CommunityStore store, BingoGraphic graphics)
+internal sealed class BingoPanel(CommunityStore store, BingoGraphic graphics, LibraryRepository library)
 {
     private static DateOnly Today => SocialRules.Today;
 
@@ -105,5 +106,59 @@ internal sealed class BingoPanel(CommunityStore store, BingoGraphic graphics)
         using var stream = new MemoryStream(bytes);
         await c.FollowupWithFileAsync(stream, "bingo-oaza.svg", text: "Twoja prywatna plansza SVG (otwórz w przeglądarce).", ephemeral: true, allowedMentions: AllowedMentions.None);
         await BoardDetail(c, u, id);
+    }
+    public async Task AssignBookAsync(SocketInteraction c, SocketGuildUser u, int board, int cell, int bookId)
+    {
+        FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)u);
+        var book = await library.GetAsync(u.Id, bookId) ?? throw new ArgumentException("Książka nie istnieje.");
+        await store.ChangeSocialAsync(d =>
+        {
+            FeatureAccessService.Require(d.Access, Feature.Library, (IGuildUser)u);
+            FeatureAccessService.Require(d.Access, Feature.Bingo, (IGuildUser)u);
+            SocialRules.Assign(d.Social, board, u.Id, cell, book, Today);
+            return true;
+        });
+        await BoardDetail(c, u, board);
+    }
+    public async Task ClearCellAsync(SocketInteraction c, SocketGuildUser u, int id, int cell)
+    {
+        await store.ChangeSocialAsync(d =>
+        {
+            SocialRules.Board(d.Social, id);
+            return d.Social.BingoEntries.RemoveAll(e => e.Board == id && e.Owner == u.Id && e.Cell == cell);
+        });
+        await BoardDetail(c, u, id);
+    }
+    public async Task SaveBoardAsync(SocketModal m, SocketGuildUser u, Func<string, string> get)
+    {
+        RequireAdmin(u);
+        int days = Num(get("days"));
+        if (days is not (30 or 90 or 180 or 365) || get("name").Length == 0)
+            throw new ArgumentException("Nieprawidłowa plansza.");
+        var start = get("start") switch
+        {
+            "today" => Today,
+            "tomorrow" => Today.AddDays(1),
+            "month" => new DateOnly(Today.Year, Today.Month, 1),
+            "year" => new DateOnly(Today.Year, 1, 1),
+            _ => throw new ArgumentException("Nieprawidłowy początek.")
+        };
+        var id = await store.ChangeAuditedAsync(u.Id, "Utworzono bingo", "plansza", d => SocialRules.CreateBoard(d, get("name"), get("cells"), start, start.AddDays(days - 1)), social: true);
+        await BoardDetail(m, u, id);
+    }
+    public async Task CloseAsync(SocketGuildUser u, int id)
+    {
+        await store.ChangeSocialAsync(d =>
+        {
+            RequireAdmin(u);
+            var b = SocialRules.Board(d.Social, id);
+            d.Social.Boards[d.Social.Boards.FindIndex(x => x.Id == id)] = b with
+            {
+                Closed = true
+            };
+            if (Admin(u))
+                CommunityStore.RecordAdmin(d, u.Id, "Zamknięcie board", id.ToString());
+            return true;
+        });
     }
 }

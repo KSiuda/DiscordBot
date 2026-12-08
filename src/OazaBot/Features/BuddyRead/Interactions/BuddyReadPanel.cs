@@ -109,4 +109,21 @@ internal sealed class BuddyReadPanel(CommunityStore store, LibraryRepository lib
         await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.BuddyRead, (IGuildUser)u); SocialRules.SetProgress(d.Social, id, u.Id, Num(value)); return true; });
         await BuddyDetail(i, u, id);
     }
+    public async Task CloseAsync(SocketGuildUser u, int id)
+    {
+        await store.ChangeSocialAsync(d =>
+        {
+            var g = SocialRules.Buddy(d.Social, id);
+            if (g.Owner != u.Id && !Admin(u))
+                throw new ArgumentException("Brak uprawnień.");
+            int k = d.Social.Buddies.FindIndex(x => x.Id == id);
+            d.Social.Buddies[k] = g with
+            {
+                Closed = true
+            };
+            if (Admin(u))
+                CommunityStore.RecordAdmin(d, u.Id, "Zamknięcie buddy", id.ToString());
+            return true;
+        });
+    }
 }

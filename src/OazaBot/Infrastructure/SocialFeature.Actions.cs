@@ -56,7 +56,7 @@ public sealed partial class SocialFeature
                     await _literaryContests.OpenWatchFormAsync(c, u);
                     return;
                 case "sessioncreate":
-                    await OpenSessionForm(c, u);
+                    await _readingSessions.OpenSessionForm(c, u);
                     return;
                 case "boardtemplate":
                     await _bingo.OpenBingoTemplate(c, u, v);
@@ -237,21 +237,11 @@ public sealed partial class SocialFeature
                     await _bookPicker.PickBook(c, u, a[1], Num(a[2]), Num(a[3]), Num(a[4]));
                     break;
                 case "pickbook":
-                    {
-                        FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)u);
-                        var book = await library.GetAsync(u.Id, Num(v)) ?? throw new ArgumentException("Książka nie istnieje.");
-                        int board = Num(a[2]);
-                        await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.Library, (IGuildUser)u); FeatureAccessService.Require(d.Access, Feature.Bingo, (IGuildUser)u); SocialRules.Assign(d.Social, board, u.Id, Num(a[3]), book, Today); return true; });
-                        await _bingo.BoardDetail(c, u, board);
-                        break;
-                    }
+                    await _bingo.AssignBookAsync(c, u, Num(a[2]), Num(a[3]), Num(v));
+                    break;
                 case "clearcell":
-                    {
-                        int id = Num(a[1]);
-                        await store.ChangeSocialAsync(d => { SocialRules.Board(d.Social, id); return d.Social.BingoEntries.RemoveAll(e => e.Board == id && e.Owner == u.Id && e.Cell == Num(v)); });
-                        await _bingo.BoardDetail(c, u, id);
-                        break;
-                    }
+                    await _bingo.ClearCellAsync(c, u, Num(a[1]), Num(v));
+                    break;
                 case "graphic":
                     await _bingo.SendGraphicAsync(c, u, Num(a[1]));
                     break;
@@ -269,12 +259,8 @@ public sealed partial class SocialFeature
                     break;
                 case "challengejoin":
                 case "challengeleave":
-                    {
-                        int id = Num(a[1]);
-                        await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.Challenges, (IGuildUser)u); if (a[0] == "challengejoin") SocialRules.JoinChallenge(d.Social, id, u.Id, Today); else { var ch = SocialRules.Challenge(d.Social, id, u.Id); if (!ch.Group) throw new ArgumentException("To prywatne wyzwanie."); d.Social.ChallengeMembers.RemoveAll(x => x.Challenge == id && x.User == u.Id); } return true; });
-                        await _challenges.ChallengeDetail(c, u, id);
-                        break;
-                    }
+                    await _challenges.SetMembershipAsync(c, u, Num(a[1]), a[0] == "challengejoin");
+                    break;
                 case "stat":
                     await Stats(c, u, a[1]);
                     break;
@@ -306,50 +292,43 @@ public sealed partial class SocialFeature
                         break;
                     }
                 case "events":
-                    await ReadingEventHome(c, u);
+                    await _readingSessions.ReadingEventHome(c, u);
                     break;
                 case "sessions":
-                    await ReadingSessions(c, u, Num(a[1]));
+                    await _readingSessions.ReadingSessions(c, u, Num(a[1]));
                     break;
                 case "sessionopen":
-                    await SessionDetail(c, u, v);
+                    await _readingSessions.SessionDetail(c, u, v);
                     break;
                 case "sessionrem":
                 case "sessionunrem":
-                    await SessionReminder(c, u, a[1], a[0] == "sessionunrem");
+                    await _readingSessions.SessionReminder(c, u, a[1], a[0] == "sessionunrem");
                     break;
                 case "sessionconfirm":
-                    {
-                        RequireAdmin(u);
-                        var s = store.ReadIntegrations();
-                        var r = ReadingEventRules.Session(s, a[2]);
-                        if (!SessionAccess(u, s, r) || a[1] is not ("cancel" or "delete"))
-                            throw new ArgumentException("Termin niedostępny.");
-                        await Show(c, "Potwierdź zmianę", "Odwołanie lub usunięcie terminu usuwa oczekujące przypomnienia utworzone dla tej Czytanki. Nie usuwa wiadomości z Discorda.", Back(u, "sessions.0").WithButton("Potwierdź", Id(u, "sessionchange." + a[1] + "." + a[2]), ButtonStyle.Danger, row: 0));
-                        break;
-                    }
+                    await _readingSessions.ConfirmChangeAsync(c, u, a[1], a[2]);
+                    break;
                 case "sessionchange":
                     if (a[1] is not ("cancel" or "delete"))
                         throw new ArgumentException("Nieznana operacja.");
-                    await ChangeSession(c, u, a[2], a[1] == "delete");
+                    await _readingSessions.ChangeSession(c, u, a[2], a[1] == "delete");
                     break;
                 case "journal":
-                    await JournalHome(c, u);
+                    await _readingJournal.JournalHome(c, u);
                     break;
                 case "journalbooks":
-                    await JournalPick(c, u, "book", Num(a[1]));
+                    await _readingJournal.JournalPick(c, u, "book", Num(a[1]));
                     break;
                 case "journalgoals":
-                    await JournalPick(c, u, "goal", Num(a[1]));
+                    await _readingJournal.JournalPick(c, u, "goal", Num(a[1]));
                     break;
                 case "journalpick":
-                    await JournalPreview(c, u, a[1], Num(v));
+                    await _readingJournal.JournalPreview(c, u, a[1], Num(v));
                     break;
                 case "jpub":
-                    await JournalPublish(c, u, a[1], Num(a[2]), UserId(a[3]), a[4]);
+                    await _readingJournal.JournalPublish(c, u, a[1], Num(a[2]), UserId(a[3]), a[4]);
                     break;
                 case "chronicle":
-                    await Chronicle(c, u, a[1]);
+                    await _readingChronicle.Chronicle(c, u, a[1]);
                     break;
                 case "nextlist":
                     await _nextRead.NextReadHome(c, u, Num(a[1]));
@@ -457,41 +436,20 @@ public sealed partial class SocialFeature
                     await _buddyRead.CreateAsync(m, u, a[1], Get("channel"));
                     break;
                 case "sessioncreate":
-                    await SaveSession(m, u, Get("title"), Get("start"));
+                    await _readingSessions.SaveSession(m, u, Get("title"), Get("start"));
                     break;
                 case "boardadvanced":
                     await _bingo.SaveAdvancedBoard(m, u, Get);
                     break;
                 case "boardcreate":
-                    {
-                        RequireAdmin(u);
-                        int days = Num(Get("days"));
-                        if (days is not (30 or 90 or 180 or 365) || Get("name").Length == 0)
-                            throw new ArgumentException("Nieprawidłowa plansza.");
-                        var start = Get("start") switch
-                        {
-                            "today" => Today,
-                            "tomorrow" => Today.AddDays(1),
-                            "month" => new DateOnly(Today.Year, Today.Month, 1),
-                            "year" => new DateOnly(Today.Year, 1, 1),
-                            _ => throw new ArgumentException("Nieprawidłowy początek.")
-                        };
-                        var id = await store.ChangeAuditedAsync(u.Id, "Utworzono bingo", "plansza", d => SocialRules.CreateBoard(d, Get("name"), Get("cells"), start, start.AddDays(days - 1)), social: true);
-                        await _bingo.BoardDetail(m, u, id);
-                        break;
-                    }
+                    await _bingo.SaveBoardAsync(m, u, Get);
+                    break;
                 case "challengeadvanced":
                     await _challenges.CreateAdvancedChallenge(m, u, Get);
                     break;
                 case "challengecreate":
-                    {
-                        int days = Num(Get("days"));
-                        if (days is not (7 or 30 or 90 or 365) || Get("name").Length == 0)
-                            throw new ArgumentException("Nieprawidłowe wyzwanie.");
-                        var id = await store.ChangeSocialAsync(d => SocialRules.CreateChallenge(d, u.Id, Get("name"), Get("group") == "1", Get("unit") == "pages", Num(Get("target")), Today, Today.AddDays(days - 1)));
-                        await _challenges.ChallengeDetail(m, u, id);
-                        break;
-                    }
+                    await _challenges.SaveChallengeAsync(m, u, Get);
+                    break;
                 default:
                     throw new ArgumentException("Nieznany formularz.");
             }
