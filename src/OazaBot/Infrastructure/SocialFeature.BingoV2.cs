@@ -4,6 +4,7 @@ using OazaBot.Features.Bingo;
 using OazaBot.Features.Challenges;
 using static OazaBot.DiscordTransport.Components.DiscordText;
 using static OazaBot.DiscordTransport.Components.SocialPanelUi;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionAccess;
 
 namespace OazaBot.Infrastructure;
 
