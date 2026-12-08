@@ -66,7 +66,7 @@ Instrukcja: [Instalacja](/docs/installation). PostgreSQL przechowuje listę w oa
 dotnet publish src/OazaBot/OazaBot.csproj -c Release -o publish
 ```
 
-Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, publikuje raporty TRX oraz artefakt aplikacji. Osobny job format-preview publikuje patch formatowania; do czasu zakończenia normalizacji różnice formatowania nie blokują wdrożenia. Etapy jakości: [Engineering Excellence](https://github.com/KSiuda/OazaBot/blob/main/docs/engineering-roadmap.md). Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Zielony deploy potwierdza wykonanie publikacji, nie działanie każdego modułu.
+Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, publikuje raporty TRX oraz artefakt aplikacji. Osobny job format weryfikuje formatowanie C# w obu projektach; błędy blokują deployment. Przed commitem wykonaj `dotnet format whitespace` dla projektów src/OazaBot i tests/OazaBot.Tests, w razie potrzeby ponów i sprawdź wynik z `--verify-no-changes`. Etapy jakości: [Engineering Excellence](https://github.com/KSiuda/OazaBot/blob/main/docs/engineering-roadmap.md). Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Zielony deploy potwierdza wykonanie publikacji, nie działanie każdego modułu.
 
 - [Strona bota](/) i [publiczna dokumentacja](/docs) — nie wymagają logowania.
 - [/health/live](/health/live) — proces odpowiada.

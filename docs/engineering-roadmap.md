@@ -18,5 +18,5 @@ Każdy etap składa się z małych PR-ów. Nie łączymy w jednym commicie masow
 
 ## Status
 
-- Etap 1 rozpoczęty: standard pracy i konfiguracja formatowania. Włączenie twardej bramki formatowania nastąpi dopiero po uzyskaniu czystego wyniku dla całego kodu.
+- Etap 1: standard pracy, normalizacja C# i obowiązkowa bramka formatowania w CI; testy szybkie i PostgreSQL rozdzielone od soak. Egzekwujemy wykryte reguły xUnit2013/2031; dalsze analizatory i kontrola zależności pozostają częścią prac jakościowych.
 - Pozostałe etapy nie są jeszcze zakończone. Zielony CI nie zastępuje testów akceptacyjnych na rzeczywistym Discordzie.
