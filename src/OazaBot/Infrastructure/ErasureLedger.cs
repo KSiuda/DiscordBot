@@ -8,17 +8,20 @@ public sealed record ErasureIntent(Guid Id, ulong Guild, ulong Owner, PersonalDa
 public sealed class ErasureLedger
 {
     private readonly string? _directory;
+    private readonly VerifiedErasureLedger? _verified;
     private readonly ConcurrentDictionary<Guid, ErasureIntent> _intents = new();
     private readonly ConcurrentDictionary<(ulong Guild, ulong Owner), DateTimeOffset> _latest = new();
     private readonly object _writeGate = new();
     private readonly bool _allowNewIntents;
-    public bool Enabled => _directory is not null && _allowNewIntents;
+    public bool Enabled => _allowNewIntents && (_verified is not null ? _verified.IsHealthy : _directory is not null);
     public ErasureLedger(string? directory, bool allowNewIntents = true)
     {
         _directory = directory;
         _allowNewIntents = allowNewIntents;
         if (directory is null)
             return;
+        if (File.Exists(Path.Combine(directory, "ledger.json")))
+            throw new InvalidDataException("A versioned ledger requires its independent checkpoint and expected identity.");
         Directory.CreateDirectory(directory);
         foreach (var path in Directory.EnumerateFiles(directory, "erase-*.json"))
         {
@@ -29,21 +32,66 @@ public sealed class ErasureLedger
             Index(intent);
         }
     }
-    private void Index(ErasureIntent intent) => _latest.AddOrUpdate((intent.Guild, intent.Owner), intent.At, (_, old) => old > intent.At ? old : intent.At);
-    public static ErasureLedger FromConfiguration(string root, string? configured, bool verified = false)
+    private ErasureLedger(VerifiedErasureLedger verified, bool allowNewIntents)
     {
+        _verified = verified;
+        _allowNewIntents = allowNewIntents;
+        foreach (var intent in verified.ReadIntents())
+            Index(intent);
+    }
+
+    public static ErasureLedger OpenVerified(string root, string? directory, string? checkpointPath, string? ledgerId, bool allowNewIntents = false)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(checkpointPath) ||
+            !Guid.TryParse(ledgerId, out var identity) || identity == Guid.Empty ||
+            !Path.IsPathFullyQualified(checkpointPath))
+        {
+            throw new InvalidOperationException("Set Storage__ErasureLedgerPath, Storage__ErasureCheckpointPath and Storage__ErasureLedgerId explicitly.");
+        }
+
+        var ledgerDirectory = PrivateStoragePaths.BackupDirectory(root, directory)
+            ?? throw new InvalidOperationException("A private ledger directory is required.");
+        var checkpointDirectory = Path.GetDirectoryName(checkpointPath)
+            ?? throw new InvalidOperationException("A private checkpoint directory is required.");
+        if (PrivateStoragePaths.BackupDirectory(root, checkpointDirectory) is null)
+            throw new InvalidOperationException("A private checkpoint directory is required.");
+
+        return new ErasureLedger(VerifiedErasureLedger.Open(ledgerDirectory, checkpointPath, identity), allowNewIntents);
+    }
+
+    private void Index(ErasureIntent intent) => _latest.AddOrUpdate((intent.Guild, intent.Owner), intent.At, (_, old) => old > intent.At ? old : intent.At);
+    public static ErasureLedger FromConfiguration(string root, string? configured, bool verified = false, string? checkpointPath = null, string? ledgerId = null)
+    {
+        if (checkpointPath is not null || ledgerId is not null)
+            return OpenVerified(root, configured, checkpointPath, ledgerId, verified);
+
         var privateRoot = PrivateStoragePaths.ExistingPrivateRoot(root);
         var path = string.IsNullOrWhiteSpace(configured) ? privateRoot is null ? null : Path.Combine(privateRoot, "erasures") : configured;
         // Explicit operator attestation and directory are required before accepting new requests.
         // Existing intents are loaded and replayed even with the rollout switch off.
-        return new ErasureLedger(path is null ? null : PrivateStoragePaths.BackupDirectory(root, path), verified && !string.IsNullOrWhiteSpace(configured));
+        var directory = path is null ? null : PrivateStoragePaths.BackupDirectory(root, path);
+        var allowNewIntents = verified && !string.IsNullOrWhiteSpace(configured);
+        if (allowNewIntents && directory is not null && !Directory.Exists(directory))
+            throw new InvalidDataException("The configured legacy ledger directory is missing.");
+        return new ErasureLedger(directory, allowNewIntents);
     }
-    public ErasureIntent[] ForGuild(ulong guild) => _intents.Values.Where(x => x.Guild == guild).OrderBy(x => x.At).ThenBy(x => x.Id).ToArray();
-    public bool HasPending(ulong guild, ulong owner, CommunityStore store) => _latest.GetValueOrDefault((guild, owner)) > store.PersonalCutoff(owner);
+    public ErasureIntent[] ForGuild(ulong guild)
+    {
+        IEnumerable<ErasureIntent> intents = _verified is null ? _intents.Values : _verified.ReadIntents();
+        return intents.Where(x => x.Guild == guild).OrderBy(x => x.At).ThenBy(x => x.Id).ToArray();
+    }
+
+    public bool HasPending(ulong guild, ulong owner, CommunityStore store)
+    {
+        // An ambiguous ledger write must not permit personal operations.
+        if (_verified is not null && !_verified.IsHealthy)
+            return true;
+        return _latest.GetValueOrDefault((guild, owner)) > store.PersonalCutoff(owner);
+    }
     public ErasureIntent Record(ulong guild, ulong owner, PersonalDataCategories categories, DateTimeOffset after = default)
     {
         PersonalDataRules.Validate(owner, categories);
-        if (!Enabled || _directory is null || guild == 0)
+        if (!Enabled || guild == 0)
             throw new InvalidOperationException("Rejestr usunięć jest niedostępny.");
         lock (_writeGate)
         {
@@ -54,7 +102,14 @@ public sealed class ErasureLedger
             if (now <= last)
                 now = last.AddTicks(1);
             var intent = new ErasureIntent(Guid.NewGuid(), guild, owner, categories, now);
-            var path = Path.Combine(_directory, $"erase-{intent.Id:N}.json");
+            if (_verified is not null)
+            {
+                _verified.Append(intent);
+                Index(intent);
+                return intent;
+            }
+
+            var path = Path.Combine(_directory!, $"erase-{intent.Id:N}.json");
             var temp = path + ".tmp";
             try
             {

@@ -31,6 +31,15 @@ public sealed class VerifiedErasureLedger
 
     public Guid Id => _checkpoint.LedgerId;
 
+    public bool IsHealthy
+    {
+        get
+        {
+            lock (_gate)
+                return !_faulted;
+        }
+    }
+
     public static VerifiedErasureLedger InitializeEmpty(string directory, string checkpointPath, Guid ledgerId)
     {
         var paths = ValidatePaths(directory, checkpointPath, ledgerId);

@@ -8,7 +8,8 @@ if (args.Length > 0 && args[0] == "--restore-backup")
 {
     if (args.Length != 2)
         throw new ArgumentException("Usage: OazaBot --restore-backup <private backup file>");
-    var restoreConfig = WebApplication.CreateBuilder(Array.Empty<string>()).Configuration;
+    var restoreBuilder = WebApplication.CreateBuilder(Array.Empty<string>());
+    var restoreConfig = restoreBuilder.Configuration;
     if (!ulong.TryParse(restoreConfig["Storage:RestoreGuildId"], out var destination) || destination == 0)
         throw new InvalidOperationException("Set Storage__RestoreGuildId explicitly.");
     var restoreConnection = restoreConfig.GetConnectionString("OazaBot");
@@ -16,10 +17,11 @@ if (args.Length > 0 && args[0] == "--restore-backup")
         throw new InvalidOperationException("Set ConnectionStrings__OazaBot.");
     await using var input = File.OpenRead(args[1]);
     var backup = await System.Text.Json.JsonSerializer.DeserializeAsync<CommunityBackup>(input) ?? throw new InvalidDataException("Invalid backup file.");
-    var ledgerPath = restoreConfig["Storage:ErasureLedgerPath"];
-    if (string.IsNullOrWhiteSpace(ledgerPath) || !Path.IsPathFullyQualified(ledgerPath) || !Directory.Exists(ledgerPath))
-        throw new InvalidOperationException("Set Storage__ErasureLedgerPath to the intact independent erasure ledger before restore.");
-    var ledger = new ErasureLedger(ledgerPath);
+    var ledger = ErasureLedger.OpenVerified(
+        restoreBuilder.Environment.ContentRootPath,
+        restoreConfig["Storage:ErasureLedgerPath"],
+        restoreConfig["Storage:ErasureCheckpointPath"],
+        restoreConfig["Storage:ErasureLedgerId"]);
     backup = ledger.SanitizeBackup(backup);
     new PostgresCommunityPersistence(restoreConnection, destination, true).Restore(backup);
     Console.WriteLine("Backup restored to empty PostgreSQL guild scope. No bot session started.");
@@ -46,7 +48,12 @@ builder.Services.AddSingleton<ContestCatalog>();
 builder.Services.AddSingleton<BingoGraphic>();
 builder.Services.AddSingleton<GuildRuntimeRegistry>();
 builder.Services.AddSingleton<InteractionDispatcher>();
-builder.Services.AddSingleton(sp => ErasureLedger.FromConfiguration(builder.Environment.ContentRootPath, builder.Configuration["Storage:ErasureLedgerPath"], builder.Configuration.GetValue<bool>("Storage:ErasureLedgerVerified")));
+builder.Services.AddSingleton(sp => ErasureLedger.FromConfiguration(
+    builder.Environment.ContentRootPath,
+    builder.Configuration["Storage:ErasureLedgerPath"],
+    builder.Configuration.GetValue<bool>("Storage:ErasureLedgerVerified"),
+    builder.Configuration["Storage:ErasureCheckpointPath"],
+    builder.Configuration["Storage:ErasureLedgerId"]));
 builder.Services.AddSingleton<BackupDiagnostics>();
 builder.Services.AddHostedService<DiscordBotService>();
 builder.Services.AddHostedService<StorageBackupService>();
