@@ -3,7 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Infrastructure.Persistence;
 
 // Transitional persistence adapter: one active writer per guild; separate rows for large collections.
 // The existing application services still use snapshots. No cross-guild data is imported implicitly.

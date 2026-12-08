@@ -1,5 +1,6 @@
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Infrastructure.Persistence;
 public sealed class SocialPartitionTests
 {
     [Fact]

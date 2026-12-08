@@ -5,6 +5,7 @@ using Npgsql;
 using OazaBot.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using OazaBot.Infrastructure.Persistence;
 
 [Collection("PostgreSQL schema")]
 public sealed class StorageSoakTests(ITestOutputHelper output)

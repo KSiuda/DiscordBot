@@ -3,6 +3,7 @@ using Npgsql;
 using OazaBot.Infrastructure;
 using Xunit;
 using OazaBot.Hosting;
+using OazaBot.Infrastructure.Persistence;
 
 [Collection("PostgreSQL schema")]
 public sealed class GuildEnrollmentTests

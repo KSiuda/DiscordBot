@@ -1,5 +1,5 @@
 using System.Text.Json;
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Infrastructure.Persistence;
 
 // A stable, independently serialized partition per social aggregate. Bingo entries remain individual rows.
 public static class SocialPartitions
