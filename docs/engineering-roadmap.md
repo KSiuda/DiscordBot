@@ -24,3 +24,4 @@ Każdy etap składa się z małych PR-ów. Nie łączymy w jednym commicie masow
 - Pozostałe etapy nie są jeszcze zakończone. Zielony CI nie zastępuje testów akceptacyjnych na rzeczywistym Discordzie.
 - Klub Książki: reguły cyklu życia, ankiety terminu i archiwum w Features/BookClub, publikatory w Publication, grupowanie akcji panelu w Interactions. Wspólne opcje oraz agregat stanu pozostają poza modułem; rozdzielimy je osobno bez zmiany formatu danych.
 - Pytanie dnia: osobny DailyQuestionFeature z typowanymi operacjami konfiguracji i publikacji; routing oraz sprawdzanie uprawnień pozostają w CommunityFeature. Harmonogram nadal używa tego samego ticka i rezerwacji przed wysyłką.
+- Przypomnienia: osobny ReminderFeature z operacjami listy, dodawania, anulowania, obsługą przycisków DM, czyszczeniem wygasłych dostarczeń i wysyłką. Zachowane granice autoryzacji i prywatności, kolejność wspólnego ticka i rezerwacja wystąpienia przed wysłaniem.
