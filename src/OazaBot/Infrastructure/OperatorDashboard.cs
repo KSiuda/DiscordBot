@@ -56,8 +56,41 @@ public static class OperatorDashboard
         });
         services.AddAuthorization();
         services.AddAntiforgery(o => { o.Cookie.Name = "__Host-OazaOperatorCsrf"; o.Cookie.Path = "/"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; o.Cookie.HttpOnly = true; o.Cookie.SameSite = SameSiteMode.Strict; });
-        services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddFixedWindowLimiter("operator-login", x => { x.PermitLimit = 8; x.Window = TimeSpan.FromMinutes(1); x.QueueLimit = 0; }); o.AddFixedWindowLimiter("operator-read", x => { x.PermitLimit = 30; x.Window = TimeSpan.FromMinutes(1); x.QueueLimit = 0; }); });
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy<string>("operator-login", LoginPartition);
+            options.AddFixedWindowLimiter("operator-read", limiter =>
+            {
+                limiter.PermitLimit = 30;
+                limiter.Window = TimeSpan.FromMinutes(1);
+                limiter.QueueLimit = 0;
+            });
+            options.AddFixedWindowLimiter("operator-write", limiter =>
+            {
+                limiter.PermitLimit = 8;
+                limiter.Window = TimeSpan.FromMinutes(1);
+                limiter.QueueLimit = 0;
+            });
+        });
     }
+
+    internal static RateLimitPartition<string> LoginPartition(HttpContext context)
+    {
+        // Use the server-observed address, not client-supplied forwarding headers.
+        var address = context.Connection.RemoteIpAddress;
+        if (address?.IsIPv4MappedToIPv6 == true)
+            address = address.MapToIPv4();
+
+        return RateLimitPartition.GetFixedWindowLimiter(address?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 8,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    }
+
     private static string E(object? value) => WebUtility.HtmlEncode(value?.ToString() ?? "—");
     private static IResult Html(string title, string body) => Results.Content("""
         <!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -213,7 +246,7 @@ public static class OperatorDashboard
             }
             catch (ArgumentException e) { return Html("Nie wykonano", "<p>" + E(e.Message) + "</p><a href=\"/admin/servers\">Wstecz</a>"); }
             catch (Exception) { return Results.Problem("Nie potwierdzono operacji. Sprawdź stan serwera oraz logi operatora przed ponowieniem."); }
-        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { AuthenticationSchemes = Scheme }).RequireRateLimiting("operator-login");
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { AuthenticationSchemes = Scheme }).RequireRateLimiting("operator-write");
         app.MapGet(Root + "/privacy", (HttpContext c, IAntiforgery csrf, GuildRuntimeRegistry registry, DiscordSocketClient client) =>
         {
             var options = string.Concat(registry.All.Where(g => g.Erasure.Enabled).Select(g => "<option value=\"" + E(g.Settings.GuildId) + "\">" + E(client.GetGuild(g.Settings.GuildId)?.Name ?? g.Settings.GuildId.ToString()) + " (" + E(g.Settings.GuildId) + ")</option>"));
@@ -248,7 +281,7 @@ public static class OperatorDashboard
             }
             catch (ArgumentException e) { return Html("Nie wykonano", "<p>" + E(e.Message) + "</p><a href=\"/admin/privacy\">Wstecz</a>"); }
             catch (Exception) { return Results.Problem("Nie potwierdzono zakończenia usunięcia. Ponów operację lub sprawdź stan magazynu."); }
-        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { AuthenticationSchemes = Scheme }).RequireRateLimiting("operator-login");
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { AuthenticationSchemes = Scheme }).RequireRateLimiting("operator-write");
         app.MapGet(Root + "/integrations", (HttpContext c, IAntiforgery csrf, GuildRuntimeRegistry registry, DiscordSocketClient client) =>
         {
             var body = new StringBuilder("<h1>Integracje z serwerem</h1><p>Powiąż bota z istniejącymi kanałami, forami i rolami. Sama konfiguracja niczego nie publikuje ani nie zmienia na Discordzie. Weryfikacja obejmuje podstawowe uprawnienia do kanału.</p>");
@@ -327,7 +360,7 @@ public static class OperatorDashboard
                 return Results.Redirect(Root + "/integrations");
             }
             catch (ArgumentException e) { return Html("Nie zapisano", "<p>" + E(e.Message) + "</p><a class=\"button\" href=\"/admin/integrations\">Wstecz</a>"); }
-        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { AuthenticationSchemes = Scheme }).RequireRateLimiting("operator-read");
+        }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { AuthenticationSchemes = Scheme }).RequireRateLimiting("operator-write");
         app.MapGet(Root, async (HttpContext c, IAntiforgery csrf, DiscordSocketClient client, GuildRuntimeRegistry registry, InteractionDispatcher dispatcher, IConfiguration config, BackupDiagnostics backups) =>
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted);
