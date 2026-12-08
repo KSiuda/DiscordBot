@@ -3,6 +3,7 @@ using Discord.WebSocket;
 using OazaBot.Features.NextRead;
 using static OazaBot.DiscordTransport.Components.DiscordText;
 using static OazaBot.DiscordTransport.Components.SocialPanelUi;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionArguments;
 
 namespace OazaBot.Infrastructure;
 
