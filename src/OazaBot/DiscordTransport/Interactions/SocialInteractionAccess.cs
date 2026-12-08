@@ -15,4 +15,17 @@ internal static class SocialInteractionAccess
     }
     public static bool Can(SocketGuildUser user, FeaturePolicy policy, Feature feature)
         => FeatureAccessService.Evaluate(policy, feature, (IGuildUser)user).Allowed;
+    public static SocketTextChannel Channel(SocketGuildUser u, ulong id, bool create = false)
+    {
+        var ch = u.Guild.GetTextChannel(id);
+        if (ch is null || ch.GetType() != typeof(SocketTextChannel) || !u.GetPermissions(ch).ViewChannel || !u.GetPermissions(ch).SendMessages)
+            throw new ArgumentException("Kanał niedostępny.");
+        if (create)
+        {
+            var bot = u.Guild.CurrentUser.GetPermissions(ch);
+            if (!u.GetPermissions(ch).CreatePublicThreads || !bot.CreatePublicThreads || !bot.ViewChannel || !bot.SendMessages || !bot.SendMessagesInThreads)
+                throw new ArgumentException("Ty i bot potrzebujecie uprawnień do tworzenia i używania publicznych wątków.");
+        }
+        return ch;
+    }
 }

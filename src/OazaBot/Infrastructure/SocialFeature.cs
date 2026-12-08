@@ -2,7 +2,7 @@ using Discord;
 using Discord.WebSocket;
 using System.Globalization;
 using OazaBot.DiscordTransport.Components;
-using OazaBot.Features.LiteraryContests;
+using OazaBot.Features.LiteraryContests.Interactions;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.Features.ReaderProfiles.Interactions;
 using OazaBot.Features.CommonReadings.Interactions;
@@ -14,6 +14,7 @@ namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature(BotSettings settings, CommunityStore store, LibraryRepository library, ContestCatalog contests, BingoGraphic graphics, ILogger<SocialFeature> logger)
 {
+    private readonly LiteraryContestPanel _literaryContests = new(store, contests);
     private readonly ReaderProfilePanel _readerProfiles = new(store, library);
     private readonly CommonReadingPanel _commonReadings = new(store, library);
     private readonly ReadingTrendPanel _readingTrends = new(store, library);
@@ -98,7 +99,7 @@ public sealed partial class SocialFeature(BotSettings settings, CommunityStore s
                 await Challenges(i, u, 0);
                 break;
             case "contest":
-                await Contests(i, u, "all", 0);
+                await _literaryContests.Contests(i, u, "all", 0);
                 break;
             case "stats":
                 await StatsMenu(i, u);
@@ -239,37 +240,6 @@ public sealed partial class SocialFeature(BotSettings settings, CommunityStore s
         var candidates = books.Length > 1 ? books.Where(b => b.Id != exclude).ToArray() : books;
         var book = candidates[Random.Shared.Next(candidates.Length)];
         await Show(i, "🎲 " + book.Title, $"{Safe(book.Author)}\n{(book.Pages > 0 ? $"{book.Pages} stron" : "Nieznana liczba stron")}\nWylosowano z {books.Length} planowanych książek.", Back(u).WithButton("Losuj ponownie", Id(u, "reroll." + book.Id), row: 0).WithButton("Zaczynam czytać", Id(u, "startbook." + book.Id), ButtonStyle.Success, row: 0));
-    }
-    private async Task Contests(SocketInteraction i, SocketGuildUser u, string filter, int page)
-    {
-        var feed = await contests.GetAsync();
-        var items = feed.Entries.Where(x => ContestWatchRules.Matches(x, filter, Today)).ToArray();
-        var b = Back(u);
-        page = Page(b, u, "contestpage." + filter, page, items.Length);
-        Select(b, u, "contestfilter", "Rodzaj konkursu", new[] { ("Wszystkie", "all", (string?)null), ("Proza", "Proza", null), ("Poezja", "Poezja", null), ("Inne", "Inne", null) });
-        Select(b, u, "contestselect", "Wybierz konkurs", items.Skip(page * 20).Take(20).Select(x => (x.Title, x.Id, (string?)Day(x.Deadline))), 1);
-        if (Admin(u))
-        {
-            b.WithButton("Ustaw powiadomienia", Id(u, "watch"), row: 2);
-            if (store.HasContestWatch())
-                b.WithButton("Wyłącz powiadomienia", Id(u, "unwatch"), ButtonStyle.Secondary, row: 2);
-        }
-        await Show(i, "✍ Konkursy literackie", $"{items.Length} otwartych naborów z datą końcową • aktualizacja katalogu: {Safe(feed.Updated)}\n[Otwórz pełny katalog]({ContestCatalog.Site})\nSprawdź regulamin u organizatora; data aktualizacji nie oznacza ponownej weryfikacji.", b);
-    }
-    private async Task ContestDetail(SocketInteraction i, SocketGuildUser u, string id)
-    {
-        var feed = await contests.GetAsync();
-        var x = feed.Entries.FirstOrDefault(x => x.Id == id) ?? throw new ArgumentException("Konkurs zniknął z katalogu.");
-        var b = Back(u, "contest");
-        if (x.Deadline >= Today)
-        {
-            var access = FeatureAccessService.Evaluate(store.ReadAccess(), Feature.Reminders, (IGuildUser)u);
-            if (access.Allowed)
-                Select(b, u, "contestrem." + id, "Przypomnij przed terminem", new[] { ("Dzień wcześniej", "1", (string?)null), ("3 dni wcześniej", "3", null), ("Tydzień wcześniej", "7", null) });
-            else if (Admin(u))
-                b.WithButton("🔒 Przypomnienia wyłączone", Id(u, "contestrem." + id), disabled: true, row: 0);
-        }
-        await Show(i, "✍ " + x.Title, $"Termin: **{Day(x.Deadline)}** • {Safe(x.DeadlineType)}\n{Safe(x.Category)}\n\n{Safe(x.Summary)}\n\n{Safe(x.Length)}\n\n[Regulamin / źródło]({x.Link.Replace(")", "%29").Replace(" ", "%20")})", b);
     }
     private async Task Error(SocketInteraction i, Exception e)
     {

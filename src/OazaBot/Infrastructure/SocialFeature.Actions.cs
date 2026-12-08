@@ -53,13 +53,8 @@ public sealed partial class SocialFeature
                     await c.RespondWithModalAsync(Modal(u, "buddycreate." + Num(v), "Publiczna wspólna lektura").AddSelectMenu("Kanał dyskusji", "channel", type: ComponentType.ChannelSelect, channelTypes: [ChannelType.Text]).Build());
                     return;
                 case "watch":
-                    {
-                        RequireAdmin(u);
-                        var m = Modal(u, "watch", "Powiadomienia o konkursach").AddSelectMenu("Kanał ogłoszeń", "channel", type: ComponentType.ChannelSelect, channelTypes: [ChannelType.Text]);
-                        Choice(m, "Rodzaj konkursu", "filter", new[] { ("Wszystkie", "all"), ("Proza", "Proza"), ("Poezja", "Poezja"), ("Inne", "Inne") });
-                        await c.RespondWithModalAsync(m.Build());
-                        return;
-                    }
+                    await _literaryContests.OpenWatchFormAsync(c, u);
+                    return;
                 case "sessioncreate":
                     await OpenSessionForm(c, u);
                     return;
@@ -435,36 +430,20 @@ public sealed partial class SocialFeature
                     await Show(c, "📚 Miłego czytania!", "Książka przeniesiona na półkę Czytam.", Back(u));
                     break;
                 case "unwatch":
-                    RequireAdmin(u);
-                    await store.ChangeAuditedAsync(u.Id, "Wyłączono ogłoszenia konkursów", "konkursy", d => { d.Social.ContestWatch = null; return true; }, social: true);
-                    await Contests(c, u, "all", 0);
+                    await _literaryContests.DisableWatchAsync(c, u);
                     break;
                 case "contestfilter":
-                    await Contests(c, u, v, 0);
+                    await _literaryContests.Contests(c, u, v, 0);
                     break;
                 case "contestpage":
-                    await Contests(c, u, a[1], Num(a[2]));
+                    await _literaryContests.Contests(c, u, a[1], Num(a[2]));
                     break;
                 case "contestselect":
-                    await ContestDetail(c, u, v);
+                    await _literaryContests.ContestDetail(c, u, v);
                     break;
                 case "contestrem":
-                    {
-                        FeatureAccessService.Require(store.ReadAccess(), Feature.Reminders, (IGuildUser)u);
-                        var f = await contests.GetAsync();
-                        var contest = f.Entries.FirstOrDefault(x => x.Id == a[1]) ?? throw new ArgumentException("Konkurs niedostępny.");
-                        int days = Num(v);
-                        if (days is not (1 or 3 or 7))
-                            throw new ArgumentException("Nieprawidłowy termin.");
-                        var local = contest.Deadline.AddDays(-days).ToDateTime(new TimeOnly(9, 0));
-                        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-                        var due = new DateTimeOffset(local, zone.GetUtcOffset(local));
-                        if (due <= DateTimeOffset.UtcNow)
-                            throw new ArgumentException("Ten termin przypomnienia już minął.");
-                        await store.ChangeAsync(d => { FeatureAccessService.Require(d.Access, Feature.LiteraryContests, (IGuildUser)u); FeatureAccessService.Require(d.Access, Feature.Reminders, (IGuildUser)u); var message = "Konkurs: " + contest.Title + " • termin " + Day(contest.Deadline); if (d.Reminders.Any(r => r.Owner == u.Id && r.Channel == 0 && r.Due == due && r.Text == message)) return 0; return CommunityRules.AddReminder(d, u.Id, 0, due, message); });
-                        await Show(c, "🔔 Przypomnienie ustawione", $"Otrzymasz DM <t:{due.ToUnixTimeSeconds()}:F>.", Back(u, "contest"));
-                        break;
-                    }
+                    await _literaryContests.AddReminderAsync(c, u, a[1], v);
+                    break;
                 case "confirm":
                     await Show(c, "Potwierdź", "Zakończyć? Uczestnicy nie będą mogli dodawać nowych wpisów.", Back(u).WithButton("Zakończ", Id(u, "confirmed." + a[1] + "." + a[2]), ButtonStyle.Danger));
                     break;
@@ -509,7 +488,7 @@ public sealed partial class SocialFeature
                     await _readerProfiles.Reader(m, u, UserId(Get("user")), 0);
                     break;
                 case "watch":
-                    await ConfigureContestWatch(m, u, UserId(Get("channel")), Get("filter"));
+                    await _literaryContests.ConfigureContestWatch(m, u, UserId(Get("channel")), Get("filter"));
                     break;
                 case "buddycreate":
                     {
