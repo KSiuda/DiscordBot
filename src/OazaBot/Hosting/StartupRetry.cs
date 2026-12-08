@@ -1,4 +1,4 @@
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Hosting;
 
 public static class StartupRetry
 {

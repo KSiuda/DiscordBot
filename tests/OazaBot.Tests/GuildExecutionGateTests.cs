@@ -1,5 +1,5 @@
-using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Hosting;
 
 public sealed class GuildExecutionGateTests
 {

@@ -1,8 +1,8 @@
 using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http;
-using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Web.Operator;
 
 public sealed class OperatorRateLimitTests
 {

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Web.Operator;
 public sealed class OperatorHelpTests
 {
     [Fact]

@@ -1,5 +1,5 @@
-using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Web.Documentation;
 
 public sealed class DocumentationSiteTests
 {

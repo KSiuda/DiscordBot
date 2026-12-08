@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Reflection;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Web.Documentation;
 
 // Only the explicitly embedded, reviewed Markdown guides are exposed. No filesystem browsing,
 // user data, configuration values, runtime guild state or operator authorization changes.
