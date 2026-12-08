@@ -1,6 +1,8 @@
 using Discord;
 using Discord.WebSocket;
 using System.Globalization;
+using OazaBot.DiscordTransport.Components;
+using OazaBot.Features.LiteraryContests;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.DiscordTransport.Components;
 namespace OazaBot.Infrastructure;
@@ -8,13 +10,13 @@ namespace OazaBot.Infrastructure;
 public sealed partial class SocialFeature(BotSettings settings, CommunityStore store, LibraryRepository library, ContestCatalog contests, BingoGraphic graphics, ILogger<SocialFeature> logger)
 {
     private static DateOnly Today => SocialRules.Today;
-    private static string Clip(string s, int n) => BookIdentity.Clip(s.Replace('\r', ' ').Replace('\n', ' '), n);
+    private static string Clip(string s, int n) => DiscordText.Clip(s, n);
     private static string Id(SocketGuildUser u, string key) => $"social:{u.Id}:{key}";
     private static bool Admin(SocketGuildUser u) => u.GuildPermissions.ManageGuild;
     private static int Num(string s) => int.TryParse(s, out var n) ? n : throw new ArgumentException("Nieprawidłowy wybór.");
     private static ulong UserId(string s) => ulong.TryParse(s, out var n) && n != 0 ? n : throw new ArgumentException("Nieprawidłowy wybór.");
-    private static string Day(DateOnly d) => d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-    private static string Safe(string s) => s.Replace("\\", "\\\\").Replace("*", "\\*").Replace("_", "\\_").Replace((char)96, ' ').Replace("<", "‹").Replace(">", "›").Replace("[", "\\[").Replace("]", "\\]");
+    private static string Day(DateOnly d) => DiscordText.Day(d);
+    private static string Safe(string s) => DiscordText.Safe(s);
     private static string On(bool v) => v ? "włączone" : "wyłączone";
     private SocketGuildUser Authorize(SocketInteraction i)
     {
@@ -374,7 +376,7 @@ public sealed partial class SocialFeature(BotSettings settings, CommunityStore s
     private async Task Contests(SocketInteraction i, SocketGuildUser u, string filter, int page)
     {
         var feed = await contests.GetAsync();
-        var items = feed.Entries.Where(x => x.Deadline >= Today && (x.Start is null || x.Start <= Today) && (filter == "all" || x.Category.Contains(filter, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var items = feed.Entries.Where(x => ContestWatchRules.Matches(x, filter, Today)).ToArray();
         var b = Back(u);
         page = Page(b, u, "contestpage." + filter, page, items.Length);
         Select(b, u, "contestfilter", "Rodzaj konkursu", new[] { ("Wszystkie", "all", (string?)null), ("Proza", "Proza", null), ("Poezja", "Poezja", null), ("Inne", "Inne", null) });
