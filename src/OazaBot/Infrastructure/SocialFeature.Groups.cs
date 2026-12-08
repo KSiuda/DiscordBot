@@ -64,46 +64,6 @@ public sealed partial class SocialFeature
         Select(buttons, u, $"pickbook.{mode}.{board}.{cell}", "Wybierz książkę", books.Skip(page * 20).Take(20).Select(x => (x.Title, x.Id.ToString(), (string?)x.Author)));
         await Show(i, "📚 Wybierz książkę", books.Length == 0 ? "Brak pasujących książek. Dodaj książkę w biblioteczce." : $"{books.Length} książek • strona {page + 1}", buttons);
     }
-    private async Task Boards(SocketInteraction i, SocketGuildUser u, int page, string filter = "all")
-    {
-        var advanced = store.ReadIntegrations().Club.AdvancedBingo;
-        if (!advanced && filter != "all")
-            throw new ArgumentException("Rozbudowane filtry są wyłączone.");
-        var list = store.ReadSocial(d => BingoV2Rules.Filter(d.Social.Boards, filter, Today));
-        var b = Back(u, store.ReadIntegrations().Club.CommunityDiscoveryHome ? "activities" : "home");
-        if (advanced)
-            Select(b, u, "bingofilter", "Filtr: " + (filter switch
-            {
-                "active" => "Aktywne",
-                "upcoming" => "Nadchodzące",
-                "ended" => "Zakończone",
-                _ => "Wszystkie"
-            }), new[] { ("Wszystkie", "all", (string?)null), ("Aktywne", "active", null), ("Nadchodzące", "upcoming", null), ("Zakończone", "ended", null) }, 2);
-        page = Page(b, u, advanced ? "bingofilterpage." + filter : "bingopage", page, list.Length);
-        Select(b, u, "boardselect", "Wybierz planszę", list.Skip(page * 20).Take(20).Select(x => (x.Name, x.Id.ToString(), (string?)$"{Day(x.Start)} – {Day(x.End)}")));
-        if (Admin(u))
-        {
-            b.WithButton("Nowa plansza", Id(u, "boardcreate"), ButtonStyle.Success, row: 1);
-            if (advanced)
-                b.WithButton("Szablony i własny okres", Id(u, "boardtemplates"), ButtonStyle.Primary, row: 1);
-        }
-        await Show(i, "🎲 Bingo", list.Length == 0 ? "Nie ma jeszcze plansz. Organizator może utworzyć 3×3 lub 5×5." : "Wybierz planszę i uzupełnij pola ukończonymi książkami. Dopasowanie kategorii deklarujesz samodzielnie.", b);
-    }
-    private async Task BoardDetail(SocketInteraction i, SocketGuildUser u, int id)
-    {
-        var (board, entries) = store.ReadBingo(id, u.Id);
-        var b = Back(u, "bingo").WithButton("Generuj grafikę", Id(u, "graphic." + id), row: 1);
-        if (!board.Closed && Today >= board.Start && Today <= board.End)
-        {
-            Select(b, u, "cell." + id, "Wybierz pole", board.Categories.Select((x, k) => (x, k.ToString(), (string?)(entries.Any(e => e.Cell == k) ? "Uzupełnione" : "Puste"))));
-        }
-        if (entries.Length > 0)
-            Select(b, u, "clearcell." + id, "Usuń przypisanie", entries.Select(e => (board.Categories[e.Cell], e.Cell.ToString(), (string?)e.Title)), 2);
-        if (Admin(u) && !board.Closed)
-            b.WithButton("Zamknij planszę", Id(u, "confirm.board." + id), ButtonStyle.Danger, row: 1);
-        var body = $"{Day(board.Start)} – {Day(board.End)} • {entries.Length}/{board.Categories.Length} • Linie: {SocialRules.Lines(board, entries)}\n" + (store.ReadIntegrations().Club.AdvancedBingo || board.Theme is not null ? BingoV2Rules.Grid(board, entries) + "\n\n" : "\n") + string.Join("\n", board.Categories.Select((x, k) => $"{(entries.Any(e => e.Cell == k) ? "✓" : "□")} {Safe(x)}" + (entries.FirstOrDefault(e => e.Cell == k) is { } e ? $" — {Safe(Clip(e.Title, 60))}" : "")));
-        await Show(i, "🎲 " + board.Name, body, b);
-    }
     private async Task Challenges(SocketInteraction i, SocketGuildUser u, int page, string filter = "all")
     {
         var advanced = store.ReadIntegrations().Club.AdvancedChallenges;

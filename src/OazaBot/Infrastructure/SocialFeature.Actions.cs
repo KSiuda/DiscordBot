@@ -59,17 +59,11 @@ public sealed partial class SocialFeature
                     await OpenSessionForm(c, u);
                     return;
                 case "boardtemplate":
-                    await OpenBingoTemplate(c, u, v);
+                    await _bingo.OpenBingoTemplate(c, u, v);
                     return;
                 case "boardcreate":
-                    {
-                        RequireAdmin(u);
-                        var m = Modal(u, "boardcreate", "Kreator bingo").AddTextInput("Nazwa planszy", "name", maxLength: 100).AddTextInput("9 lub 25 kategorii (po jednej wierszem)", "cells", TextInputStyle.Paragraph, maxLength: 2100);
-                        Choice(m, "Początek", "start", new[] { ("Dzisiaj", "today"), ("Jutro", "tomorrow"), ("Początek miesiąca", "month"), ("Początek roku", "year") });
-                        Choice(m, "Czas trwania od startu", "days", new[] { ("Miesiąc", "30"), ("Kwartał", "90"), ("Pół roku", "180"), ("Rok", "365") });
-                        await c.RespondWithModalAsync(m.Build());
-                        return;
-                    }
+                    await _bingo.OpenBoardFormAsync(c, u);
+                    return;
                 case "challengeadvanced":
                     await OpenAdvancedChallenge(c, u);
                     return;
@@ -243,22 +237,22 @@ public sealed partial class SocialFeature
                     await CreateThread(c, u, Num(a[1]));
                     break;
                 case "boardtemplates":
-                    await BingoTemplates(c, u);
+                    await _bingo.BingoTemplates(c, u);
                     break;
                 case "bingofilter":
-                    await Boards(c, u, 0, v);
+                    await _bingo.Boards(c, u, 0, v);
                     break;
                 case "bingofilterpage":
-                    await Boards(c, u, Num(a[2]), a[1]);
+                    await _bingo.Boards(c, u, Num(a[2]), a[1]);
                     break;
                 case "bingopage":
-                    await Boards(c, u, Num(a[1]));
+                    await _bingo.Boards(c, u, Num(a[1]));
                     break;
                 case "boardselect":
-                    await BoardDetail(c, u, Num(v));
+                    await _bingo.BoardDetail(c, u, Num(v));
                     break;
                 case "board":
-                    await BoardDetail(c, u, Num(a[1]));
+                    await _bingo.BoardDetail(c, u, Num(a[1]));
                     break;
                 case "cell":
                     await PickBook(c, u, "bingo", Num(a[1]), Num(v), 0);
@@ -272,26 +266,19 @@ public sealed partial class SocialFeature
                         var book = await library.GetAsync(u.Id, Num(v)) ?? throw new ArgumentException("Książka nie istnieje.");
                         int board = Num(a[2]);
                         await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.Library, (IGuildUser)u); FeatureAccessService.Require(d.Access, Feature.Bingo, (IGuildUser)u); SocialRules.Assign(d.Social, board, u.Id, Num(a[3]), book, Today); return true; });
-                        await BoardDetail(c, u, board);
+                        await _bingo.BoardDetail(c, u, board);
                         break;
                     }
                 case "clearcell":
                     {
                         int id = Num(a[1]);
                         await store.ChangeSocialAsync(d => { SocialRules.Board(d.Social, id); return d.Social.BingoEntries.RemoveAll(e => e.Board == id && e.Owner == u.Id && e.Cell == Num(v)); });
-                        await BoardDetail(c, u, id);
+                        await _bingo.BoardDetail(c, u, id);
                         break;
                     }
                 case "graphic":
-                    {
-                        int id = Num(a[1]);
-                        var (board, entries) = store.ReadBingo(id, u.Id);
-                        var bytes = await graphics.BuildAsync(board, entries);
-                        using var stream = new MemoryStream(bytes);
-                        await c.FollowupWithFileAsync(stream, "bingo-oaza.svg", text: "Twoja prywatna plansza SVG (otwórz w przeglądarce).", ephemeral: true, allowedMentions: AllowedMentions.None);
-                        await BoardDetail(c, u, id);
-                        break;
-                    }
+                    await _bingo.SendGraphicAsync(c, u, Num(a[1]));
+                    break;
                 case "challengepage":
                     await Challenges(c, u, Num(a[1]));
                     break;
@@ -503,7 +490,7 @@ public sealed partial class SocialFeature
                     await SaveSession(m, u, Get("title"), Get("start"));
                     break;
                 case "boardadvanced":
-                    await SaveAdvancedBoard(m, u, Get);
+                    await _bingo.SaveAdvancedBoard(m, u, Get);
                     break;
                 case "boardcreate":
                     {
@@ -520,7 +507,7 @@ public sealed partial class SocialFeature
                             _ => throw new ArgumentException("Nieprawidłowy początek.")
                         };
                         var id = await store.ChangeAuditedAsync(u.Id, "Utworzono bingo", "plansza", d => SocialRules.CreateBoard(d, Get("name"), Get("cells"), start, start.AddDays(days - 1)), social: true);
-                        await BoardDetail(m, u, id);
+                        await _bingo.BoardDetail(m, u, id);
                         break;
                     }
                 case "challengeadvanced":
