@@ -1,5 +1,6 @@
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Features.Challenges;
 
 public sealed class ChallengeV2Tests
 {

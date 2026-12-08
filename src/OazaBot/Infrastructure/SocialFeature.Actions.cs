@@ -1,5 +1,6 @@
 using Discord;
 using Discord.WebSocket;
+using OazaBot.Features.ReaderProfiles;
 namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature
