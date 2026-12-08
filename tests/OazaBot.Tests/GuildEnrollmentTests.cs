@@ -1,3 +1,4 @@
+using OazaBot.Web.Documentation;
 using Npgsql;
 using OazaBot.Infrastructure;
 using Xunit;
