@@ -1,5 +1,6 @@
 using Discord;
 using Discord.WebSocket;
+using OazaBot.Features.BookClub.Publication;
 
 namespace OazaBot.Infrastructure;
 

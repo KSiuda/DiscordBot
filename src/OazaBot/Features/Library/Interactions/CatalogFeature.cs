@@ -4,6 +4,7 @@ using Discord.WebSocket;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.Infrastructure;
 using OazaBot.Features.Library.Import;
+using OazaBot.Features.BookClub;
 namespace OazaBot.Features.Library.Interactions;
 
 public sealed class CatalogFeature(BotSettings settings, BookCatalog catalog, CommunityStore store, LibraryRepository library, IHttpClientFactory factory, ILogger<CatalogFeature> logger)

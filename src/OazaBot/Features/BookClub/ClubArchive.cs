@@ -1,6 +1,7 @@
 using Discord;
+using OazaBot.Infrastructure;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Features.BookClub;
 
 // A record of a selected club reading, not an inferred voting winner.
 // No proposer, voter or attendee identity is stored in this archive.

@@ -1,8 +1,9 @@
 using Discord;
 using Discord.WebSocket;
 using System.Net;
+using OazaBot.Infrastructure;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Features.BookClub.Publication;
 
 // A reservation is durable and has no initiating member ID. It blocks a second send
 // until the first is linked or an administrator verifies the outcome.

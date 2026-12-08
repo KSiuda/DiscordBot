@@ -1,5 +1,6 @@
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Features.BookClub;
 public sealed class PersonalDataTests
 {
     [Fact]

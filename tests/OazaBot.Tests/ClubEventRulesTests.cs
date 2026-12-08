@@ -1,6 +1,8 @@
 using Discord;
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Features.BookClub;
+using OazaBot.Features.BookClub.Publication;
 
 public sealed class ClubEventRulesTests
 {

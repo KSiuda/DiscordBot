@@ -2,6 +2,8 @@ using Discord;
 using Discord.WebSocket;
 using System.Globalization;
 using OazaBot.DiscordTransport.Interactions;
+using OazaBot.Features.BookClub;
+using OazaBot.Features.BookClub.Publication;
 namespace OazaBot.Infrastructure;
 
 public sealed class CommunityFeature(DiscordSocketClient client, BotSettings settings, CommunityStore store, LibraryRepository library,
