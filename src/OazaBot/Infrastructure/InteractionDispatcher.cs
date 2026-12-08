@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Discord.WebSocket;
+
 namespace OazaBot.Infrastructure;
 
 // Admission is nonblocking: never place an unacknowledged Discord interaction in a long queue.
@@ -10,6 +11,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
     public PersonalOperationGate PersonalOperations { get; } = new();
     private readonly Dictionary<ulong, (int Active, int Count, long Window)> _users = new();
     private readonly Dictionary<ulong, long> _seen = new();
+    private readonly Dictionary<ulong, Task> _running = new();
     private readonly SemaphoreSlim _normal = new(128, 128), _external = new(16, 16);
     private long _nextCleanup;
     private bool _stopping;
@@ -22,14 +24,21 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
     private long _accepted, _rejected, _failed, _completed;
     private int _active;
     private long _lastCompleted;
+
     public object Snapshot() => new { accepted = Interlocked.Read(ref _accepted), rejected = Interlocked.Read(ref _rejected), failed = Interlocked.Read(ref _failed), completed = Interlocked.Read(ref _completed), active = Volatile.Read(ref _active), lastCompletedUnixMs = Interlocked.Read(ref _lastCompleted) };
+
     public Task DispatchAsync(SocketInteraction interaction, Func<Task> handler, bool external = false)
     {
+        InteractionTelemetry.Start(interaction);
+        return DispatchCoreAsync(interaction.Id, interaction.User.Id, handler, () => interaction.HasResponded, message => RejectAsync(interaction, message), external);
+    }
+
+    internal Task DispatchCoreAsync(ulong interactionId, ulong owner, Func<Task> handler, Func<bool> hasResponded, Func<string, Task> reject, bool external = false)
+    {
         var now = Environment.TickCount64;
-        var owner = interaction.User.Id;
         var slots = external ? _external : _normal;
-        string? rejection = null;
-        IDisposable? personalLease = null;
+        string? rejection;
+
         lock (_gate)
         {
             if (now >= _nextCleanup)
@@ -40,7 +49,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
                     _users.Remove(k);
                 _nextCleanup = now + 15_000;
             }
-            if (_seen.ContainsKey(interaction.Id))
+            if (_running.ContainsKey(interactionId) || _seen.ContainsKey(interactionId))
                 return Task.CompletedTask;
             if (_stopping)
                 rejection = "Bot jest chwilowo restartowany. Spróbuj ponownie.";
@@ -48,7 +57,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
                 rejection = "Bot jest chwilowo zajęty. Spróbuj ponownie.";
             else
             {
-                _seen[interaction.Id] = now;
+                _seen[interactionId] = now;
                 var state = _users.GetValueOrDefault(owner);
                 if (state.Window == 0 || now - state.Window >= 10_000)
                     state = (state.Active, 0, now);
@@ -56,7 +65,7 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
                     rejection = "Za dużo operacji naraz. Spróbuj za kilka sekund.";
                 else if (!slots.Wait(0))
                     rejection = "Bot jest chwilowo zajęty. Spróbuj ponownie za kilka sekund.";
-                else if ((personalLease = PersonalOperations.TryEnter(owner)) is null)
+                else if (PersonalOperations.TryEnter(owner) is not { } personalLease)
                 {
                     slots.Release();
                     rejection = "Trwa usuwanie Twoich danych. Spróbuj ponownie po zakończeniu.";
@@ -65,66 +74,100 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
                 {
                     _users[owner] = (state.Active + 1, state.Count + 1, state.Window);
                     Interlocked.Increment(ref _active);
+                    Interlocked.Increment(ref _accepted);
+
+                    // Register before releasing the admission lock. Completion takes
+                    // the same lock, so shutdown cannot miss an accepted operation.
+                    var work = Task.Run(() => ExecuteAsync(interactionId, owner, slots, personalLease, handler, hasResponded, reject));
+                    _running.Add(interactionId, work);
+                    _ = work.ContinueWith(task => logger.LogError(task.Exception, "Interaction task terminated unexpectedly"),
+                        CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    return Task.CompletedTask;
                 }
             }
         }
-        if (rejection is not null)
+
+        Interlocked.Increment(ref _rejected);
+        Rejected.Add(1);
+        return reject(rejection);
+    }
+
+    private async Task ExecuteAsync(ulong interactionId, ulong owner, SemaphoreSlim slots, IDisposable personalLease, Func<Task> handler, Func<bool> hasResponded, Func<string, Task> reject)
+    {
+        var start = Stopwatch.GetTimestamp();
+        try
         {
-            Interlocked.Increment(ref _rejected);
-            Rejected.Add(1);
-            return RejectAsync(interaction, rejection);
+            Accepted.Add(1);
+            await handler();
+            if (!hasResponded())
+                RecordFailure();
         }
-        InteractionTelemetry.Start(interaction);
-        Interlocked.Increment(ref _accepted);
-        Accepted.Add(1);
-        // Bounded by admission above. The gateway callback returns without waiting for application work.
-        _ = Task.Run(async () =>
+        catch (Exception ex)
         {
-            var start = Stopwatch.GetTimestamp();
+            RecordFailure();
+            logger.LogWarning(ex, "Unhandled interaction failure");
+            if (!hasResponded())
+                await reject("Nie udało się wykonać operacji.");
+        }
+        finally
+        {
             try
             {
-                await handler();
-                if (!interaction.HasResponded)
-                {
-                    Interlocked.Increment(ref _failed);
-                    Failed.Add(1);
-                }
-            }
-            catch (Exception ex)
-            {
-                Interlocked.Increment(ref _failed);
-                Failed.Add(1);
-                logger.LogWarning(ex, "Unhandled interaction failure");
-                if (!interaction.HasResponded)
-                    await RejectAsync(interaction, "Nie udało się wykonać operacji.");
+                Duration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             }
             finally
             {
-                Duration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-                Interlocked.Increment(ref _completed);
-                Interlocked.Exchange(ref _lastCompleted, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                personalLease!.Dispose();
-                Interlocked.Decrement(ref _active);
                 lock (_gate)
                 {
+                    personalLease.Dispose();
                     var state = _users[owner];
                     _users[owner] = (state.Active - 1, state.Count, state.Window);
                     slots.Release();
+                    Interlocked.Increment(ref _completed);
+                    Interlocked.Exchange(ref _lastCompleted, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    Interlocked.Decrement(ref _active);
+                    _running.Remove(interactionId);
                 }
             }
-        });
-        return Task.CompletedTask;
+        }
     }
-    public async Task DrainAsync(TimeSpan timeout)
+
+    private void RecordFailure()
+    {
+        Interlocked.Increment(ref _failed);
+        Failed.Add(1);
+    }
+
+    public void StopAdmission()
     {
         lock (_gate)
             _stopping = true;
-        var start = Stopwatch.GetTimestamp();
-        while (Volatile.Read(ref _active) > 0 && Stopwatch.GetElapsedTime(start) < timeout)
-            await Task.Delay(50);
-        if (Volatile.Read(ref _active) > 0)
-            logger.LogWarning("Interaction drain timed out with {Active} operations", Volatile.Read(ref _active));
     }
+
+    public async Task DrainAsync(TimeSpan timeout)
+    {
+        Task[] pending;
+        lock (_gate)
+        {
+            _stopping = true;
+            pending = _running.Values.ToArray();
+        }
+
+        try
+        {
+            await Task.WhenAll(pending).WaitAsync(timeout);
+        }
+        catch (TimeoutException)
+        {
+            // Timeout ends the wait, not the underlying handlers or their leases.
+            logger.LogWarning("Interaction drain timed out with {Active} operations", Volatile.Read(ref _active));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Interaction drain observed a failed task");
+        }
+    }
+
     private async Task RejectAsync(SocketInteraction interaction, string message)
     {
         try
@@ -132,6 +175,9 @@ public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)
             if (!interaction.HasResponded)
                 await interaction.RespondAsync(message, ephemeral: interaction.GuildId is not null);
         }
-        catch (Exception ex) { logger.LogWarning(ex, "Could not acknowledge rejected interaction"); }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not acknowledge rejected interaction");
+        }
     }
 }

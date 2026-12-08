@@ -13,6 +13,7 @@
     <EmbeddedResource Include="Assets/oazabot.webp" LogicalName="OazaBot.Assets.oazabot.webp" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="OazaBot.Tests" />
     <AssemblyMetadata Include="DocumentationBuildUtc" Value="$(DocumentationBuildUtc)" />
     <PackageReference Include="Discord.Net" Version="3.20.2" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />

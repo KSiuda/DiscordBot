@@ -9,7 +9,7 @@ OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja n
 - GuildRuntimeRegistry: oddzielny zakres konfiguracji, magazynu, paneli i harmonogramów dla każdego serwera. Maks. dziesięć aktywnych i pięćdziesiąt zachowanych zakresów; autoryzacja przez operatora, nie publiczny onboarding.
 - CommunityStore: serializowane transakcje stanu per serwer, migawki i fencing rewizji PostgreSQL. LibraryRepository: asynchroniczne transakcje per właściciel, klucz scope/owner/id, liczniki zachowujące high-water.
 - SocialPartitions: profile, grupy Buddy Read, plansze, wyzwania, konkursy, głosowania TBR i dziennik; wpisy bingo osobno. Zapisuje zmienione partycje. JSON pozostaje alternatywą jednoserwerową.
-- InteractionDispatcher: ograniczone współbieżne operacje i tempo interakcji, deduplikacja w obrębie procesu. Rezerwacje publikacji chronią przed nieświadomymi duplikatami. Brak gwarancji exactly-once na zewnętrznym API.
+- InteractionDispatcher: ograniczone współbieżne operacje i tempo interakcji, deduplikacja w obrębie procesu. Przyjęte zadania są śledzone, a zatrzymanie zamyka dopływ nowych operacji przed oczekiwaniem na zakończenie aktywnych zadań. Limit oczekiwania 15 sekund nie anuluje samych handlerów; po przekroczeniu limitu proces może zakończyć się z niezakończonymi operacjami. Rezerwacje publikacji chronią przed nieświadomymi duplikatami. Brak gwarancji exactly-once na zewnętrznym API.
 - ErasureLedger: osobny trwały rejestr intencji usunięcia. Bramka właściciela, blokada starych paneli, odtwarzanie intencji przed dopuszczeniem serwera.
 - BookCatalog: Google Books i Open Library, ograniczone żądania, bez przekazywania identyfikatora użytkownika do katalogu.
 
