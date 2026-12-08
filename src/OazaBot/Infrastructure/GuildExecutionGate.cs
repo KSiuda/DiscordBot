@@ -8,6 +8,7 @@ public sealed class GuildExecutionGate
     private bool _desired, _running, _accepting;
     private long _generation;
     private int _operations;
+    private TaskCompletionSource? _drain;
     public GuildExecutionGate(bool enabled = true) => _desired = enabled;
     public bool Desired
     {
@@ -87,24 +88,39 @@ public sealed class GuildExecutionGate
     private void Exit()
     {
         lock (_gate)
-            _operations--;
-    }
-    public async Task FinishAsync(CancellationToken ct = default)
-    {
-        StopAdmission();
-        while (true)
         {
-            lock (_gate)
-            {
-                if (_operations == 0)
-                {
-                    _running = false;
-                    return;
-                }
-            }
-            await Task.Delay(50, ct);
+            _operations--;
+            if (_operations == 0 && _drain is not null)
+                CompleteDrain();
         }
     }
+
+    private void CompleteDrain()
+    {
+        _running = false;
+        var drain = _drain;
+        _drain = null;
+        drain?.SetResult();
+    }
+
+    public Task FinishAsync(CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            Close();
+            if (_operations == 0)
+            {
+                CompleteDrain();
+                return Task.CompletedTask;
+            }
+
+            // Cancellation abandons only the caller's wait, not the drain.
+            // Admission remains closed until the final lease is released.
+            _drain ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _drain.Task.WaitAsync(ct);
+        }
+    }
+
     private sealed class Lease(GuildExecutionGate gate) : IDisposable
     {
         private GuildExecutionGate? _gate = gate;
