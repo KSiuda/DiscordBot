@@ -8,7 +8,7 @@ public sealed record ReminderReservation(int DeliveryId);
 public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires, string? ReadingSessionId = null);
 public sealed record ClubNotification(string RoundId, ulong Owner, int Attempts, DateTimeOffset Due);
 public sealed record ClubDeliveryView(string RoundId, string RoundName, Proposal[] Proposals, bool NeedsEnqueue);
-public sealed record DailySettings(ulong Channel, string Time, string LastDate = "");
+public sealed record DailySettings(ulong Channel, string Time, string LastDate = "", long PublicationRevision = 0);
 public sealed record Book(int Id, ulong Owner, string Title, string Author, int Pages, DateTimeOffset Finished, string Status = "przeczytana", int Progress = 0, int? Rating = null, string Note = "", string? Isbn = null, string? CoverUrl = null, string? Source = null, string? ExternalId = null, string? SourceUrl = null, int? OriginalRating = null);
 public sealed record Proposal(int Id, ulong Owner, string Title, string Author, string? Isbn = null, string? CoverUrl = null, string? SourceUrl = null);
 public sealed record ClubMeeting(ulong EventId, int BookId, DateTimeOffset Start);
@@ -263,6 +263,28 @@ public static class CommunityRules
     public static bool DailyDue(DailySettings daily, DateTimeOffset local) =>
         TryTime(daily.Time, out var time) && TimeOnly.FromDateTime(local.DateTime) >= time &&
         daily.LastDate != local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    // The automatic worker and operator publish from the same transactional cursor.
+    // The revision also distinguishes consecutive manual publications of a one-item pool.
+    public static string? ReserveDailyQuestion(CommunityData data, DailySettings expected, IReadOnlyList<string> expectedQuestions, int expectedNext, DateTimeOffset local, bool manual)
+    {
+        if (data.Daily != expected || data.NextQuestion != expectedNext ||
+            data.Questions.Count == 0 || !data.Questions.SequenceEqual(expectedQuestions, StringComparer.Ordinal) ||
+            !manual && !DailyDue(expected, local))
+        {
+            return null;
+        }
+
+        var index = expectedNext % data.Questions.Count;
+        var question = data.Questions[index];
+        data.NextQuestion = index + 1;
+        data.Daily = expected with
+        {
+            LastDate = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            PublicationRevision = checked(expected.PublicationRevision + 1)
+        };
+        return question;
+    }
+
     public static int AddReminder(CommunityData d, ulong owner, ulong channel, DateTimeOffset due, string text, int repeatMinutes = 0, string? readingSessionId = null)
     {
         if (d.Reminders.Count(x => x.Owner == owner) >= 20)

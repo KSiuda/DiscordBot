@@ -283,7 +283,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 var time = Str(sub, "godzina");
                 if (!CommunityRules.TryTime(time, out _))
                     throw new ArgumentException("Podaj godzinę HH:mm.");
-                await store.ChangeAuditedAsync(user.Id, "Ustawiono pytanie dnia", ch.Id.ToString(), d => d.Daily = new DailySettings(ch.Id, time, d.Daily?.LastDate ?? ""));
+                await store.ChangeAuditedAsync(user.Id, "Ustawiono pytanie dnia", ch.Id.ToString(), d => d.Daily = new DailySettings(ch.Id, time, d.Daily?.LastDate ?? "", d.Daily?.PublicationRevision ?? 0));
                 return $"Pytanie dnia: <#{ch.Id}>, {time} (Europe/Warsaw). Dodaj pytania do puli.";
         }
     }
@@ -593,16 +593,28 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
     public async Task<string> PublishDailyNowAsync(SocketGuildUser user)
     {
         Admin(user);
-        var snapshot = store.Read(d => (d.Daily, d.Questions.ToArray(), d.NextQuestion));
-        if (snapshot.Daily is null || snapshot.Item2.Length == 0)
+        var schedule = store.DailySchedule();
+        if (schedule.Settings is not { } daily || schedule.Questions.Length == 0)
             throw new ArgumentException("Ustaw kanał i dodaj pytania.");
-        var ch = user.Guild.GetTextChannel(snapshot.Daily.Channel);
-        if (ch is null || !user.GetPermissions(ch).ViewChannel || !user.Guild.CurrentUser.GetPermissions(ch).SendMessages)
+        var channel = user.Guild.GetTextChannel(daily.Channel);
+        if (channel is null || !user.GetPermissions(channel).ViewChannel || !user.Guild.CurrentUser.GetPermissions(channel).SendMessages)
             throw new ArgumentException("Kanał niedostępny.");
-        var index = snapshot.NextQuestion % snapshot.Item2.Length;
-        await ch.SendMessageAsync("❓ **Pytanie dnia**\n" + snapshot.Item2[index], allowedMentions: AllowedMentions.None);
-        await store.ChangeAsync(d => { if (d.Daily == snapshot.Daily && d.NextQuestion == snapshot.NextQuestion) { d.NextQuestion = index + 1; d.Daily = d.Daily with { LastDate = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Warsaw).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }; } return true; });
-        return "Opublikowano pytanie.";
+
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Warsaw);
+        var question = await store.ChangeAsync(d => CommunityRules.ReserveDailyQuestion(d, daily, schedule.Questions, schedule.Next, local, manual: true));
+        if (question is null)
+            throw new ArgumentException("Harmonogram lub pula pytań zmieniły się. Otwórz panel ponownie.");
+
+        try
+        {
+            await channel.SendMessageAsync("❓ **Pytanie dnia**\n" + question, allowedMentions: AllowedMentions.None);
+            return "Opublikowano pytanie.";
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Manual daily question delivery could not be confirmed");
+            return "Nie potwierdzono publikacji. Sprawdź kanał przed kolejną wysyłką; pytanie zostało już zarezerwowane.";
+        }
     }
     public async Task HandleDmAsync(SocketMessageComponent component)
     {
@@ -907,24 +919,22 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                     var local = TimeZoneInfo.ConvertTime(now, Warsaw);
                     var schedule = store.DailySchedule();
                     var daily = schedule.Settings;
-                    var questions = (schedule.Questions, schedule.Next);
-                    if (daily is not null && questions.Item1.Length > 0 && CommunityRules.DailyDue(daily, local) &&
-                        client.GetChannel(daily.Channel) is SocketTextChannel channel && channel.Guild.Id == settings.GuildId)
+                    if (daily is not null && schedule.Questions.Length > 0 && CommunityRules.DailyDue(daily, local) &&
+                        client.GetChannel(daily.Channel) is SocketTextChannel channel && channel.Guild.Id == settings.GuildId &&
+                        channel.Guild.CurrentUser.GetPermissions(channel).SendMessages)
                     {
-                        var idx = questions.Item2 % questions.Item1.Length;
-                        await channel.SendMessageAsync("❓ **Pytanie dnia**\n" + questions.Item1[idx], allowedMentions: AllowedMentions.None);
-                        await store.ChangeAsync(d =>
+                        var question = await store.ChangeAsync(d => CommunityRules.ReserveDailyQuestion(d, daily, schedule.Questions, schedule.Next, local, manual: false), ct);
+                        if (question is not null)
                         {
-                            if (d.Daily == daily)
+                            try
                             {
-                                d.Daily = daily with
-                                {
-                                    LastDate = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                                };
-                                d.NextQuestion = idx + 1;
+                                await channel.SendMessageAsync("❓ **Pytanie dnia**\n" + question, allowedMentions: AllowedMentions.None);
                             }
-                            return true;
-                        });
+                            catch (Exception ex)
+                            {
+                                logger.LogWarning(ex, "Scheduled daily question delivery could not be confirmed; no explicit retry");
+                            }
+                        }
                     }
                 }
             }
