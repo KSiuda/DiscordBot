@@ -20,7 +20,8 @@ public sealed class ErasureLedger
         _allowNewIntents = allowNewIntents;
         if (directory is null)
             return;
-        if (File.Exists(Path.Combine(directory, "ledger.json")))
+        if (Directory.Exists(directory) && (File.Exists(Path.Combine(directory, "ledger.json")) ||
+            Directory.EnumerateFileSystemEntries(directory, "intent-*.json").Any()))
             throw new InvalidDataException("A versioned ledger requires its independent checkpoint and expected identity.");
         Directory.CreateDirectory(directory);
         foreach (var path in Directory.EnumerateFiles(directory, "erase-*.json"))

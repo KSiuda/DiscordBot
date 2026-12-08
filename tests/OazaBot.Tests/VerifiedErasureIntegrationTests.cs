@@ -59,6 +59,16 @@ public sealed class VerifiedErasureIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void VersionedRecordsWithoutHeaderCannotBeOpenedAsLegacy()
+    {
+        var ledger = VerifiedErasureLedger.InitializeEmpty(Ledger, Checkpoint, _id);
+        ledger.Append(new ErasureIntent(Guid.NewGuid(), 5, 1, PersonalDataCategories.Profile, DateTimeOffset.UtcNow));
+        File.Delete(Path.Combine(Ledger, "ledger.json"));
+
+        Assert.Throws<InvalidDataException>(() => ErasureLedger.FromConfiguration(App, Ledger, true));
+    }
+
+    [Fact]
     public void MissingVerifiedLegacyDirectoryIsNotRecreated()
     {
         Directory.Delete(Ledger);

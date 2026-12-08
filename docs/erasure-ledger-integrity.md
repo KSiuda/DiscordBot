@@ -1,6 +1,6 @@
 # Integralność rejestru usunięć — projekt wdrożenia
 
-Status: pierwszy komponent i testy, jeszcze bez podłączenia do produkcyjnego ErasureLedger. Nie zmieniaj konfiguracji hostingu na podstawie tego dokumentu.
+Status: implementacja w roboczym PR, obejmuje komponent, migrację biblioteczną i integrację runtime/restore; nie jest aktywna na produkcji. Nie zmieniaj konfiguracji hostingu przed ukończeniem procedury operatorskiej i izolowanej akceptacji.
 
 ## Format
 
@@ -25,7 +25,7 @@ Checkpoint musi być niezależnie chroniony przed utratą i cofaniem. Dwie ście
 Przed podłączeniem komponentu do produkcji:
 
 - zaprojektować jawne przyjęcie istniejących intencji i porównanie z aktualnymi cutoffami bazy;
-- dodać tryb bezpiecznej migracji i odtwarzania z niezależnym checkpointem; nie włączać przez zwykły deploy;
+- dokończyć narzędzia operatorskie do migracji i zweryfikować odtwarzanie z niezależnym checkpointem; nie włączać przez zwykły deploy;
 - ustalić procedurę odzyskiwania niezakotwiczonego ogona i przerwanej inicjalizacji;
 - sprawdzić konfigurację ścieżek, uprawnienia, niezależne kopie i faktyczne zachowanie hostingu;
 - przetestować integrację z replay, selektywnym usuwaniem, restore oraz awarią w każdym punkcie zapisu.
