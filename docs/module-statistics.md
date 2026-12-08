@@ -1,10 +1,10 @@
-# Statystyki Oazy
+# Statystyki społeczności
 
 Zbiorcze statystyki i dobrowolne trendy.
 
 ## Wymagania
 
-Dostęp do Statystyk Oazy, zgody uczestników; trendy dodatkowo zależą od ustawienia i zgody.
+Dostęp do modułu Statystyki Oazy (nazwa w bocie), zgody uczestników; trendy dodatkowo zależą od ustawienia i zgody.
 
 ## Komendy
 

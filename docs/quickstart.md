@@ -12,7 +12,7 @@
 ## Wybierz swoją ścieżkę
 
 - [Funkcje czytelnicze](/docs/modules)
-- [Klub książki](/docs/club)
+- [Pełny przewodnik czytelnika](/docs/reader)
 - [Administrator Discorda](/docs/administrator)
 - [Dodaj bota na serwer](/docs/installation)
 - [FAQ](/docs/faq)
