@@ -335,6 +335,13 @@ public static class CommunityRules
         return (books.Length, books.Sum(x => (long)x.Pages));
     }
 
+    public static DateTimeOffset RequireFutureDate(string text, TimeZoneInfo zone)
+    {
+        if (!TryLocalDate(text, zone, out var due) || due <= DateTimeOffset.UtcNow || due > DateTimeOffset.UtcNow.AddYears(1))
+            throw new ArgumentException("Podaj przyszłą datę w ciągu roku: RRRR-MM-DD GG:mm (czas polski). Przy zmianie czasu podaj offset +01:00/+02:00.");
+        return due;
+    }
+
     public static bool TryLocalDate(string text, TimeZoneInfo zone, out DateTimeOffset result)
     {
         if (TryDate(text, out result))

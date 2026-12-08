@@ -10,8 +10,6 @@ internal sealed class ClubScheduler(DiscordSocketClient client, BotSettings sett
     ILogger logger, PersonalOperationGate? operations, ErasureLedger? ledger,
     ClubCardPublisher cards, ClubNoticePublisher notices)
 {
-    private static string Clip(string value, int max) => value.Length <= max ? value : value[..(char.IsHighSurrogate(value[max - 1]) ? max - 1 : max)];
-
     private async Task NotifyClubAsync(DateTimeOffset now, CancellationToken ct)
     {
         var snapshot = store.ClubDelivery(now);
@@ -44,7 +42,7 @@ internal sealed class ClubScheduler(DiscordSocketClient client, BotSettings sett
                     {
                         var menu = new SelectMenuBuilder().WithCustomId($"clubdm:{settings.GuildId}:{job.RoundId}:{row}").WithPlaceholder("Wybierz lekturę");
                         foreach (var proposal in group)
-                            menu.AddOption(Clip(proposal.Title, 100), proposal.Id.ToString(), Clip(proposal.Author, 100));
+                            menu.AddOption(BookIdentity.Clip(proposal.Title, 100), proposal.Id.ToString(), BookIdentity.Clip(proposal.Author, 100));
                         buttons.WithSelectMenu(menu, row: row++);
                     }
                     buttons.WithButton("Wyłącz powiadomienia", $"clubdm:{settings.GuildId}:{job.RoundId}:unsubscribe", ButtonStyle.Secondary, row: row);
