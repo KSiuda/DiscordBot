@@ -51,7 +51,7 @@ public sealed class VerifiedErasureIntegrationTests : IDisposable
         VerifiedErasureLedger.InitializeEmpty(Ledger, Checkpoint, _id);
         Assert.Throws<InvalidOperationException>(() => ErasureLedger.FromConfiguration(App, Ledger, true, ledgerId: _id.ToString()));
         Assert.Throws<InvalidOperationException>(() => ErasureLedger.OpenVerified(App, Ledger, null, null));
-        Assert.Throws<InvalidDataException>(() => ErasureLedger.FromConfiguration(App, Ledger, true));
+        Assert.Throws<InvalidOperationException>(() => ErasureLedger.FromConfiguration(App, Ledger, true));
         File.Delete(Checkpoint);
 
         Assert.Throws<InvalidDataException>(() => ErasureLedger.OpenVerified(App, Ledger, Checkpoint, _id.ToString()));
@@ -59,21 +59,30 @@ public sealed class VerifiedErasureIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void VersionedRecordsWithoutHeaderCannotBeOpenedAsLegacy()
+    public void VersionedRecordsWithoutHeaderCannotBeOpened()
     {
         var ledger = VerifiedErasureLedger.InitializeEmpty(Ledger, Checkpoint, _id);
         ledger.Append(new ErasureIntent(Guid.NewGuid(), 5, 1, PersonalDataCategories.Profile, DateTimeOffset.UtcNow));
         File.Delete(Path.Combine(Ledger, "ledger.json"));
 
-        Assert.Throws<InvalidDataException>(() => ErasureLedger.FromConfiguration(App, Ledger, true));
+        Assert.Throws<InvalidDataException>(() => ErasureLedger.FromConfiguration(App, Ledger, true, Checkpoint, _id.ToString()));
     }
 
     [Fact]
-    public void MissingVerifiedLegacyDirectoryIsNotRecreated()
+    public void MissingVerifiedDirectoryIsNotRecreated()
     {
         Directory.Delete(Ledger);
-        Assert.Throws<InvalidDataException>(() => ErasureLedger.FromConfiguration(App, Ledger, true));
+        Assert.Throws<InvalidDataException>(() => ErasureLedger.FromConfiguration(App, Ledger, true, Checkpoint, _id.ToString()));
         Assert.False(Directory.Exists(Ledger));
+    }
+
+    [Fact]
+    public void ExplicitInitializationCreatesEmptyLedgerAndNeverOverwritesExistingState()
+    {
+        var initialized = ErasureLedger.Initialize(App, Ledger, Checkpoint, _id.ToString());
+        Assert.False(initialized.Enabled);
+        Assert.True(ErasureLedger.FromConfiguration(App, Ledger, true, Checkpoint, _id.ToString()).Enabled);
+        Assert.Throws<InvalidDataException>(() => ErasureLedger.Initialize(App, Ledger, Checkpoint, _id.ToString()));
     }
 
     [Fact]

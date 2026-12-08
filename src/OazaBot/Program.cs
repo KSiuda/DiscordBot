@@ -4,6 +4,22 @@ using Discord.WebSocket;
 using OazaBot.Infrastructure;
 using OazaBot.Features.AutoThreads;
 
+if (args.Length > 0 && args[0] == "--initialize-erasure-ledger")
+{
+    if (args.Length != 1)
+        throw new ArgumentException("Usage: OazaBot --initialize-erasure-ledger");
+
+    var initBuilder = WebApplication.CreateBuilder(Array.Empty<string>());
+    var config = initBuilder.Configuration;
+    ErasureLedger.Initialize(
+        initBuilder.Environment.ContentRootPath,
+        config["Storage:ErasureLedgerPath"],
+        config["Storage:ErasureCheckpointPath"],
+        config["Storage:ErasureLedgerId"]);
+    Console.WriteLine("New empty erasure ledger initialized. No bot session started.");
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--restore-backup")
 {
     if (args.Length != 2)

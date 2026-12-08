@@ -176,7 +176,7 @@ public sealed class VerifiedErasureLedger
             throw new InvalidOperationException("Ledger write failed; verify durable state before reopening.");
     }
 
-    internal static void ValidateIntent(ErasureIntent? intent)
+    private static void ValidateIntent(ErasureIntent? intent)
     {
         if (intent is null || intent.Id == Guid.Empty || intent.Guild == 0 || intent.At == default)
             throw new InvalidDataException("Invalid erasure intent.");
@@ -209,7 +209,7 @@ public sealed class VerifiedErasureLedger
         return (ledger, checkpoint);
     }
 
-    internal static void RejectLinkedAncestors(string path)
+    private static void RejectLinkedAncestors(string path)
     {
         for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
         {

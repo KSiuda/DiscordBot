@@ -1,6 +1,6 @@
 # Integralność rejestru usunięć — projekt wdrożenia
 
-Status: implementacja w roboczym PR, obejmuje komponent, migrację biblioteczną i integrację runtime/restore; nie jest aktywna na produkcji. Nie zmieniaj konfiguracji hostingu przed ukończeniem procedury operatorskiej i izolowanej akceptacji.
+Status: jeden docelowy format rejestru, bez migracji i obsługi formatu testowego. Wdrożenie wymaga przygotowania nowego rejestru oraz niezależnego checkpointu.
 
 ## Format
 
@@ -22,24 +22,21 @@ Flush pliku i rename nie gwarantują trwałości metadanych katalogu po utracie 
 
 Checkpoint musi być niezależnie chroniony przed utratą i cofaniem. Dwie ścieżki na tym samym woluminie nie stanowią same w sobie niezależnego backupu. Jednoczesny rollback poprawnego rejestru i odpowiadającego mu checkpointu nie jest wykrywalny przez lokalne hasze. Potrzebny jest zaufany niezależny świadek i weryfikacja operacyjna. Skróty nie zapewniają uwierzytelnienia wobec podmiotu mającego zapis do obu lokalizacji.
 
-Przed podłączeniem komponentu do produkcji:
+## Jednorazowa inicjalizacja
 
-- zaprojektować jawne przyjęcie istniejących intencji i porównanie z aktualnymi cutoffami bazy;
-- dokończyć narzędzia operatorskie do migracji i zweryfikować odtwarzanie z niezależnym checkpointem; nie włączać przez zwykły deploy;
-- ustalić procedurę odzyskiwania niezakotwiczonego ogona i przerwanej inicjalizacji;
-- sprawdzić konfigurację ścieżek, uprawnienia, niezależne kopie i faktyczne zachowanie hostingu;
-- przetestować integrację z replay, selektywnym usuwaniem, restore oraz awarią w każdym punkcie zapisu.
+Dotychczasowe rekordy rejestru były syntetycznymi danymi testowymi, zgodnie z informacją operatora. Nie implementujemy migracji ani obsługi starego formatu. Nie resetuj istniejącego rejestru, który zawiera rzeczywiste intencje usunięcia. Przed inicjalizacją nowego rejestru potwierdź, że odtwarzalne kopie nie wymagają ochrony przez żadne wcześniejsze rzeczywiste intencje.
+
+1. Zatrzymaj wszystkie procesy zapisujące. Przygotuj nowy pusty, trwały, prywatny katalog i niezależną lokalizację checkpointu (istniejący katalog nadrzędny; plik jeszcze nie istnieje).
+2. Ustaw `Storage__ErasureLedgerPath`, `Storage__ErasureCheckpointPath` i `Storage__ErasureLedgerId` (nowy GUID). Nie ustawiaj tych ścieżek wewnątrz katalogu aplikacji. Nie umieszczaj checkpointu w katalogu rejestru ani w tym samym zestawie odtwarzanych kopii.
+3. Uruchom z docelowego wydania i konfiguracji:
+
+   ```bash
+   dotnet OazaBot.dll --initialize-erasure-ledger
+   ```
+
+4. Sprawdź zapis, restart, replay, izolację serwerów i restore na odizolowanych danych. Dopiero po akceptacji ustaw `Storage__ErasureLedgerVerified=true` i uruchom bota. Wszystkie trzy ustawienia muszą być obecne przy normalnym uruchomieniu, jeśli rejestr jest skonfigurowany. Bez żadnych ustawień i przy wyłączonej bramce nowe usunięcia są niedostępne.
+5. Przy niekompletnej konfiguracji, utracie checkpointu lub niespójności uruchomienie/restore kończy się błędem. Nie twórz ponownie pustego rejestru, nie cofaj ustawień ani checkpointu, zabezpiecz stan i odtwórz brakujące informacje z niezależnych źródeł.
+
+Inicjalizacja nie odczytuje ani nie usuwa starych plików. Jest to osobna operacja bez uruchamiania Discorda. Restore zawsze wymaga poprawnego, aktualnego rejestru i checkpointu. Wstrzymaj automatyczny deployment do czasu przygotowania konfiguracji nowego wydania; nie wdrażaj wersji w trakcie tej operacji.
 
 Powiązane: [Issue #37](https://github.com/KSiuda/OazaBot/issues/37).
-
-## Kontrolowana migracja offline
-
-`LegacyErasureLedgerMigration.Inspect` zwraca jedynie liczbę rekordów i deterministyczny skrót inwentarza (nazwy i skróty oryginalnych bajtów). Zatrzymaj wszystkie procesy zapisujące; porównaj zawartość ze znanym kompletnym backupem i cutoffami aktualnej bazy przed zatwierdzeniem wyniku. Sama zgodność skrótu nie udowadnia, że stary rejestr był kompletny przed inspekcją.
-
-`Migrate` wymaga zatwierdzonego inwentarza, odrębnego pustego katalogu docelowego, nieistniejącego niezależnego checkpointu i nowego jawnego identyfikatora. Waliduje wszystkie pliki (również odrzuca pozostałości przerwanego zapisu), zachowuje identyfikatory, zakresy, czasy i serwery oraz ponownie sprawdza źródło. Nie modyfikuje źródła i nie przełącza konfiguracji. Niepomyślna migracja oznacza zakaz aktywacji docelowego katalogu, nawet jeżeli jego lokalny łańcuch jest spójny. Nie usuwaj starego rejestru. Pusty stary katalog nie jest dowodem braku wcześniejszych usunięć.
-
-To biblioteczny komponent migracji; polecenia operatorskie, porównanie z aktualną bazą i aktywacja pozostają odrębnymi bramkami.
-
-## Integracja z aplikacją
-
-Nowy tryb używa `Storage__ErasureLedgerPath`, `Storage__ErasureCheckpointPath` i `Storage__ErasureLedgerId` razem. Niepełna konfiguracja nie przechodzi do starego formatu. `Storage__ErasureLedgerVerified` nadal kontroluje akceptowanie nowych intencji, nie replay. Stara konfiguracja runtime pozostaje tymczasowo kompatybilna do czasu kontrolowanego cutover; brak jawnie zweryfikowanego starego katalogu powoduje błąd zamiast tworzenia nowego. Polecenie restore wymaga już nowego formatu i zgodnego checkpointu. Nie wolno używać nieaktualnego celu migracji do restore w czasie gdy bot nadal zapisuje stary rejestr. Przed przełączeniem konieczna jest przerwa w zapisach oraz kontrola cutoffów; po aktywacji nie wolno przywracać starej konfiguracji lub starego binarium. Niezależna ochrona konfiguracji i checkpointu to warunek wdrożenia.
