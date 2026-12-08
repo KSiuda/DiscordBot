@@ -3,6 +3,7 @@ using Discord.WebSocket;
 using System.Globalization;
 using OazaBot.DiscordTransport.Components;
 using OazaBot.Features.LiteraryContests.Interactions;
+using OazaBot.Features.Bingo.Interactions;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.Features.ReaderProfiles.Interactions;
 using OazaBot.Features.CommonReadings.Interactions;
@@ -14,6 +15,7 @@ namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature(BotSettings settings, CommunityStore store, LibraryRepository library, ContestCatalog contests, BingoGraphic graphics, ILogger<SocialFeature> logger)
 {
+    private readonly BingoPanel _bingo = new(store, graphics);
     private readonly LiteraryContestPanel _literaryContests = new(store, contests);
     private readonly ReaderProfilePanel _readerProfiles = new(store, library);
     private readonly CommonReadingPanel _commonReadings = new(store, library);
@@ -93,7 +95,7 @@ public sealed partial class SocialFeature(BotSettings settings, CommunityStore s
                 await Buddies(i, u, 0);
                 break;
             case "bingo":
-                await Boards(i, u, 0);
+                await _bingo.Boards(i, u, 0);
                 break;
             case "challenge":
                 await Challenges(i, u, 0);
