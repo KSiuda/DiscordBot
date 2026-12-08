@@ -10,12 +10,12 @@ using Xunit.Abstractions;
 public sealed class LibraryScaleTests(ITestOutputHelper output)
 {
     [Theory]
+    [Trait("Category", "PostgreSQL")]
     [InlineData(100)]
     [InlineData(300)]
     public async Task UpgradeAndMixedWorkloadFor2500Readers(int booksPerUser)
     {
-        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");
-        if(string.IsNullOrWhiteSpace(connection)){output.WriteLine("Requires OAZA_TEST_POSTGRES");return;}
+        var connection = TestEnvironment.RequirePostgres();
         var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-2);
         var scope=guild.ToString(CultureInfo.InvariantCulture);
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);

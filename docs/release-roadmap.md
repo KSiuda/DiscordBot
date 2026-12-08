@@ -4,6 +4,8 @@ Zakres funkcjonalny kandydata jest zaimplementowany; nie jest to oznaczenie fina
 
 ## Pozostałe bramki
 
+- Prace jakościowe według [Engineering Excellence](engineering-roadmap.md), w szczególności bezpieczeństwo rejestru usunięć i niezawodność operacji przed stabilnym wydaniem.
+
 - Testy akceptacyjne desktop/mobile na dwóch serwerach, role, izolacja, aktywacja i dezaktywacja.
 - Niezależny rejestr usunięć, kopie i odtworzenie na izolowanym środowisku.
 - Obserwacja hostingu i długotrwały test obciążenia.

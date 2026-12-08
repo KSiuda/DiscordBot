@@ -20,10 +20,10 @@ public sealed class ProductionFoundationTests
         Assert.Null(GuildRuntimeRegistry.DmGuild("panel:20:nav:home",20));
     }
     [Fact]
+    [Trait("Category", "PostgreSQL")]
     public async Task BackupRoundTripPreservesScopeChannelsAndBookCounters()
     {
-        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");
-        if(string.IsNullOrWhiteSpace(connection))return;
+        var connection = TestEnvironment.RequirePostgres();
         var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-1);
         var scope=guild.ToString(CultureInfo.InvariantCulture);
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);

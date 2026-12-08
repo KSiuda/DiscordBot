@@ -10,11 +10,11 @@ using Xunit.Abstractions;
 public sealed class StorageSoakTests(ITestOutputHelper output)
 {
     [Fact]
+    [Trait("Category", "Soak")]
     public async Task PacedSyntheticStorageSoak()
     {
-        if(!int.TryParse(Environment.GetEnvironmentVariable("OAZA_SOAK_SECONDS"),out int seconds)||seconds<=0){output.WriteLine("Optional soak: set OAZA_SOAK_SECONDS.");return;}
-        if(seconds>86400)throw new ArgumentException("Soak limit is 24 hours per run.");
-        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES")??throw new InvalidOperationException("Use an isolated PostgreSQL test database.");
+        var seconds = TestEnvironment.RequireSoakDuration();
+        var connection = TestEnvironment.RequirePostgres();
         var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-1);
         var scope=guild.ToString(CultureInfo.InvariantCulture);
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);

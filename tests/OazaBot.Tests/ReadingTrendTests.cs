@@ -36,9 +36,9 @@ public sealed class ReadingTrendTests
         var owners=new HashSet<ulong>{1,2,3,4,5};
         var result=ReadingTrendRules.Build(rows,owners,Start,End);
         Assert.Equal(3,result.Length);
-        Assert.Equal(new ReadingTrendBucket("book","popular","author",5,5),Assert.Single(result.Where(x=>x.Kind=="book")));
-        Assert.Equal(new ReadingTrendBucket("month","2026-01",null,5,5),Assert.Single(result.Where(x=>x.Kind=="month")));
-        Assert.Equal(5,Assert.Single(result.Where(x=>x.Kind=="author")).Readers);
+        Assert.Equal(new ReadingTrendBucket("book","popular","author",5,5),Assert.Single(result, x => x.Kind == "book"));
+        Assert.Equal(new ReadingTrendBucket("month","2026-01",null,5,5),Assert.Single(result, x => x.Kind == "month"));
+        Assert.Equal(5,Assert.Single(result, x => x.Kind == "author").Readers);
         Assert.Empty(ReadingTrendRules.Build(rows,new(){1,2,3,4},Start,End));
     }
     [Fact]
@@ -49,9 +49,10 @@ public sealed class ReadingTrendTests
         Assert.Throws<ArgumentException>(()=>ReadingTrendRules.ValidatePeriod(Start,new(2026,12,5)));
     }
     [Fact]
+    [Trait("Category", "PostgreSQL")]
     public async Task PostgresReturnsOnlyThresholdedAggregateBuckets()
     {
-        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");if(string.IsNullOrWhiteSpace(connection))return;
+        var connection = TestEnvironment.RequirePostgres();
         var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-1);var scope=guild.ToString(CultureInfo.InvariantCulture);
         var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"),"absent.json");
         try{
@@ -63,9 +64,9 @@ public sealed class ReadingTrendTests
                 return true;});
             var rows=await repo.TrendsAsync(new(){1,2,3,4,5},Start,End);
             Assert.Equal(3,rows.Length);
-            Assert.Equal(new ReadingTrendBucket("book","popular","author",5,5),Assert.Single(rows.Where(x=>x.Kind=="book")));
-            Assert.Equal(new ReadingTrendBucket("month","2026-01",null,5,5),Assert.Single(rows.Where(x=>x.Kind=="month")));
-            Assert.Equal(new ReadingTrendBucket("author","author",null,5,5),Assert.Single(rows.Where(x=>x.Kind=="author")));
+            Assert.Equal(new ReadingTrendBucket("book","popular","author",5,5),Assert.Single(rows, x => x.Kind == "book"));
+            Assert.Equal(new ReadingTrendBucket("month","2026-01",null,5,5),Assert.Single(rows, x => x.Kind == "month"));
+            Assert.Equal(new ReadingTrendBucket("author","author",null,5,5),Assert.Single(rows, x => x.Kind == "author"));
         }finally{
             await using var db=new NpgsqlConnection(connection);await db.OpenAsync();
             await using var cmd=new NpgsqlCommand("DELETE FROM oazabot_library_v2 WHERE scope=@scope; DELETE FROM oazabot_library_owners_v2 WHERE scope=@scope; DELETE FROM oazabot_items_v1 WHERE scope=@scope; DELETE FROM oazabot_state_v1 WHERE scope=@scope;",db);

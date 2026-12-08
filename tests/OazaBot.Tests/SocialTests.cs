@@ -93,8 +93,9 @@ public sealed class SocialTests
         }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
     }
     [Fact]
+    [Trait("Category", "PostgreSQL")]
     public async Task PostgresAggregatesOnlyConsentedOwnersAndPersistsSocialData(){
-        var connection=Environment.GetEnvironmentVariable("OAZA_TEST_POSTGRES");if(string.IsNullOrWhiteSpace(connection))return;
+        var connection = TestEnvironment.RequirePostgres();
         var guild=(ulong)Random.Shared.NextInt64(1,long.MaxValue-1);var scope=guild.ToString(CultureInfo.InvariantCulture);
         var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"),"absent.json");
         try{
