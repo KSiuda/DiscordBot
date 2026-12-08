@@ -131,15 +131,20 @@ public sealed class VerifiedErasureLedger
 
             try
             {
-                // Refuse to overwrite a checkpoint changed by another writer.
-                var persisted = Decode<Checkpoint>(ReadRegularFile(_checkpointPath));
-                if (persisted != _checkpoint)
+                // Erasure writes are infrequent. Revalidate the durable inventory
+                // before accepting another intent, including records already read.
+                var persisted = Open(_directory, _checkpointPath, Id);
+                if (persisted._checkpoint != _checkpoint)
                     throw new InvalidDataException("Independent checkpoint changed while the ledger was open.");
 
                 var sequence = checked(_checkpoint.Count + 1);
                 var entry = new Entry(FormatVersion, Id, sequence, _checkpoint.Head, intent);
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(entry);
-                var next = _checkpoint with { Count = sequence, Head = Digest(bytes) };
+                var next = _checkpoint with
+                {
+                    Count = sequence,
+                    Head = Digest(bytes)
+                };
 
                 WriteDurable(Path.Combine(_directory, EntryName(sequence)), bytes, replace: false);
                 WriteDurable(_checkpointPath, JsonSerializer.SerializeToUtf8Bytes(next), replace: true);

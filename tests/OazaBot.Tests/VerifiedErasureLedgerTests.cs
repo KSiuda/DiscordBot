@@ -153,6 +153,18 @@ public sealed class VerifiedErasureLedgerTests : IDisposable
         Assert.Equal(first, Assert.Single(Open().ReadIntents()));
     }
 
+    [Fact]
+    public void MissingPreviouslyAnchoredRecordFaultsOpenWriter()
+    {
+        var ledger = Initialize();
+        ledger.Append(Intent(5, 1, 0));
+        File.Delete(FirstEntry);
+
+        Assert.Throws<InvalidDataException>(() => ledger.Append(Intent(5, 1, 1)));
+        Assert.Throws<InvalidOperationException>(() => ledger.ReadIntents());
+        Assert.False(File.Exists(Path.Combine(LedgerPath, "intent-0000000002.json")));
+    }
+
     private VerifiedErasureLedger Initialize() => VerifiedErasureLedger.InitializeEmpty(LedgerPath, CheckpointPath, _id);
     private VerifiedErasureLedger Open() => VerifiedErasureLedger.Open(LedgerPath, CheckpointPath, _id);
 
