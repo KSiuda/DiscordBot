@@ -1,3 +1,4 @@
+using OazaBot.DiscordTransport.Components;
 using OazaBot.Infrastructure;
 using Xunit;
 using Discord;
