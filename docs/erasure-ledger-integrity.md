@@ -1,0 +1,33 @@
+# Integralność rejestru usunięć — projekt wdrożenia
+
+Status: pierwszy komponent i testy, jeszcze bez podłączenia do produkcyjnego ErasureLedger. Nie zmieniaj konfiguracji hostingu na podstawie tego dokumentu.
+
+## Format
+
+- Jawna inicjalizacja pustego katalogu, losowy identyfikator rejestru, wersja formatu.
+- Jeden plik nagłówka i numerowane, niezmienne rekordy intencji. Każdy rekord zawiera identyfikator, numer, skrót poprzedniego rekordu i intencję.
+- Niezależny checkpoint zawiera identyfikator, liczbę rekordów i SHA-256 ostatniego zapisanego rekordu (dla pustego rejestru: nagłówka).
+- Otwieranie wymaga oczekiwanego identyfikatora, kompletnego inwentarza, prawidłowej sekwencji, treści i zgodności skrótu końcowego. Niczego nie inicjalizuje ani nie naprawia automatycznie.
+
+## Kolejność zapisu
+
+1. Zapisz intencję do pliku tymczasowego, opróżnij bufory pliku i przenieś go na ścieżkę docelową bez nadpisania.
+2. Zapisz nowy checkpoint i zastąp poprzedni na ścieżce checkpointu.
+3. Dopiero po sukcesie obu operacji można wykonać transakcję usunięcia danych.
+4. Po awarii zapisu obiekt odmawia kolejnych odczytów i zapisów. Brak pliku, nadmiarowy ogon albo niezgodność oznacza konieczność weryfikacji operatora. Nie odrzucaj automatycznie intencji ani nie cofaj checkpointu.
+
+Flush pliku i rename nie gwarantują trwałości metadanych katalogu po utracie zasilania na każdym systemie plików. Weryfikacja podczas otwierania wykrywa niespójny stan, nie gwarantuje automatycznego odzyskania. To komponent dla jednego piszącego procesu, nie rozproszony protokół blokowania.
+
+## Ograniczenia i kolejne bramki
+
+Checkpoint musi być niezależnie chroniony przed utratą i cofaniem. Dwie ścieżki na tym samym woluminie nie stanowią same w sobie niezależnego backupu. Jednoczesny rollback poprawnego rejestru i odpowiadającego mu checkpointu nie jest wykrywalny przez lokalne hasze. Potrzebny jest zaufany niezależny świadek i weryfikacja operacyjna. Skróty nie zapewniają uwierzytelnienia wobec podmiotu mającego zapis do obu lokalizacji.
+
+Przed podłączeniem komponentu do produkcji:
+
+- zaprojektować jawne przyjęcie istniejących intencji i porównanie z aktualnymi cutoffami bazy;
+- dodać tryb bezpiecznej migracji i odtwarzania z niezależnym checkpointem; nie włączać przez zwykły deploy;
+- ustalić procedurę odzyskiwania niezakotwiczonego ogona i przerwanej inicjalizacji;
+- sprawdzić konfigurację ścieżek, uprawnienia, niezależne kopie i faktyczne zachowanie hostingu;
+- przetestować integrację z replay, selektywnym usuwaniem, restore oraz awarią w każdym punkcie zapisu.
+
+Powiązane: [Issue #37](https://github.com/KSiuda/OazaBot/issues/37).
