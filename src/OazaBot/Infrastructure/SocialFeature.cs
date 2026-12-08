@@ -4,6 +4,8 @@ using System.Globalization;
 using OazaBot.DiscordTransport.Components;
 using OazaBot.Features.LiteraryContests.Interactions;
 using OazaBot.Features.Bingo.Interactions;
+using OazaBot.Features.Challenges.Interactions;
+using OazaBot.Features.Library;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.Features.ReaderProfiles.Interactions;
 using OazaBot.Features.CommonReadings.Interactions;
@@ -13,16 +15,38 @@ using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 using static OazaBot.DiscordTransport.Interactions.SocialInteractionAccess;
 namespace OazaBot.Infrastructure;
 
-public sealed partial class SocialFeature(BotSettings settings, CommunityStore store, LibraryRepository library, ContestCatalog contests, BingoGraphic graphics, ILogger<SocialFeature> logger)
+public sealed partial class SocialFeature
 {
-    private readonly BingoPanel _bingo = new(store, graphics);
-    private readonly LiteraryContestPanel _literaryContests = new(store, contests);
-    private readonly ReaderProfilePanel _readerProfiles = new(store, library);
-    private readonly CommonReadingPanel _commonReadings = new(store, library);
-    private readonly ReadingTrendPanel _readingTrends = new(store, library);
+    private readonly BotSettings settings;
+    private readonly CommunityStore store;
+    private readonly LibraryRepository library;
+    private readonly ContestCatalog contests;
+    private readonly ILogger<SocialFeature> logger;
+    private readonly BingoPanel _bingo;
+    private readonly LiteraryContestPanel _literaryContests;
+    private readonly ReaderProfilePanel _readerProfiles;
+    private readonly CommonReadingPanel _commonReadings;
+    private readonly ReadingTrendPanel _readingTrends;
+    private readonly ReadingTotalsCache _readingTotals;
+    private readonly ChallengePanel _challenges;
+
+    public SocialFeature(BotSettings settings, CommunityStore store, LibraryRepository library, ContestCatalog contests, BingoGraphic graphics, ILogger<SocialFeature> logger)
+    {
+        this.settings = settings;
+        this.store = store;
+        this.library = library;
+        this.contests = contests;
+        this.logger = logger;
+        _readingTotals = new(library);
+        _bingo = new(store, graphics);
+        _literaryContests = new(store, contests);
+        _readerProfiles = new(store, library);
+        _commonReadings = new(store, library);
+        _readingTrends = new(store, library);
+        _challenges = new(store, library, _readingTotals);
+    }
+
     private static DateOnly Today => SocialRules.Today;
-    private static int Num(string s) => int.TryParse(s, out var n) ? n : throw new ArgumentException("Nieprawidłowy wybór.");
-    private static ulong UserId(string s) => ulong.TryParse(s, out var n) && n != 0 ? n : throw new ArgumentException("Nieprawidłowy wybór.");
     private SocketGuildUser Authorize(SocketInteraction i)
     {
         if (i.GuildId != settings.GuildId || i.User is not SocketGuildUser u)
@@ -98,7 +122,7 @@ public sealed partial class SocialFeature(BotSettings settings, CommunityStore s
                 await _bingo.Boards(i, u, 0);
                 break;
             case "challenge":
-                await Challenges(i, u, 0);
+                await _challenges.Challenges(i, u, 0);
                 break;
             case "contest":
                 await _literaryContests.Contests(i, u, "all", 0);
@@ -185,32 +209,7 @@ public sealed partial class SocialFeature(BotSettings settings, CommunityStore s
             b.WithButton("Wycofaj zgodę na trendy", Id(u, "trendconsent.0"), row: 3);
         await Show(i, "📊 Statystyki Oazy", "Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: " + On(p.ShareStats), b);
     }
-    private readonly SemaphoreSlim _aggregateGate = new(1, 1);
-    private readonly Dictionary<string, (ReadingTotals Value, DateTimeOffset Until)> _aggregateCache = new();
-    private long _aggregateGeneration;
-    public void InvalidateTotals() => Interlocked.Increment(ref _aggregateGeneration);
-    private async Task<ReadingTotals> SharedTotals(HashSet<ulong> owners, DateOnly start, DateOnly end)
-    {
-        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join(",", owners.Order()))));
-        var key = $"{Volatile.Read(ref _aggregateGeneration)}/{start:yyyy-MM-dd}/{end:yyyy-MM-dd}/{hash}";
-        if (!await _aggregateGate.WaitAsync(TimeSpan.FromSeconds(3)))
-            throw new ArgumentException("Statystyki są chwilowo zajęte. Spróbuj ponownie.");
-        try
-        {
-            var now = DateTimeOffset.UtcNow;
-            if (_aggregateCache.TryGetValue(key, out var hit) && hit.Until > now)
-                return hit.Value;
-            foreach (var k in _aggregateCache.Where(x => x.Value.Until <= now).Select(x => x.Key).ToArray())
-                _aggregateCache.Remove(k);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var totals = await library.TotalsAsync(owners, start, end, timeout.Token);
-            if (_aggregateCache.Count >= 64)
-                _aggregateCache.Clear();
-            _aggregateCache[key] = (totals, DateTimeOffset.UtcNow.AddSeconds(30));
-            return totals;
-        }
-        finally { _aggregateGate.Release(); }
-    }
+    public void InvalidateTotals() => _readingTotals.Invalidate();
     private HashSet<ulong> VisibleStatsOwners(SocketGuildUser u) => store.ReadSocial(d => ReleaseAccessRules.StatisticsOwners(d.Social, id => u.Guild.GetUser(id) is { } member && !member.IsBot && Can(member, d.Access, Feature.CommunityStatistics) && Can(member, d.Access, Feature.Library)));
     private async Task Stats(SocketInteraction i, SocketGuildUser u, string period)
     {
@@ -225,7 +224,7 @@ public sealed partial class SocialFeature(BotSettings settings, CommunityStore s
             _ => throw new ArgumentException("Nieznany okres.")
         };
         var owners = VisibleStatsOwners(u);
-        var totals = owners.Count >= 5 ? await SharedTotals(owners, start, end) : new ReadingTotals(0, 0, 0);
+        var totals = owners.Count >= 5 ? await _readingTotals.GetAsync(owners, start, end) : new ReadingTotals(0, 0, 0);
         if (!VisibleStatsOwners(u).SetEquals(owners) || !Can(u, store.ReadAccess(), Feature.CommunityStatistics))
             throw new ArgumentException("Zgody się zmieniły. Odśwież panel.");
         await Show(i, "📊 Oaza • " + Day(start) + " – " + Day(end), totals.Readers < 5 ? "Za mało aktywnych uczestników, aby pokazać wyniki." : $"Uczestnicy z ukończonymi książkami: **{totals.Readers}**\nKsiążki: **{totals.Books}**\nStrony: **{totals.Pages}**", Back(u, "stats"));

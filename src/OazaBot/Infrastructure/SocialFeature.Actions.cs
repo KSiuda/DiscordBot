@@ -5,6 +5,7 @@ using OazaBot.Features.ReadingEvents;
 using static OazaBot.DiscordTransport.Components.DiscordText;
 using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 using static OazaBot.DiscordTransport.Interactions.SocialInteractionAccess;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionArguments;
 namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature
@@ -65,18 +66,11 @@ public sealed partial class SocialFeature
                     await _bingo.OpenBoardFormAsync(c, u);
                     return;
                 case "challengeadvanced":
-                    await OpenAdvancedChallenge(c, u);
+                    await _challenges.OpenAdvancedChallenge(c, u);
                     return;
                 case "challengecreate":
-                    {
-                        var m = Modal(u, "challengecreate", "Nowe wyzwanie").AddTextInput("Nazwa", "name", maxLength: 100);
-                        Choice(m, "Uczestnictwo", "group", new[] { ("Tylko dla mnie", "0"), ("Wspólny cel serwera", "1") });
-                        Choice(m, "Jednostka", "unit", new[] { ("Książki", "books"), ("Strony", "pages") });
-                        m.AddTextInput("Liczba do osiągnięcia", "target", maxLength: 7, placeholder: "np. 20");
-                        Choice(m, "Czas trwania od dzisiaj", "days", new[] { ("Tydzień", "7"), ("Miesiąc", "30"), ("Kwartał", "90"), ("Rok", "365") });
-                        await c.RespondWithModalAsync(m.Build());
-                        return;
-                    }
+                    await _challenges.OpenChallengeFormAsync(c, u);
+                    return;
             }
             await Ack(c);
             switch (a[0])
@@ -280,23 +274,23 @@ public sealed partial class SocialFeature
                     await _bingo.SendGraphicAsync(c, u, Num(a[1]));
                     break;
                 case "challengepage":
-                    await Challenges(c, u, Num(a[1]));
+                    await _challenges.Challenges(c, u, Num(a[1]));
                     break;
                 case "challengefilter":
-                    await Challenges(c, u, 0, v);
+                    await _challenges.Challenges(c, u, 0, v);
                     break;
                 case "challengefilterpage":
-                    await Challenges(c, u, Num(a[2]), a[1]);
+                    await _challenges.Challenges(c, u, Num(a[2]), a[1]);
                     break;
                 case "challengeselect":
-                    await ChallengeDetail(c, u, Num(v));
+                    await _challenges.ChallengeDetail(c, u, Num(v));
                     break;
                 case "challengejoin":
                 case "challengeleave":
                     {
                         int id = Num(a[1]);
                         await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.Challenges, (IGuildUser)u); if (a[0] == "challengejoin") SocialRules.JoinChallenge(d.Social, id, u.Id, Today); else { var ch = SocialRules.Challenge(d.Social, id, u.Id); if (!ch.Group) throw new ArgumentException("To prywatne wyzwanie."); d.Social.ChallengeMembers.RemoveAll(x => x.Challenge == id && x.User == u.Id); } return true; });
-                        await ChallengeDetail(c, u, id);
+                        await _challenges.ChallengeDetail(c, u, id);
                         break;
                     }
                 case "stat":
@@ -511,7 +505,7 @@ public sealed partial class SocialFeature
                         break;
                     }
                 case "challengeadvanced":
-                    await CreateAdvancedChallenge(m, u, Get);
+                    await _challenges.CreateAdvancedChallenge(m, u, Get);
                     break;
                 case "challengecreate":
                     {
@@ -519,7 +513,7 @@ public sealed partial class SocialFeature
                         if (days is not (7 or 30 or 90 or 365) || Get("name").Length == 0)
                             throw new ArgumentException("Nieprawidłowe wyzwanie.");
                         var id = await store.ChangeSocialAsync(d => SocialRules.CreateChallenge(d, u.Id, Get("name"), Get("group") == "1", Get("unit") == "pages", Num(Get("target")), Today, Today.AddDays(days - 1)));
-                        await ChallengeDetail(m, u, id);
+                        await _challenges.ChallengeDetail(m, u, id);
                         break;
                     }
                 default:
