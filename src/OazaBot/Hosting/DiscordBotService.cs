@@ -3,6 +3,7 @@ using Discord;
 using Discord.WebSocket;
 using OazaBot.Features.AutoThreads;
 using OazaBot.Infrastructure;
+using OazaBot.DiscordTransport.Interactions;
 namespace OazaBot.Hosting;
 
 public sealed class DiscordBotService(DiscordSocketClient client, BotSettings settings, GuildRuntimeRegistry registry, InteractionDispatcher dispatcher, ILogger<DiscordBotService> logger) : BackgroundService

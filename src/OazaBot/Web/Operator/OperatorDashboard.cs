@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
 using OazaBot.Hosting;
 using OazaBot.Infrastructure;
+using OazaBot.DiscordTransport.Interactions;
 
 namespace OazaBot.Web.Operator;
 

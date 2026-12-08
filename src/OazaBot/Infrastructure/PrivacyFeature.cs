@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Discord;
 using Discord.WebSocket;
+using OazaBot.DiscordTransport.Interactions;
+using OazaBot.DiscordTransport.Components;
 namespace OazaBot.Infrastructure;
 
 public sealed class PrivacyFeature(BotSettings settings, CommunityStore store, LibraryRepository library, ILogger<PrivacyFeature> logger, PersonalErasureService? erasure = null, Func<bool>? active = null)

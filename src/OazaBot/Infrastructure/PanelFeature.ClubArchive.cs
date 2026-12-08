@@ -1,5 +1,7 @@
 using Discord;
 using Discord.WebSocket;
+using OazaBot.DiscordTransport.Interactions;
+using OazaBot.DiscordTransport.Components;
 
 namespace OazaBot.Infrastructure;
 
