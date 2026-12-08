@@ -4,11 +4,13 @@ using System.Globalization;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.Features.BookClub;
 using OazaBot.Features.BookClub.Publication;
+using OazaBot.Features.DailyQuestions;
 namespace OazaBot.Infrastructure;
 
 public sealed class CommunityFeature(DiscordSocketClient client, BotSettings settings, CommunityStore store, LibraryRepository library,
     ChannelStore channels, ILogger<CommunityFeature> logger, PersonalOperationGate? operations = null, ErasureLedger? ledger = null)
 {
+    private readonly DailyQuestionFeature _daily = new(client, settings, store, logger);
     private readonly ClubCardPublisher _clubCards = new(store, settings.GuildId);
     private readonly ClubEventPublisher _clubEvents = new(store, settings.GuildId);
     private readonly ClubNoticePublisher _clubNotices = new(store, settings.GuildId);
@@ -257,38 +259,17 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         var id = await store.ChangeAsync(d => CommunityRules.AddReminder(d, user.Id, channel, due, Text(sub, "tekst", 500), repeat));
         return $"Zapisano #{id}, <t:{due.ToUnixTimeSeconds()}:F> (<t:{due.ToUnixTimeSeconds()}:R>). {(repeat != 0 ? $"Cykl: {CommunityRules.RepeatLabel(repeat)}. " : "")}{(channel == 0 ? "Dostaniesz DM (jeśli masz włączone wiadomości prywatne)." : $"Kanał <#{channel}>.")}";
     }
-    private async Task<string> DailyCommand(ActionArgs sub, SocketGuildUser user)
+    private Task<string> DailyCommand(ActionArgs sub, SocketGuildUser user)
     {
         Admin(user);
-        switch (sub.Name)
+        return sub.Name switch
         {
-            case "lista":
-                return store.Read(d => string.Join("\n", d.Questions.Select((q, i) => $"{i + 1}. {q}")));
-            case "dodaj":
-                var question = Text(sub, "tekst", 500);
-                await store.ChangeAuditedAsync(user.Id, "Dodano pytanie dnia", "pula", d => { if (d.Questions.Count >= 100) throw new ArgumentException("Limit 100 pytań."); d.Questions.Add(question); return true; });
-                return "Dodano pytanie.";
-            case "usun":
-                return await store.ChangeAuditedAsync(user.Id, "Usunięto pytanie dnia", "pula", d =>
-                {
-                    var i = Int(sub, "numer") - 1;
-                    if (i < 0 || i >= d.Questions.Count)
-                        return false;
-                    d.Questions.RemoveAt(i);
-                    d.NextQuestion = 0;
-                    return true;
-                }) ? "Usunięto." : "Nie znaleziono.";
-            case "wylacz":
-                await store.ChangeAuditedAsync<DailySettings?>(user.Id, "Wyłączono pytanie dnia", "harmonogram", d => d.Daily = null);
-                return "Wyłączono.";
-            default:
-                var ch = Channel(sub, "kanal", user);
-                var time = Str(sub, "godzina");
-                if (!CommunityRules.TryTime(time, out _))
-                    throw new ArgumentException("Podaj godzinę HH:mm.");
-                await store.ChangeAuditedAsync(user.Id, "Ustawiono pytanie dnia", ch.Id.ToString(), d => d.Daily = new DailySettings(ch.Id, time, d.Daily?.LastDate ?? "", d.Daily?.PublicationRevision ?? 0));
-                return $"Pytanie dnia: <#{ch.Id}>, {time} (Europe/Warsaw). Dodaj pytania do puli.";
-        }
+            "lista" => Task.FromResult(_daily.List()),
+            "dodaj" => _daily.AddAsync(user.Id, Text(sub, "tekst", 500)),
+            "usun" => _daily.RemoveAsync(user.Id, Int(sub, "numer")),
+            "wylacz" => _daily.DisableAsync(user.Id),
+            _ => _daily.ConfigureAsync(user.Id, Channel(sub, "kanal", user).Id, Str(sub, "godzina"))
+        };
     }
     private static DateTimeOffset FinishedDate(string text)
     {
@@ -593,31 +574,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         }
         catch (Exception ex) { logger.LogWarning(ex, "Club vote interaction failed"); try { if (component.HasResponded) await component.FollowupAsync("Nie udało się zapisać głosu.", ephemeral: true); else await component.RespondAsync("Nie udało się zapisać głosu.", ephemeral: true); } catch (Exception responseError) { logger.LogWarning(responseError, "Vote reply failed"); } }
     }
-    public async Task<string> PublishDailyNowAsync(SocketGuildUser user)
+    public Task<string> PublishDailyNowAsync(SocketGuildUser user)
     {
         Admin(user);
-        var schedule = store.DailySchedule();
-        if (schedule.Settings is not { } daily || schedule.Questions.Length == 0)
-            throw new ArgumentException("Ustaw kanał i dodaj pytania.");
-        var channel = user.Guild.GetTextChannel(daily.Channel);
-        if (channel is null || !user.GetPermissions(channel).ViewChannel || !user.Guild.CurrentUser.GetPermissions(channel).SendMessages)
-            throw new ArgumentException("Kanał niedostępny.");
-
-        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Warsaw);
-        var question = await store.ChangeAsync(d => CommunityRules.ReserveDailyQuestion(d, daily, schedule.Questions, schedule.Next, local, manual: true));
-        if (question is null)
-            throw new ArgumentException("Harmonogram lub pula pytań zmieniły się. Otwórz panel ponownie.");
-
-        try
-        {
-            await channel.SendMessageAsync("❓ **Pytanie dnia**\n" + question, allowedMentions: AllowedMentions.None);
-            return "Opublikowano pytanie.";
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Manual daily question delivery could not be confirmed");
-            return "Nie potwierdzono publikacji. Sprawdź kanał przed kolejną wysyłką; pytanie zostało już zarezerwowane.";
-        }
+        return _daily.PublishNowAsync(user);
     }
     public async Task HandleDmAsync(SocketMessageComponent component)
     {
@@ -919,26 +879,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                             });
                         }
                     });
-                    var local = TimeZoneInfo.ConvertTime(now, Warsaw);
-                    var schedule = store.DailySchedule();
-                    var daily = schedule.Settings;
-                    if (daily is not null && schedule.Questions.Length > 0 && CommunityRules.DailyDue(daily, local) &&
-                        client.GetChannel(daily.Channel) is SocketTextChannel channel && channel.Guild.Id == settings.GuildId &&
-                        channel.Guild.CurrentUser.GetPermissions(channel).SendMessages)
-                    {
-                        var question = await store.ChangeAsync(d => CommunityRules.ReserveDailyQuestion(d, daily, schedule.Questions, schedule.Next, local, manual: false), ct);
-                        if (question is not null)
-                        {
-                            try
-                            {
-                                await channel.SendMessageAsync("❓ **Pytanie dnia**\n" + question, allowedMentions: AllowedMentions.None);
-                            }
-                            catch (Exception ex)
-                            {
-                                logger.LogWarning(ex, "Scheduled daily question delivery could not be confirmed; no explicit retry");
-                            }
-                        }
-                    }
+                    await _daily.PublishScheduledAsync(now, ct);
                 }
             }
             catch (Exception ex) { logger.LogError(ex, "Scheduler tick failed"); }
