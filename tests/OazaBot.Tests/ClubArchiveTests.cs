@@ -1,5 +1,8 @@
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Features.BookClub;
+using OazaBot.Features.BookClub.Publication;
+using OazaBot.Features.BookClub.Interactions;
 
 public sealed class ClubArchiveTests
 {

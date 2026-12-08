@@ -1,4 +1,6 @@
-namespace OazaBot.Infrastructure;
+using OazaBot.Infrastructure;
+
+namespace OazaBot.Features.BookClub;
 
 public enum ClubPhase
 {

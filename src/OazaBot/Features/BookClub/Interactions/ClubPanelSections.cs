@@ -1,4 +1,4 @@
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Features.BookClub.Interactions;
 
 // Group operations by what the organizer is trying to accomplish, not implementation details.
 public static class ClubPanelSections

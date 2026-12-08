@@ -4,6 +4,7 @@ using Discord.WebSocket;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.DiscordTransport.Components;
 using OazaBot.Features.Library.Interactions;
+using OazaBot.Features.BookClub.Interactions;
 namespace OazaBot.Infrastructure;
 
 // Every action is checked against the current guild, user and permissions.

@@ -1,8 +1,9 @@
 using Discord;
 using Discord.WebSocket;
 using System.Net;
+using OazaBot.Infrastructure;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Features.BookClub.Publication;
 
 public sealed record ArchiveCardReservation(ulong GuildId, ulong ChannelId, string EntryId, int Revision, string Token)
 {

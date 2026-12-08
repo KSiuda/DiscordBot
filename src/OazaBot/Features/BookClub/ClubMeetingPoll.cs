@@ -1,4 +1,6 @@
-namespace OazaBot.Infrastructure;
+using OazaBot.Infrastructure;
+
+namespace OazaBot.Features.BookClub;
 
 // A single poll belongs to the currently selected reading. Closed polls retain aggregates only.
 public sealed record ClubMeetingPoll(string Id, int BookId, DateTimeOffset[] Options, Dictionary<ulong, int[]> Votes,

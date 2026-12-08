@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using OazaBot.Infrastructure.Persistence;
+using OazaBot.Features.BookClub;
 namespace OazaBot.Infrastructure;
 
 public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int ArchiveMinutes = 1440, string Welcome = "");
