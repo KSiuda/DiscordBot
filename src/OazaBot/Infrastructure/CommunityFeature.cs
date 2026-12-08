@@ -807,6 +807,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                         using var lease = operations?.TryEnter(reminder.Owner);
                         if (operations is not null && lease is null || ledger?.HasPending(settings.GuildId, reminder.Owner, store) == true || !store.ReminderCurrent(reminder))
                             return;
+                        bool reservationStarted = false;
                         try
                         {
                             var currentPolicy = store.ReadAccess();
@@ -832,50 +833,54 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                                     return;
                                 }
                             }
-                            if (reminder.Channel == 0)
+                            // Resolve the destination before consuming the occurrence.
+                            SocketTextChannel? channel = null;
+                            if (reminder.Channel != 0)
                             {
-                                var deliveryId = await store.ChangeAsync(d => { if (!d.Reminders.Contains(reminder)) return 0; var id = d.NextId++; d.ReminderDeliveries.Add(new ReminderDelivery(id, reminder.Owner, reminder.Text, now.AddDays(7), sessionId)); return id; });
-                                if (deliveryId == 0)
-                                    return;
-                                try
-                                {
-                                    var buttons = new ComponentBuilder()
-                                        .WithButton("Wykonane", $"remdm:{settings.GuildId}:{deliveryId}:done", ButtonStyle.Success);
-                                    if (sessionId is null)
-                                        buttons.WithButton("Odłóż o 15 min", $"remdm:{settings.GuildId}:{deliveryId}:15", ButtonStyle.Secondary)
+                                channel = client.GetChannel(reminder.Channel) as SocketTextChannel;
+                                if (channel is null || channel.Guild.Id != settings.GuildId)
+                                    throw new InvalidOperationException("Channel unavailable.");
+                            }
+
+                            // Commit the schedule advance and DM action together before sending.
+                            // After this boundary, never retry this occurrence automatically.
+                            reservationStarted = true;
+                            var reservation = await store.ChangeAsync(d => CommunityRules.ReserveReminder(d, reminder, now, sessionId), token);
+                            if (reservation is null)
+                                return;
+
+                            if (channel is null)
+                            {
+                                var deliveryId = reservation.DeliveryId;
+                                var buttons = new ComponentBuilder()
+                                    .WithButton("Wykonane", $"remdm:{settings.GuildId}:{deliveryId}:done", ButtonStyle.Success);
+                                if (sessionId is null)
+                                    buttons.WithButton("Odłóż o 15 min", $"remdm:{settings.GuildId}:{deliveryId}:15", ButtonStyle.Secondary)
                                         .WithButton("Odłóż o godzinę", $"remdm:{settings.GuildId}:{deliveryId}:60", ButtonStyle.Secondary)
                                         .WithButton("Odłóż o dobę", $"remdm:{settings.GuildId}:{deliveryId}:1440", ButtonStyle.Secondary);
-                                    if (!store.ReminderCurrent(reminder))
-                                    {
-                                        await store.ChangeAsync(d => d.ReminderDeliveries.RemoveAll(x => x.Id == deliveryId));
-                                        return;
-                                    }
-                                    await user.SendMessageAsync($"🔔 Przypomnienie ({guild.Name}): {reminder.Text}", components: buttons.Build(), allowedMentions: AllowedMentions.None);
-                                }
-                                catch { await store.ChangeAsync(d => d.ReminderDeliveries.RemoveAll(x => x.Id == deliveryId)); throw; }
+
+                                await user.SendMessageAsync($"🔔 Przypomnienie ({guild.Name}): {reminder.Text}", components: buttons.Build(), allowedMentions: AllowedMentions.None);
                             }
                             else
                             {
-                                if (client.GetChannel(reminder.Channel) is not SocketTextChannel ch || ch.Guild.Id != settings.GuildId)
-                                    throw new InvalidOperationException("Channel unavailable.");
-                                await ch.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}", allowedMentions: AllowedMentions.None);
+                                await channel.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}", allowedMentions: AllowedMentions.None);
                             }
-                            await store.ChangeAsync(d =>
-                            {
-                                var i = d.Reminders.FindIndex(r => r.Id == reminder.Id);
-                                if (i < 0 || d.Reminders[i] != reminder)
-                                    return false;
-                                var next = CommunityRules.NextReminder(reminder, now);
-                                if (next is null)
-                                    d.Reminders.RemoveAt(i);
-                                else
-                                    d.Reminders[i] = next;
-                                return true;
-                            });
+                        }
+                        catch (OperationCanceledException) when (token.IsCancellationRequested)
+                        {
+                            throw;
                         }
                         catch (Exception ex)
                         {
-                            logger.LogWarning(ex, "Reminder {Id} delivery failed", reminder.Id);
+                            if (reservationStarted)
+                            {
+                                // A send may already have reached Discord. Preserve the DM action
+                                // and committed schedule; retrying could deliver a duplicate.
+                                logger.LogWarning(ex, "Reminder {Id} reservation or send did not complete normally; no explicit retry", reminder.Id);
+                                return;
+                            }
+
+                            logger.LogWarning(ex, "Reminder {Id} preparation failed", reminder.Id);
                             await store.ChangeAsync(d =>
                             {
                                 var i = d.Reminders.FindIndex(r => r.Id == reminder.Id);
