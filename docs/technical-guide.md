@@ -45,7 +45,7 @@ MonsterASP: witryna ASP.NET Core .NET 10, AlwaysRunning, połączenie WSS do gat
 - ConnectionStrings__OazaBot — połączenie do PostgreSQL, z zabezpieczeniem TLS odpowiednim dla hostingu.
 - Storage__ImportLegacyJson oraz Storage__LegacyGuildId — tylko przy kontrolowanej migracji danych starego serwera, po udanej migracji usuń flagę.
 - Storage__BackupPath — prywatny katalog kopii, niezależne kopie poza hostem.
-- Storage__ErasureLedgerPath oraz Storage__ErasureLedgerVerified — patrz procedura prywatności; nie włączaj w ciemno.
+- Storage__ErasureLedgerPath, Storage__ErasureLedgerVerified, Storage__ErasureCheckpointPath i Storage__ErasureLedgerId — patrz procedura prywatności i [instrukcja inicjalizacji rejestru](https://github.com/KSiuda/OazaBot/blob/main/docs/erasure-ledger-integrity.md); nie włączaj w ciemno.
 - Books__GoogleApiKey — opcjonalny klucz katalogu.
 - Dashboard__PasswordHash — SHA-256 silnego, losowego hasła operatora, odrębnego od innych sekretów.
 - Monitoring__Key — odrębny sekret dostępu do metryk, przekazywany nagłówkiem X-Monitoring-Key.
@@ -84,7 +84,7 @@ Przed migracją zatrzymaj poprzednią instancję, wykonaj prywatne kopie, sprawd
 
 W PostgreSQL logiczna kopia obejmuje stan społeczności i wiersze biblioteczek oraz liczniki właścicieli w spójnej transakcji. Zalecane są również natywne kopie/PITR i szyfrowane kopie poza hostem. JSON wymaga kopii obu plików. Backup zawiera dane osobowe: ogranicz dostęp.
 
-Odtwarzaj wyłącznie do pustego, odizolowanego zakresu PostgreSQL, przy zatrzymanym bocie. Ustaw Storage__RestoreGuildId, ConnectionStrings__OazaBot i Storage__ErasureLedgerPath na nienaruszony niezależny rejestr usunięć. Użyj:
+Odtwarzaj wyłącznie do pustego, odizolowanego zakresu PostgreSQL, przy zatrzymanym bocie. Ustaw Storage__RestoreGuildId, ConnectionStrings__OazaBot oraz Storage__ErasureLedgerPath, Storage__ErasureCheckpointPath i Storage__ErasureLedgerId zgodne z aktualnym zweryfikowanym rejestrem produkcyjnym. Odtwarzanie bez aktualnego checkpointu jest blokowane. Użyj:
 
 ```bash
 dotnet OazaBot.dll --restore-backup /private/path/backup.json
@@ -94,7 +94,7 @@ Program odtwarzania nie uruchamia Discorda. Rejestr musi oczyścić starszą kop
 
 ## Prywatność i rejestr usunięć
 
-/prywatnosc i /moje-dane są dostępne niezależnie od ról. Usuwanie selektywne i pełne działa dopiero po zweryfikowanej konfiguracji rejestru. Przed Storage__ErasureLedgerVerified=true upewnij się, że absolutna ścieżka Storage__ErasureLedgerPath jest prywatna, trwała przy deployu, zapisywalna i zabezpieczona ACL; wykonaj niezależną kopię oraz test zapisu, replay i odtworzenia na izolowanym środowisku.
+/prywatnosc i /moje-dane są dostępne niezależnie od ról. Usuwanie selektywne i pełne działa dopiero po zweryfikowanej konfiguracji rejestru. Ustaw razem ścieżkę rejestru, ścieżkę niezależnego checkpointu i identyfikator. Dla nowej instalacji bez historii rzeczywistych usunięć zainicjalizuj rejestr raz poleceniem `dotnet OazaBot.dll --initialize-erasure-ledger` według instrukcji. Nie wykonuj inicjalizacji ponownie po utracie rejestru. Przed Storage__ErasureLedgerVerified=true upewnij się, że absolutna ścieżka Storage__ErasureLedgerPath jest prywatna, trwała przy deployu, zapisywalna i zabezpieczona ACL; wykonaj niezależną kopię oraz test zapisu, replay i odtworzenia na izolowanym środowisku.
 
 Wyłączenie bramki nowych usunięć nie zwalnia z odtwarzania istniejących intencji. Nie przenoś ani nie kasuj rejestru. Zawiera minimalne ID operacji, serwera i użytkownika, kategorie oraz datę. Nie ma automatycznego skracania retencji bez określenia wieku wszystkich odtwarzalnych kopii.
 

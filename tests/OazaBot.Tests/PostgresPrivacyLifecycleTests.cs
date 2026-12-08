@@ -75,7 +75,8 @@ public sealed class PostgresPrivacyLifecycleTests
             Assert.Contains(old.Community.Books, b => b.Owner == owner && b.Title == "PRIVATE_BOOK");
 
             var ledgerPath = Path.Combine(root, "ledger");
-            var ledger = new ErasureLedger(ledgerPath);
+            var fixture = new TestErasureLedger(ledgerPath);
+            var ledger = fixture.Open();
             var gate = new PersonalOperationGate();
             var service = new PersonalErasureService(guild, store, gate, ledger, _ => { });
             // Self-service runs inside one admitted Discord interaction; the operator call below has none.
@@ -96,7 +97,7 @@ public sealed class PostgresPrivacyLifecycleTests
             Assert.Equal("OTHER_READER", await library.ReadAsync(otherOwner, d => d.Books.Single().Title));
             Assert.Equal("OTHER_GUILD", await otherLibrary.ReadAsync(owner, d => d.Books.Single().Title));
             Assert.Equal("OTHER_GUILD_PROFILE", otherStore.ReadProfile(owner).Bio);
-            var restartedLedger = new ErasureLedger(ledgerPath);
+            var restartedLedger = fixture.Open();
             Assert.False(restartedLedger.HasPending(guild, owner, reopened));
             var sanitized = restartedLedger.SanitizeBackup(old);
             Assert.DoesNotContain(sanitized.Community.Books, b => b.Owner == owner);

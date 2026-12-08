@@ -12,7 +12,7 @@ Nie wykonuj testów usuwania na danych rzeczywistych czytelników. Nie używaj p
 
 ## 2. Rejestr i kopie
 
-Przed włączeniem Storage__ErasureLedgerVerified=true sprawdź, czy Storage__ErasureLedgerPath wskazuje istniejący prywatny trwały katalog poza katalogiem aplikacji i zachowywany podczas deployu. Zachowaj niezależną zabezpieczoną kopię rejestru. Wykonaj zapis, restart, replay i odtworzenie w izolowanym środowisku z danymi syntetycznymi. Nie zastępuj uszkodzonego lub brakującego rejestru pustym katalogiem. Nie włączaj funkcji wyłącznie w celu uzyskania znaczka.
+Przed włączeniem Storage__ErasureLedgerVerified=true sprawdź, czy Storage__ErasureLedgerPath wskazuje istniejący prywatny trwały katalog poza katalogiem aplikacji i zachowywany podczas deployu. Ustaw również Storage__ErasureCheckpointPath i Storage__ErasureLedgerId; na nowej instalacji użyj jawnej inicjalizacji zgodnie z docs/erasure-ledger-integrity.md. Zachowaj niezależną zabezpieczoną kopię rejestru i aktualny checkpoint. Wykonaj zapis, restart, replay i odtworzenie w izolowanym środowisku z danymi syntetycznymi. Nie zastępuj uszkodzonego lub brakującego rejestru pustym katalogiem. Nie włączaj funkcji wyłącznie w celu uzyskania znaczka.
 
 ## 3. Scenariusz Discord (nowy pusty serwer testowy)
 

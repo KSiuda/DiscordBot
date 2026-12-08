@@ -1,50 +1,90 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
+
 namespace OazaBot.Infrastructure;
 
 // Independent write-ahead intents survive logical/native database restoration.
-// Single operator process; the private directory must be protected and backed up independently.
 public sealed record ErasureIntent(Guid Id, ulong Guild, ulong Owner, PersonalDataCategories Categories, DateTimeOffset At);
+
 public sealed class ErasureLedger
 {
-    private readonly string? _directory;
-    private readonly ConcurrentDictionary<Guid, ErasureIntent> _intents = new();
+    private readonly VerifiedErasureLedger? _verified;
     private readonly ConcurrentDictionary<(ulong Guild, ulong Owner), DateTimeOffset> _latest = new();
     private readonly object _writeGate = new();
     private readonly bool _allowNewIntents;
-    public bool Enabled => _directory is not null && _allowNewIntents;
-    public ErasureLedger(string? directory, bool allowNewIntents = true)
+
+    public ErasureLedger(VerifiedErasureLedger? verified, bool allowNewIntents = true)
     {
-        _directory = directory;
+        _verified = verified;
         _allowNewIntents = allowNewIntents;
-        if (directory is null)
-            return;
-        Directory.CreateDirectory(directory);
-        foreach (var path in Directory.EnumerateFiles(directory, "erase-*.json"))
+        if (verified is not null)
         {
-            var intent = JsonSerializer.Deserialize<ErasureIntent>(File.ReadAllText(path)) ?? throw new InvalidDataException("Invalid erasure ledger.");
-            PersonalDataRules.Validate(intent.Owner, intent.Categories);
-            if (intent.Id == Guid.Empty || intent.Guild == 0 || intent.At == default || Path.GetFileName(path) != $"erase-{intent.Id:N}.json" || !_intents.TryAdd(intent.Id, intent))
-                throw new InvalidDataException("Invalid erasure ledger record.");
-            Index(intent);
+            foreach (var intent in verified.ReadIntents())
+                Index(intent);
         }
     }
-    private void Index(ErasureIntent intent) => _latest.AddOrUpdate((intent.Guild, intent.Owner), intent.At, (_, old) => old > intent.At ? old : intent.At);
-    public static ErasureLedger FromConfiguration(string root, string? configured, bool verified = false)
+
+    public bool Enabled => _allowNewIntents && _verified is { IsHealthy: true };
+
+    public static ErasureLedger Initialize(string root, string? directory, string? checkpointPath, string? ledgerId)
     {
-        var privateRoot = PrivateStoragePaths.ExistingPrivateRoot(root);
-        var path = string.IsNullOrWhiteSpace(configured) ? privateRoot is null ? null : Path.Combine(privateRoot, "erasures") : configured;
-        // Explicit operator attestation and directory are required before accepting new requests.
-        // Existing intents are loaded and replayed even with the rollout switch off.
-        return new ErasureLedger(path is null ? null : PrivateStoragePaths.BackupDirectory(root, path), verified && !string.IsNullOrWhiteSpace(configured));
+        var paths = ResolvePaths(root, directory, checkpointPath, ledgerId);
+        return new ErasureLedger(VerifiedErasureLedger.InitializeEmpty(paths.Directory, paths.Checkpoint, paths.Id), false);
     }
-    public ErasureIntent[] ForGuild(ulong guild) => _intents.Values.Where(x => x.Guild == guild).OrderBy(x => x.At).ThenBy(x => x.Id).ToArray();
-    public bool HasPending(ulong guild, ulong owner, CommunityStore store) => _latest.GetValueOrDefault((guild, owner)) > store.PersonalCutoff(owner);
+
+    public static ErasureLedger OpenVerified(string root, string? directory, string? checkpointPath, string? ledgerId, bool allowNewIntents = false)
+    {
+        var paths = ResolvePaths(root, directory, checkpointPath, ledgerId);
+        return new ErasureLedger(VerifiedErasureLedger.Open(paths.Directory, paths.Checkpoint, paths.Id), allowNewIntents);
+    }
+
+    public static ErasureLedger FromConfiguration(string root, string? configured, bool verified = false, string? checkpointPath = null, string? ledgerId = null)
+    {
+        if (!verified && configured is null && checkpointPath is null && ledgerId is null)
+            return new ErasureLedger(null);
+
+        return OpenVerified(root, configured, checkpointPath, ledgerId, verified);
+    }
+
+    private static (string Directory, string Checkpoint, Guid Id) ResolvePaths(string root, string? directory, string? checkpointPath, string? ledgerId)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(checkpointPath) ||
+            !Guid.TryParse(ledgerId, out var identity) || identity == Guid.Empty ||
+            !Path.IsPathFullyQualified(checkpointPath))
+        {
+            throw new InvalidOperationException("Set Storage__ErasureLedgerPath, Storage__ErasureCheckpointPath and Storage__ErasureLedgerId explicitly.");
+        }
+
+        var ledgerDirectory = PrivateStoragePaths.BackupDirectory(root, directory)
+            ?? throw new InvalidOperationException("A private ledger directory is required.");
+        var checkpointDirectory = Path.GetDirectoryName(checkpointPath)
+            ?? throw new InvalidOperationException("A private checkpoint directory is required.");
+        if (PrivateStoragePaths.BackupDirectory(root, checkpointDirectory) is null)
+            throw new InvalidOperationException("A private checkpoint directory is required.");
+
+        return (ledgerDirectory, checkpointPath, identity);
+    }
+
+    private void Index(ErasureIntent intent) => _latest.AddOrUpdate((intent.Guild, intent.Owner), intent.At, (_, old) => old > intent.At ? old : intent.At);
+
+    public ErasureIntent[] ForGuild(ulong guild)
+    {
+        var intents = _verified?.ReadIntents() ?? [];
+        return intents.Where(x => x.Guild == guild).OrderBy(x => x.At).ThenBy(x => x.Id).ToArray();
+    }
+
+    public bool HasPending(ulong guild, ulong owner, CommunityStore store)
+    {
+        if (_verified is not null && !_verified.IsHealthy)
+            return true;
+        return _latest.GetValueOrDefault((guild, owner)) > store.PersonalCutoff(owner);
+    }
+
     public ErasureIntent Record(ulong guild, ulong owner, PersonalDataCategories categories, DateTimeOffset after = default)
     {
         PersonalDataRules.Validate(owner, categories);
-        if (!Enabled || _directory is null || guild == 0)
+        if (!Enabled || _verified is null || guild == 0)
             throw new InvalidOperationException("Rejestr usunięć jest niedostępny.");
+
         lock (_writeGate)
         {
             var now = DateTimeOffset.UtcNow;
@@ -53,27 +93,14 @@ public sealed class ErasureLedger
                 last = after;
             if (now <= last)
                 now = last.AddTicks(1);
+
             var intent = new ErasureIntent(Guid.NewGuid(), guild, owner, categories, now);
-            var path = Path.Combine(_directory, $"erase-{intent.Id:N}.json");
-            var temp = path + ".tmp";
-            try
-            {
-                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-                if (!OperatingSystem.IsWindows())
-                    options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-                using (var stream = new FileStream(temp, options))
-                {
-                    JsonSerializer.Serialize(stream, intent);
-                    stream.Flush(true);
-                }
-                File.Move(temp, path);
-                _intents[intent.Id] = intent;
-                Index(intent);
-                return intent;
-            }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            _verified.Append(intent);
+            Index(intent);
+            return intent;
         }
     }
+
     public CommunityBackup SanitizeBackup(CommunityBackup backup)
     {
         var data = backup.Community.Snapshot();
@@ -90,6 +117,7 @@ public sealed class ErasureLedger
         };
     }
 }
+
 public sealed class PersonalErasureService(ulong guild, CommunityStore store, PersonalOperationGate gate, ErasureLedger ledger, Action<ulong> invalidate)
 {
     public bool Enabled => ledger.Enabled;
