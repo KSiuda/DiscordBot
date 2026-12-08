@@ -3,6 +3,7 @@ using Discord.Net;
 using Discord.WebSocket;
 using OazaBot.Infrastructure;
 namespace OazaBot.Features.AutoThreads;
+
 public sealed class AutoThreadFeature(ChannelStore store, CommunityStore community, BotSettings settings, ILogger<AutoThreadFeature> logger)
 {
     public bool ShouldHandle(SocketMessage message) =>
@@ -12,10 +13,12 @@ public sealed class AutoThreadFeature(ChannelStore store, CommunityStore communi
         channel.Guild.Id == settings.GuildId && store.Contains(channel.Id);
     public async Task HandleAsync(SocketMessage message)
     {
-        if (!ShouldHandle(message) || message.Channel is not SocketTextChannel channel) return;
+        if (!ShouldHandle(message) || message.Channel is not SocketTextChannel channel)
+            return;
         try
         {
-            if (channel.Guild.GetThreadChannel(message.Id) is not null) return;
+            if (channel.Guild.GetThreadChannel(message.Id) is not null)
+                return;
             var config = community.Read(d => d.Threads.GetValueOrDefault(channel.Id) ?? new ThreadSettings());
             var name = CommunityRules.ThreadName(config.Template, message.Author.Username, channel.Name);
             var thread = await channel.CreateThreadAsync(name,
