@@ -94,10 +94,11 @@ public sealed partial class PanelFeature
         var thread = user.Guild.GetThreadChannel(link.ThreadId);
         var ownerId = thread is null ? 0UL : ((IThreadChannel)thread).OwnerId;
         var owner = ownerId == 0 ? null : user.Guild.GetUser(ownerId);
-        var label = DiscordText.Safe(DiscordText.Clip(thread?.Name ?? ServerIntegrationRules.Definition(link.Slot).Label, 80));
-        var author = owner is null ? "autor niedostępny" : DiscordText.Safe(DiscordText.Clip(owner.DisplayName, 48));
+        var label = DiscordText.Safe(DiscordText.Clip(thread?.Name ?? ServerIntegrationRules.Definition(link.Slot).Label, 56));
+        var author = owner is null ? "autor niedostępny" : DiscordText.Safe(DiscordText.Clip(owner.DisplayName, 32));
         var time = DateTimeOffset.FromUnixTimeMilliseconds((long)(link.ThreadId >> 22) + 1420070400000L);
-        return $"[{label}]({link.Url}) • {author} • <t:{time.ToUnixTimeSeconds()}:d>";
+        var forum = DiscordText.Safe(DiscordText.Clip(thread?.ParentChannel?.Name ?? ServerIntegrationRules.Definition(link.Slot).Label, 24));
+        return $"[{label}]({link.Url}) • {forum} • {author} • <t:{time.ToUnixTimeSeconds()}:d>";
     }
 
     private async Task SearchDiscussionsAsync(SocketModal modal, SocketGuildUser user, string query, string creator)
@@ -124,7 +125,7 @@ public sealed partial class PanelFeature
         }
 
         var matches = ConnectedContentRules.Search(settings, user.Guild.Id, query, Visible);
-        const int limit = 8;
+        const int limit = 5;
         var body = matches.Length == 0 ? "Nie znaleziono dostępnych, jawnie powiązanych dyskusji." :
             string.Join("\n\n", matches.Take(limit).Select(link =>
                 "**" + DiscordText.Safe(DiscordText.Clip(link.Book.Title, 100)) + "** — " +
