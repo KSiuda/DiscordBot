@@ -229,7 +229,7 @@ public sealed partial class SocialFeature
         if (Can(u, d.Access, Feature.CommunityStatistics))
         {
             var owners = VisibleStatsOwners(u);
-            var totals = owners.Count >= 5 ? await SharedTotals(owners, start, end) : new ReadingTotals(0, 0, 0);
+            var totals = owners.Count >= 5 ? await _readingTotals.GetAsync(owners, start, end) : new ReadingTotals(0, 0, 0);
             if (!VisibleStatsOwners(u).SetEquals(owners) || !Can(u, store.ReadAccess(), Feature.CommunityStatistics) || !store.ReadIntegrations().Club.ReadingChronicle)
                 throw new ArgumentException("Zgody lub konfiguracja się zmieniły.");
             if (totals.Readers >= 5)
