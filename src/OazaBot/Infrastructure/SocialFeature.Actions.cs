@@ -50,8 +50,7 @@ public sealed partial class SocialFeature
                     await c.RespondWithModalAsync(Modal(u, "reader", "Wybierz czytelnika").AddSelectMenu("Czytelnik", "user", type: ComponentType.UserSelect).Build());
                     return;
                 case "pickbook" when a[1] == "buddy":
-                    FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)u);
-                    await c.RespondWithModalAsync(Modal(u, "buddycreate." + Num(v), "Publiczna wspólna lektura").AddSelectMenu("Kanał dyskusji", "channel", type: ComponentType.ChannelSelect, channelTypes: [ChannelType.Text]).Build());
+                    await _buddyRead.OpenCreateFormAsync(c, u, v);
                     return;
                 case "watch":
                     await _literaryContests.OpenWatchFormAsync(c, u);
@@ -192,43 +191,26 @@ public sealed partial class SocialFeature
                     await Show(c, "Prywatność", "Usuwanie danych przeniesiono do /prywatnosc.", Back(u, "profile").WithButton("Moje dane", $"privacy:{u.Id}:home"));
                     break;
                 case "buddypage":
-                    await Buddies(c, u, Num(a[1]));
+                    await _buddyRead.Buddies(c, u, Num(a[1]));
                     break;
                 case "buddycreate":
-                    await PickBook(c, u, "buddy", 0, 0, 0);
+                    await _bookPicker.PickBook(c, u, "buddy", 0, 0, 0);
                     break;
                 case "buddyselect":
-                    await BuddyDetail(c, u, Num(v));
+                    await _buddyRead.BuddyDetail(c, u, Num(v));
                     break;
                 case "buddyjoin":
                 case "buddyleave":
-                    {
-                        int id = Num(a[1]);
-                        var g = store.ReadSocial(d => SocialRules.Buddy(d.Social, id));
-                        Channel(u, g.Channel);
-                        await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.BuddyRead, (IGuildUser)u); if (a[0] == "buddyjoin") SocialRules.JoinBuddy(d.Social, id, u.Id); else d.Social.BuddyMembers.RemoveAll(x => x.Group == id && x.User == u.Id); return true; });
-                        await BuddyDetail(c, u, id);
-                        break;
-                    }
+                    await _buddyRead.SetMembershipAsync(c, u, Num(a[1]), a[0] == "buddyjoin");
+                    break;
                 case "buddyprogress":
-                    {
-                        int id = Num(a[1]);
-                        Channel(u, store.ReadSocial(d => SocialRules.Buddy(d.Social, id)).Channel);
-                        var b = Back(u, "buddy");
-                        Select(b, u, "progressvalue." + id, "Postęp", Enumerable.Range(0, 21).Select(n => ($"{n * 5}%", (n * 5).ToString(), (string?)null)));
-                        await Show(c, "Postęp lektury", "Wybierz procent ukończenia. Pozostali uczestnicy zobaczą tę wartość.", b);
-                        break;
-                    }
+                    await _buddyRead.OpenProgressAsync(c, u, Num(a[1]));
+                    break;
                 case "progressvalue":
-                    {
-                        int id = Num(a[1]);
-                        Channel(u, store.ReadSocial(d => SocialRules.Buddy(d.Social, id)).Channel);
-                        await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.BuddyRead, (IGuildUser)u); SocialRules.SetProgress(d.Social, id, u.Id, Num(v)); return true; });
-                        await BuddyDetail(c, u, id);
-                        break;
-                    }
+                    await _buddyRead.SetProgressAsync(c, u, Num(a[1]), v);
+                    break;
                 case "buddythread":
-                    await CreateThread(c, u, Num(a[1]));
+                    await _buddyRead.CreateThread(c, u, Num(a[1]));
                     break;
                 case "boardtemplates":
                     await _bingo.BingoTemplates(c, u);
@@ -249,10 +231,10 @@ public sealed partial class SocialFeature
                     await _bingo.BoardDetail(c, u, Num(a[1]));
                     break;
                 case "cell":
-                    await PickBook(c, u, "bingo", Num(a[1]), Num(v), 0);
+                    await _bookPicker.PickBook(c, u, "bingo", Num(a[1]), Num(v), 0);
                     break;
                 case "pick":
-                    await PickBook(c, u, a[1], Num(a[2]), Num(a[3]), Num(a[4]));
+                    await _bookPicker.PickBook(c, u, a[1], Num(a[2]), Num(a[3]), Num(a[4]));
                     break;
                 case "pickbook":
                     {
@@ -472,14 +454,8 @@ public sealed partial class SocialFeature
                     await _literaryContests.ConfigureContestWatch(m, u, UserId(Get("channel")), Get("filter"));
                     break;
                 case "buddycreate":
-                    {
-                        FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)u);
-                        var book = await library.GetAsync(u.Id, Num(a[1])) ?? throw new ArgumentException("Książka nie istnieje.");
-                        var ch = Channel(u, UserId(Get("channel")), true);
-                        var id = await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.Library, (IGuildUser)u); FeatureAccessService.Require(d.Access, Feature.BuddyRead, (IGuildUser)u); Channel(u, ch.Id, true); return SocialRules.CreateBuddy(d, u.Id, book, ch.Id); });
-                        await BuddyDetail(m, u, id);
-                        break;
-                    }
+                    await _buddyRead.CreateAsync(m, u, a[1], Get("channel"));
+                    break;
                 case "sessioncreate":
                     await SaveSession(m, u, Get("title"), Get("start"));
                     break;

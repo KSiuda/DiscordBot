@@ -4,6 +4,8 @@ using System.Globalization;
 using OazaBot.DiscordTransport.Components;
 using OazaBot.Features.LiteraryContests.Interactions;
 using OazaBot.Features.Bingo.Interactions;
+using OazaBot.Features.BuddyRead.Interactions;
+using OazaBot.Features.Library.Interactions;
 using OazaBot.Features.Challenges.Interactions;
 using OazaBot.Features.Library;
 using OazaBot.DiscordTransport.Interactions;
@@ -22,6 +24,8 @@ public sealed partial class SocialFeature
     private readonly LibraryRepository library;
     private readonly ContestCatalog contests;
     private readonly ILogger<SocialFeature> logger;
+    private readonly BuddyReadPanel _buddyRead;
+    private readonly LibraryBookPicker _bookPicker;
     private readonly BingoPanel _bingo;
     private readonly LiteraryContestPanel _literaryContests;
     private readonly ReaderProfilePanel _readerProfiles;
@@ -38,6 +42,8 @@ public sealed partial class SocialFeature
         this.contests = contests;
         this.logger = logger;
         _readingTotals = new(library);
+        _buddyRead = new(store, library);
+        _bookPicker = new(store, library);
         _bingo = new(store, graphics);
         _literaryContests = new(store, contests);
         _readerProfiles = new(store, library);
@@ -116,7 +122,7 @@ public sealed partial class SocialFeature
                 await _readerProfiles.Profile(i, u);
                 break;
             case "buddy":
-                await Buddies(i, u, 0);
+                await _buddyRead.Buddies(i, u, 0);
                 break;
             case "bingo":
                 await _bingo.Boards(i, u, 0);
