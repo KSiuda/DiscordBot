@@ -2,8 +2,9 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Discord;
 using Discord.WebSocket;
+using OazaBot.Infrastructure;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.DiscordTransport.Interactions;
 
 // Admission is nonblocking: never place an unacknowledged Discord interaction in a long queue.
 public sealed class InteractionDispatcher(ILogger<InteractionDispatcher> logger)

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.DiscordTransport.Interactions;
 
 public sealed class InteractionDispatcherTests
 {

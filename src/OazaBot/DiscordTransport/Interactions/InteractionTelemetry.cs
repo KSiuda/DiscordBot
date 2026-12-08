@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Runtime.CompilerServices;
 using Discord.WebSocket;
-namespace OazaBot.Infrastructure;
+namespace OazaBot.DiscordTransport.Interactions;
 
 public static class InteractionTelemetry
 {

@@ -1,6 +1,8 @@
 using Discord;
 using System.Globalization;
 using Discord.WebSocket;
+using OazaBot.DiscordTransport.Interactions;
+using OazaBot.DiscordTransport.Components;
 namespace OazaBot.Infrastructure;
 
 // Every action is checked against the current guild, user and permissions.

@@ -1,6 +1,6 @@
 using Discord;
-using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.DiscordTransport.Components;
 
 public sealed class PanelRowsTests
 {

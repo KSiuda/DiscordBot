@@ -1,5 +1,5 @@
 using Discord;
-namespace OazaBot.Infrastructure;
+namespace OazaBot.DiscordTransport.Components;
 
 // Discord.Net appends missing rows instead of padding to the requested index.
 // Reserve all five positions before composing a panel and remove empty rows in one pass.
