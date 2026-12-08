@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using OazaBot.Hosting;
 using OazaBot.Infrastructure;
 using OazaBot.DiscordTransport.Interactions;
+using OazaBot.Infrastructure.Backups;
 
 namespace OazaBot.Web.Operator;
 
