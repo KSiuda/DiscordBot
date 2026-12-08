@@ -4,6 +4,7 @@ using OazaBot.Features.ReaderProfiles;
 using OazaBot.Features.ReadingEvents;
 using static OazaBot.DiscordTransport.Components.DiscordText;
 using static OazaBot.DiscordTransport.Components.SocialPanelUi;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionAccess;
 namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature
@@ -29,7 +30,7 @@ public sealed partial class SocialFeature
             {
                 case "cardedit":
                     {
-                        if (!CanEditCard(u))
+                        if (!_readerProfiles.CanEditCard(u))
                             throw new ArgumentException("Wizytówki są wyłączone.");
                         var p = store.ReadProfile(u.Id);
                         await c.RespondWithModalAsync(Modal(u, "cardedit", "Wizytówka (widoczność jak profil)")
@@ -92,7 +93,7 @@ public sealed partial class SocialFeature
             switch (a[0])
             {
                 case "privacysettings":
-                    await ProfileSettings(c, u);
+                    await _readerProfiles.ProfileSettings(c, u);
                     break;
                 case "home":
                 case "tools":
@@ -135,11 +136,11 @@ public sealed partial class SocialFeature
                             });
                             return true;
                         });
-                        await ProfileSettings(c, u);
+                        await _readerProfiles.ProfileSettings(c, u);
                         break;
                     }
                 case "readerpage":
-                    await Reader(c, u, UserId(a[1]), Num(a[2]));
+                    await _readerProfiles.Reader(c, u, UserId(a[1]), Num(a[2]));
                     break;
                 case "common":
                     await _commonReadings.CommonReadings(c, u, Num(a[1]));
@@ -168,19 +169,19 @@ public sealed partial class SocialFeature
                         if (store.ReadIntegrations().Club.CommonReadingDiscovery && FeatureAccessService.Evaluate(store.ReadAccess(), Feature.ReaderProfile, (IGuildUser)u).Allowed)
                             await _commonReadings.CommonReadings(c, u, 0);
                         else
-                            await ProfileSettings(c, u);
+                            await _readerProfiles.ProfileSettings(c, u);
                         break;
                     }
                 case "directory":
-                    await ReaderDirectory(c, u, Num(a[1]));
+                    await _readerProfiles.ReaderDirectory(c, u, Num(a[1]));
                     break;
                 case "directoryread":
-                    await OpenDirectoryReader(c, u, UserId(v));
+                    await _readerProfiles.OpenDirectoryReader(c, u, UserId(v));
                     break;
                 case "directorypage":
-                    if (!DirectoryAvailable(u, UserId(a[1])))
+                    if (!_readerProfiles.DirectoryAvailable(u, UserId(a[1])))
                         throw new ArgumentException("Czytelnik niedostępny.");
-                    await Reader(c, u, UserId(a[1]), Num(a[2]), true);
+                    await _readerProfiles.Reader(c, u, UserId(a[1]), Num(a[2]), true);
                     break;
                 case "directoryconsent":
                     {
@@ -198,9 +199,9 @@ public sealed partial class SocialFeature
                             return true;
                         });
                         if (store.ReadIntegrations().Club.ReaderDirectory && FeatureAccessService.Evaluate(store.ReadAccess(), Feature.ReaderProfile, (IGuildUser)u).Allowed)
-                            await ReaderDirectory(c, u, 0);
+                            await _readerProfiles.ReaderDirectory(c, u, 0);
                         else
-                            await ProfileSettings(c, u);
+                            await _readerProfiles.ProfileSettings(c, u);
                         break;
                     }
                 case "erase":
@@ -343,7 +344,7 @@ public sealed partial class SocialFeature
                         if (store.ReadIntegrations().Club.ReadingTrends && FeatureAccessService.Evaluate(store.ReadAccess(), Feature.CommunityStatistics, (IGuildUser)u).Allowed)
                             await _readingTrends.ReadingTrendsMenu(c, u);
                         else
-                            await ProfileSettings(c, u);
+                            await _readerProfiles.ProfileSettings(c, u);
                         break;
                     }
                 case "events":
@@ -498,14 +499,14 @@ public sealed partial class SocialFeature
                         SocialRules.SetProfile(d.Social, u.Id, ReaderCardRules.Edit(SocialRules.Profile(d.Social, u.Id), Get("bio"), Get("interests"), Get("favorites")));
                         return true;
                     });
-                    await Profile(m, u);
+                    await _readerProfiles.Profile(m, u);
                     break;
                 case "bio":
                     await store.ChangeSocialAsync(d => { SocialRules.SetProfile(d.Social, u.Id, SocialRules.Profile(d.Social, u.Id) with { Bio = Get("bio") }); return true; });
-                    await Profile(m, u);
+                    await _readerProfiles.Profile(m, u);
                     break;
                 case "reader":
-                    await Reader(m, u, UserId(Get("user")), 0);
+                    await _readerProfiles.Reader(m, u, UserId(Get("user")), 0);
                     break;
                 case "watch":
                     await ConfigureContestWatch(m, u, UserId(Get("channel")), Get("filter"));

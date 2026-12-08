@@ -7,6 +7,7 @@ using OazaBot.Features.Challenges;
 using OazaBot.Features.ReadingEvents;
 using static OazaBot.DiscordTransport.Components.DiscordText;
 using static OazaBot.DiscordTransport.Components.SocialPanelUi;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionAccess;
 
 namespace OazaBot.Infrastructure;
 
