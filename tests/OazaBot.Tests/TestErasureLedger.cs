@@ -13,8 +13,14 @@ internal sealed class TestErasureLedger
         VerifiedErasureLedger.InitializeEmpty(directory, Checkpoint, Id);
     }
 
-    public Guid Id { get; }
-    public string Checkpoint { get; }
+    public Guid Id
+    {
+        get;
+    }
+    public string Checkpoint
+    {
+        get;
+    }
 
     public ErasureLedger Open(bool allowNewIntents = true) =>
         new(VerifiedErasureLedger.Open(_directory, Checkpoint, Id), allowNewIntents);

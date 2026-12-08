@@ -15,7 +15,7 @@ Treat OazaBot as a production service and a senior .NET engineering portfolio, n
 - Make ownership, transaction boundaries, cancellation, timeouts, failure behavior and external side effects explicit. Do not promise exactly-once delivery when the external API cannot provide it.
 - Validate authorization at the operation boundary, not just in menu visibility. Never log secrets or private reader content.
 - Add meaningful regression tests for new behavior and failure paths. A missing test dependency must not be reported as a successful scenario.
-- Keep formatting-only changes separate from behavior, schema and architectural changes. Preserve backward compatibility or document and test migrations and rollback constraints.
+- Keep formatting-only changes separate from behavior, schema and architectural changes. Preserve real production data and contracts; document and test necessary migrations and rollback constraints. Do not retain compatibility with disposable prototypes or synthetic test data without a concrete requirement.
 - Do not silently suppress warnings, weaken assertions, or disable security controls to obtain a green build.
 
 ## Delivery
