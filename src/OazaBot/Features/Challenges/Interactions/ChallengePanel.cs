@@ -116,4 +116,48 @@ internal sealed class ChallengePanel(CommunityStore store, LibraryRepository lib
         Choice(m, "Czas trwania od dzisiaj", "days", new[] { ("Tydzień", "7"), ("Miesiąc", "30"), ("Kwartał", "90"), ("Rok", "365") });
         await c.RespondWithModalAsync(m.Build());
     }
+    public async Task SetMembershipAsync(SocketInteraction c, SocketGuildUser u, int id, bool join)
+    {
+        await store.ChangeSocialAsync(d =>
+        {
+            FeatureAccessService.Require(d.Access, Feature.Challenges, (IGuildUser)u);
+            if (join)
+                SocialRules.JoinChallenge(d.Social, id, u.Id, Today);
+            else
+            {
+                var ch = SocialRules.Challenge(d.Social, id, u.Id);
+                if (!ch.Group)
+                    throw new ArgumentException("To prywatne wyzwanie.");
+                d.Social.ChallengeMembers.RemoveAll(x => x.Challenge == id && x.User == u.Id);
+            }
+            return true;
+        });
+        await ChallengeDetail(c, u, id);
+    }
+    public async Task SaveChallengeAsync(SocketModal m, SocketGuildUser u, Func<string, string> get)
+    {
+        int days = Num(get("days"));
+        if (days is not (7 or 30 or 90 or 365) || get("name").Length == 0)
+            throw new ArgumentException("Nieprawidłowe wyzwanie.");
+        var id = await store.ChangeSocialAsync(d => SocialRules.CreateChallenge(d, u.Id, get("name"), get("group") == "1", get("unit") == "pages", Num(get("target")), Today, Today.AddDays(days - 1)));
+        await ChallengeDetail(m, u, id);
+    }
+    public async Task CloseAsync(SocketGuildUser u, int id)
+    {
+        await store.ChangeSocialAsync(d =>
+        {
+            var c = SocialRules.Challenge(d.Social, id, u.Id);
+            if (c.Owner != u.Id && !(c.Group && Admin(u)))
+                throw new ArgumentException("Brak uprawnień.");
+            d.Social.Challenges[d.Social.Challenges.FindIndex(x => x.Id == id)] = c with
+            {
+                Closed = true,
+                ClosedOn = Today,
+                End = Today < c.End && Today >= c.Start ? Today : c.End
+            };
+            if (Admin(u))
+                CommunityStore.RecordAdmin(d, u.Id, "Zamknięcie challenge", id.ToString());
+            return true;
+        });
+    }
 }

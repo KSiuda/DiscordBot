@@ -28,4 +28,7 @@ internal static class SocialInteractionAccess
         }
         return ch;
     }
+    public static HashSet<ulong> VisibleStatsOwners(CommunityStore store, SocketGuildUser u) => store.ReadSocial(d => ReleaseAccessRules.StatisticsOwners(d.Social, id => u.Guild.GetUser(id) is { } member && !member.IsBot && Can(member, d.Access, Feature.CommunityStatistics) && Can(member, d.Access, Feature.Library)));
+    public static bool SessionChannels(SocketGuildUser u, ServerIntegrations s)
+        => s.Club.ReadingSessions && FeatureDependencies.Visible(u, IntegrationSlot.ReadingSessionAnnouncements, s.Get(IntegrationSlot.ReadingSessionAnnouncements)) && FeatureDependencies.Visible(u, IntegrationSlot.ReadingSessionChat, s.Get(IntegrationSlot.ReadingSessionChat));
 }

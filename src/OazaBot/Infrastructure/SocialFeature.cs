@@ -6,6 +6,7 @@ using OazaBot.Features.LiteraryContests.Interactions;
 using OazaBot.Features.Bingo.Interactions;
 using OazaBot.Features.BuddyRead.Interactions;
 using OazaBot.Features.NextRead.Interactions;
+using OazaBot.Features.ReadingEvents.Interactions;
 using OazaBot.Features.Library.Interactions;
 using OazaBot.Features.Challenges.Interactions;
 using OazaBot.Features.Library;
@@ -25,6 +26,9 @@ public sealed partial class SocialFeature
     private readonly LibraryRepository library;
     private readonly ContestCatalog contests;
     private readonly ILogger<SocialFeature> logger;
+    private readonly ReadingSessionPanel _readingSessions;
+    private readonly ReadingJournalPanel _readingJournal;
+    private readonly ReadingChroniclePanel _readingChronicle;
     private readonly NextReadPanel _nextRead;
     private readonly BuddyReadPanel _buddyRead;
     private readonly LibraryBookPicker _bookPicker;
@@ -44,10 +48,13 @@ public sealed partial class SocialFeature
         this.contests = contests;
         this.logger = logger;
         _readingTotals = new(library);
+        _readingSessions = new(store);
+        _readingJournal = new(store, library);
+        _readingChronicle = new(store, _readingTotals);
         _nextRead = new(store, library);
         _buddyRead = new(store, library);
         _bookPicker = new(store, library);
-        _bingo = new(store, graphics);
+        _bingo = new(store, graphics, library);
         _literaryContests = new(store, contests);
         _readerProfiles = new(store, library);
         _commonReadings = new(store, library);
@@ -219,7 +226,6 @@ public sealed partial class SocialFeature
         await Show(i, "📊 Statystyki Oazy", "Sumy pochodzą wyłącznie z biblioteczek osób, które dobrowolnie włączyły udział. Wyniki pokazujemy przy minimum 5 aktywnych czytelnikach. Bez rankingu osób. Wyniki mogą być opóźnione do 30 sekund.\nTwój udział: " + On(p.ShareStats), b);
     }
     public void InvalidateTotals() => _readingTotals.Invalidate();
-    private HashSet<ulong> VisibleStatsOwners(SocketGuildUser u) => store.ReadSocial(d => ReleaseAccessRules.StatisticsOwners(d.Social, id => u.Guild.GetUser(id) is { } member && !member.IsBot && Can(member, d.Access, Feature.CommunityStatistics) && Can(member, d.Access, Feature.Library)));
     private async Task Stats(SocketInteraction i, SocketGuildUser u, string period)
     {
         var today = Today;
@@ -232,9 +238,9 @@ public sealed partial class SocialFeature
             "lastyear" => (new DateOnly(today.Year - 1, 1, 1), new DateOnly(today.Year - 1, 12, 31)),
             _ => throw new ArgumentException("Nieznany okres.")
         };
-        var owners = VisibleStatsOwners(u);
+        var owners = VisibleStatsOwners(store, u);
         var totals = owners.Count >= 5 ? await _readingTotals.GetAsync(owners, start, end) : new ReadingTotals(0, 0, 0);
-        if (!VisibleStatsOwners(u).SetEquals(owners) || !Can(u, store.ReadAccess(), Feature.CommunityStatistics))
+        if (!VisibleStatsOwners(store, u).SetEquals(owners) || !Can(u, store.ReadAccess(), Feature.CommunityStatistics))
             throw new ArgumentException("Zgody się zmieniły. Odśwież panel.");
         await Show(i, "📊 Oaza • " + Day(start) + " – " + Day(end), totals.Readers < 5 ? "Za mało aktywnych uczestników, aby pokazać wyniki." : $"Uczestnicy z ukończonymi książkami: **{totals.Readers}**\nKsiążki: **{totals.Books}**\nStrony: **{totals.Pages}**", Back(u, "stats"));
     }
