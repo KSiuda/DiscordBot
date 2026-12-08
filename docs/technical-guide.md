@@ -66,7 +66,7 @@ Instrukcja: [Instalacja](/docs/installation). PostgreSQL przechowuje listę w oa
 dotnet publish src/OazaBot/OazaBot.csproj -c Release -o publish
 ```
 
-Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, publikuje raporty TRX oraz artefakt aplikacji. Osobny job format weryfikuje formatowanie C# w obu projektach; błędy blokują deployment. Przed commitem wykonaj `dotnet format whitespace` dla projektów src/OazaBot i tests/OazaBot.Tests, w razie potrzeby ponów i sprawdź wynik z `--verify-no-changes`. Etapy jakości: [Engineering Excellence](https://github.com/KSiuda/OazaBot/blob/main/docs/engineering-roadmap.md). Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Zielony deploy potwierdza wykonanie publikacji, nie działanie każdego modułu.
+Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, publikuje raporty TRX oraz artefakt aplikacji. Osobny job format weryfikuje formatowanie C# w obu projektach; błędy blokują deployment. Przed commitem wykonaj `dotnet format whitespace` dla projektów src/OazaBot i tests/OazaBot.Tests, w razie potrzeby ponów i sprawdź wynik z `--verify-no-changes`. Etapy jakości: [Engineering Excellence](https://github.com/KSiuda/OazaBot/blob/main/docs/engineering-roadmap.md). Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Po Web Deploy ten sam job budzi witrynę przez HTTPS /health/ready i wymaga odpowiedzi JSON status=ready, z ograniczonymi ponowieniami. Zielony deploy potwierdza publikację i gotowość Discorda oraz magazynu w chwili sprawdzenia, nie działanie każdego modułu. Błąd gotowości nie cofa opublikowanych plików.
 
 - [Strona bota](/) i [publiczna dokumentacja](/docs) — nie wymagają logowania.
 - [/health/live](/health/live) — proces odpowiada.
@@ -76,7 +76,7 @@ Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, pub
 
 Panel operatora pokazuje stan procesu i serwerów, metryki i zagregowane dane. Pozwala konfigurować integracje/opcje oraz zarządzać usuwaniem danych bez przeglądania prywatnych rekordów. Sesja Secure, HttpOnly, SameSite Strict, czas 2 h, ochrona antiforgery i limity; pojedyncze konto operatora, nie Discord OAuth. Przy zmianie hasha poprzednie sesje są unieważniane. Nie wyłączaj wymogu HTTPS.
 
-Workflow Availability check (`.github/workflows/health-check.yml`) sprawdza live i ready przez HTTPS co 30 minut (17 i 47 minuta godziny), z ponowieniami. Może być uruchomiony ręcznie; powiadomienia zależą od ustawień GitHuba, a harmonogram nie gwarantuje SLA.
+Workflow Availability check (`.github/workflows/health-check.yml`) sprawdza live i ready przez HTTPS co 30 minut (17 i 47 minuta godziny), z ponowieniami. Może być uruchomiony ręcznie; powiadomienia zależą od ustawień GitHuba, a harmonogram nie gwarantuje SLA. Jest to niezależny monitoring, nie mechanizm startu po deployu. AlwaysRunning w planie Premium włącza support MonsterASP na zgłoszenie.
 
 ## Kopie, migracja i odtworzenie
 
