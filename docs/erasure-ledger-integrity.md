@@ -31,3 +31,11 @@ Przed podłączeniem komponentu do produkcji:
 - przetestować integrację z replay, selektywnym usuwaniem, restore oraz awarią w każdym punkcie zapisu.
 
 Powiązane: [Issue #37](https://github.com/KSiuda/OazaBot/issues/37).
+
+## Kontrolowana migracja offline
+
+`LegacyErasureLedgerMigration.Inspect` zwraca jedynie liczbę rekordów i deterministyczny skrót inwentarza (nazwy i skróty oryginalnych bajtów). Zatrzymaj wszystkie procesy zapisujące; porównaj zawartość ze znanym kompletnym backupem i cutoffami aktualnej bazy przed zatwierdzeniem wyniku. Sama zgodność skrótu nie udowadnia, że stary rejestr był kompletny przed inspekcją.
+
+`Migrate` wymaga zatwierdzonego inwentarza, odrębnego pustego katalogu docelowego, nieistniejącego niezależnego checkpointu i nowego jawnego identyfikatora. Waliduje wszystkie pliki (również odrzuca pozostałości przerwanego zapisu), zachowuje identyfikatory, zakresy, czasy i serwery oraz ponownie sprawdza źródło. Nie modyfikuje źródła i nie przełącza konfiguracji. Niepomyślna migracja oznacza zakaz aktywacji docelowego katalogu, nawet jeżeli jego lokalny łańcuch jest spójny. Nie usuwaj starego rejestru. Pusty stary katalog nie jest dowodem braku wcześniejszych usunięć.
+
+To biblioteczny komponent migracji; polecenia operatorskie, porównanie z aktualną bazą i aktywacja pozostają odrębnymi bramkami.
