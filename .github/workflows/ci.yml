@@ -45,7 +45,7 @@ jobs:
         with:
           name: OazaBot-publish
           path: publish/
-  format-preview:
+  format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,21 +53,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet restore tests/OazaBot.Tests/OazaBot.Tests.csproj
-      - name: Generate formatting-only preview
+      - name: Verify C# formatting
         run: |
-          dotnet format whitespace src/OazaBot/OazaBot.csproj --no-restore
-          dotnet format whitespace tests/OazaBot.Tests/OazaBot.Tests.csproj --no-restore
-          git diff --binary > format.patch
-          git diff --stat
-          if ! git diff --quiet; then
-            echo "::warning::Existing formatting debt. Apply the preview in a dedicated PR before enabling the format gate."
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OazaBot-format-preview
-          path: format.patch
+          dotnet format whitespace src/OazaBot/OazaBot.csproj --no-restore --verify-no-changes
+          dotnet format whitespace tests/OazaBot.Tests/OazaBot.Tests.csproj --no-restore --verify-no-changes
   deploy:
-    needs: build
+    needs: [build, format]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'))
     runs-on: windows-latest
     concurrency:
