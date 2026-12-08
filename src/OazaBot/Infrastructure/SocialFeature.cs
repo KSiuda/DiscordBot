@@ -5,6 +5,7 @@ using OazaBot.DiscordTransport.Components;
 using OazaBot.Features.LiteraryContests.Interactions;
 using OazaBot.Features.Bingo.Interactions;
 using OazaBot.Features.BuddyRead.Interactions;
+using OazaBot.Features.NextRead.Interactions;
 using OazaBot.Features.Library.Interactions;
 using OazaBot.Features.Challenges.Interactions;
 using OazaBot.Features.Library;
@@ -24,6 +25,7 @@ public sealed partial class SocialFeature
     private readonly LibraryRepository library;
     private readonly ContestCatalog contests;
     private readonly ILogger<SocialFeature> logger;
+    private readonly NextReadPanel _nextRead;
     private readonly BuddyReadPanel _buddyRead;
     private readonly LibraryBookPicker _bookPicker;
     private readonly BingoPanel _bingo;
@@ -42,6 +44,7 @@ public sealed partial class SocialFeature
         this.contests = contests;
         this.logger = logger;
         _readingTotals = new(library);
+        _nextRead = new(store, library);
         _buddyRead = new(store, library);
         _bookPicker = new(store, library);
         _bingo = new(store, graphics);
