@@ -1,4 +1,5 @@
 using OazaBot.Infrastructure;
+using OazaBot.Infrastructure.Persistence;
 using Xunit;
 
 public sealed class ReadingEventTests
