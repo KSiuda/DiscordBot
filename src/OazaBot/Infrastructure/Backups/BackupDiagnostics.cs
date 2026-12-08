@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Infrastructure.Backups;
 
 public sealed record BackupStatus(DateTimeOffset? LastAttempt = null, DateTimeOffset? LastSuccess = null, long? Bytes = null, string? Error = null);
 public sealed class BackupDiagnostics
