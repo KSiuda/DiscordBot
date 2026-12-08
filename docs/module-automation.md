@@ -20,7 +20,7 @@ Manage Server; uprawnienia bota na wybranych kanałach. Przypomnienia grupowe wy
 
 Automatyczne wątki: /administracja → Automatyczne wątki lub /autothread. Wybierz kanał, włącz, ustaw nazwę, powitanie i archiwizację (60, 1440, 4320, 10080 minut). Szablony mogą używać {user} oraz {channel}. Bot pomija wiadomości botów, webhooki, odpowiedzi i wiadomości wewnątrz wątku.
 
-Pytanie dnia: dodaj pulę pytań, ustaw kanał i godzinę, sprawdź publikację; wyłącz harmonogram, gdy niepotrzebny.
+Pytanie dnia: dodaj pulę pytań, ustaw kanał i godzinę, sprawdź publikację; wyłącz harmonogram, gdy niepotrzebny. Ręczne „Opublikuj teraz” zalicza publikację na bieżący dzień i zapobiega automatycznej wysyłce tego dnia. Nadal możesz świadomie opublikować kolejne pytanie. Przy komunikacie o niepotwierdzonej wysyłce najpierw sprawdź kanał.
 
 Przypomnienia grupowe: /administracja → Przypomnienia grupowe, wybierz kanał, treść, termin i cykl. Nie dają prawa do przeglądania cudzych prywatnych przypomnień.
 
