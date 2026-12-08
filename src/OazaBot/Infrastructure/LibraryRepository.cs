@@ -1,4 +1,6 @@
 using OazaBot.Infrastructure.Persistence;
+using OazaBot.Features.CommonReadings;
+using OazaBot.Features.ReadingTrends;
 
 namespace OazaBot.Infrastructure;
 

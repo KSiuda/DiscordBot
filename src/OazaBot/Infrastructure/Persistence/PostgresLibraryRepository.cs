@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using Npgsql;
+using OazaBot.Features.CommonReadings;
+using OazaBot.Features.ReadingTrends;
 
 namespace OazaBot.Infrastructure.Persistence;
 

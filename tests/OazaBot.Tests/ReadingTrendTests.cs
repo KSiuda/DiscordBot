@@ -3,6 +3,7 @@ using Xunit;
 using Npgsql;
 using System.Globalization;
 using OazaBot.Infrastructure.Persistence;
+using OazaBot.Features.ReadingTrends;
 
 [Collection("PostgreSQL schema")]
 public sealed class ReadingTrendTests

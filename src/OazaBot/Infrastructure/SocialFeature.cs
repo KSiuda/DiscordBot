@@ -5,6 +5,7 @@ using OazaBot.DiscordTransport.Components;
 using OazaBot.Features.LiteraryContests;
 using OazaBot.DiscordTransport.Interactions;
 using OazaBot.DiscordTransport.Components;
+using OazaBot.Features.CommonReadings;
 namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature(BotSettings settings, CommunityStore store, LibraryRepository library, ContestCatalog contests, BingoGraphic graphics, ILogger<SocialFeature> logger)
