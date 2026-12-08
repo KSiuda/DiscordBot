@@ -2,6 +2,7 @@ using OazaBot.Infrastructure;
 using Xunit;
 using Npgsql;
 using System.Globalization;
+using OazaBot.Infrastructure.Persistence;
 
 [Collection("PostgreSQL schema")]
 public sealed class ReadingTrendTests

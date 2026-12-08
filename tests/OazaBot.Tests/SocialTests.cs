@@ -4,6 +4,7 @@ using System.Text;
 using System.Xml.Linq;
 using Npgsql;
 using System.Globalization;
+using OazaBot.Infrastructure.Persistence;
 
 [Collection("PostgreSQL schema")]
 public sealed class SocialTests

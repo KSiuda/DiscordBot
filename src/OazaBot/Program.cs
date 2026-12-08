@@ -7,6 +7,7 @@ using OazaBot.Hosting;
 using OazaBot.Web.Documentation;
 using OazaBot.Web.Operator;
 using OazaBot.DiscordTransport.Interactions;
+using OazaBot.Infrastructure.Persistence;
 
 if (args.Length > 0 && args[0] == "--restore-backup")
 {

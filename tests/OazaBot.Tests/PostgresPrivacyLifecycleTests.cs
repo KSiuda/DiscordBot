@@ -3,6 +3,7 @@ using System.Text.Json;
 using Npgsql;
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Infrastructure.Persistence;
 
 [Collection("PostgreSQL schema")]
 public sealed class PostgresPrivacyLifecycleTests
