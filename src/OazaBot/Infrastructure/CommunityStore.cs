@@ -1,13 +1,16 @@
 using System.Globalization;
 using System.Text.Json;
+using OazaBot.Infrastructure.Persistence;
+using OazaBot.Features.BookClub;
 namespace OazaBot.Infrastructure;
 
 public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int ArchiveMinutes = 1440, string Welcome = "");
 public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null, bool Paused = false, string? RepeatLocalTime = null, int RepeatDay = 0, string? ReadingSessionId = null);
+public sealed record ReminderReservation(int DeliveryId);
 public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires, string? ReadingSessionId = null);
 public sealed record ClubNotification(string RoundId, ulong Owner, int Attempts, DateTimeOffset Due);
 public sealed record ClubDeliveryView(string RoundId, string RoundName, Proposal[] Proposals, bool NeedsEnqueue);
-public sealed record DailySettings(ulong Channel, string Time, string LastDate = "");
+public sealed record DailySettings(ulong Channel, string Time, string LastDate = "", long PublicationRevision = 0);
 public sealed record Book(int Id, ulong Owner, string Title, string Author, int Pages, DateTimeOffset Finished, string Status = "przeczytana", int Progress = 0, int? Rating = null, string Note = "", string? Isbn = null, string? CoverUrl = null, string? Source = null, string? ExternalId = null, string? SourceUrl = null, int? OriginalRating = null);
 public sealed record Proposal(int Id, ulong Owner, string Title, string Author, string? Isbn = null, string? CoverUrl = null, string? SourceUrl = null);
 public sealed record ClubMeeting(ulong EventId, int BookId, DateTimeOffset Start);
@@ -262,6 +265,28 @@ public static class CommunityRules
     public static bool DailyDue(DailySettings daily, DateTimeOffset local) =>
         TryTime(daily.Time, out var time) && TimeOnly.FromDateTime(local.DateTime) >= time &&
         daily.LastDate != local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    // The automatic worker and operator publish from the same transactional cursor.
+    // The revision also distinguishes consecutive manual publications of a one-item pool.
+    public static string? ReserveDailyQuestion(CommunityData data, DailySettings expected, IReadOnlyList<string> expectedQuestions, int expectedNext, DateTimeOffset local, bool manual)
+    {
+        if (data.Daily != expected || data.NextQuestion != expectedNext ||
+            data.Questions.Count == 0 || !data.Questions.SequenceEqual(expectedQuestions, StringComparer.Ordinal) ||
+            !manual && !DailyDue(expected, local))
+        {
+            return null;
+        }
+
+        var index = expectedNext % data.Questions.Count;
+        var question = data.Questions[index];
+        data.NextQuestion = index + 1;
+        data.Daily = expected with
+        {
+            LastDate = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            PublicationRevision = checked(expected.PublicationRevision + 1)
+        };
+        return question;
+    }
+
     public static int AddReminder(CommunityData d, ulong owner, ulong channel, DateTimeOffset due, string text, int repeatMinutes = 0, string? readingSessionId = null)
     {
         if (d.Reminders.Count(x => x.Owner == owner) >= 20)
@@ -271,6 +296,30 @@ public static class CommunityRules
         d.Reminders.Add(new Reminder(id, owner, channel, due, text, RepeatMinutes: repeatMinutes, Scheduled: due, RepeatLocalTime: repeatMinutes != 0 ? local.ToString("HH:mm:ss", CultureInfo.InvariantCulture) : null, RepeatDay: local.Day, ReadingSessionId: readingSessionId));
         return id;
     }
+    // Atomically consume one due occurrence and create its DM action if applicable.
+    public static ReminderReservation? ReserveReminder(CommunityData data, Reminder expected, DateTimeOffset now, string? sessionId)
+    {
+        if (data.Access.Mode(Feature.Reminders) == AccessMode.Disabled || expected.Paused || expected.Due > now)
+            return null;
+
+        var index = data.Reminders.FindIndex(reminder => reminder == expected);
+        if (index < 0)
+            return null;
+
+        var next = NextReminder(expected, now);
+        if (next is null)
+            data.Reminders.RemoveAt(index);
+        else
+            data.Reminders[index] = next;
+
+        if (expected.Channel != 0)
+            return new ReminderReservation(0);
+
+        var deliveryId = data.NextId++;
+        data.ReminderDeliveries.Add(new ReminderDelivery(deliveryId, expected.Owner, expected.Text, now.AddDays(7), sessionId));
+        return new ReminderReservation(deliveryId);
+    }
+
     public static bool CancelReminder(CommunityData d, int id, ulong owner, bool admin) =>
         d.Reminders.RemoveAll(x => x.Id == id && (x.Channel == 0 ? x.Owner == owner : admin)) > 0;
     public static bool Vote(CommunityData d, ulong user, int proposal)
@@ -284,6 +333,13 @@ public static class CommunityRules
     {
         var books = d.Books.Where(x => x.Owner == owner && x.Status == "przeczytana" && x.Finished.Year == year).ToArray();
         return (books.Length, books.Sum(x => (long)x.Pages));
+    }
+
+    public static DateTimeOffset RequireFutureDate(string text, TimeZoneInfo zone)
+    {
+        if (!TryLocalDate(text, zone, out var due) || due <= DateTimeOffset.UtcNow || due > DateTimeOffset.UtcNow.AddYears(1))
+            throw new ArgumentException("Podaj przyszłą datę w ciągu roku: RRRR-MM-DD GG:mm (czas polski). Przy zmianie czasu podaj offset +01:00/+02:00.");
+        return due;
     }
 
     public static bool TryLocalDate(string text, TimeZoneInfo zone, out DateTimeOffset result)

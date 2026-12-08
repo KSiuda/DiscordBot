@@ -1,5 +1,11 @@
 using Discord;
 using Discord.WebSocket;
+using OazaBot.Features.ReaderProfiles;
+using OazaBot.Features.ReadingEvents;
+using static OazaBot.DiscordTransport.Components.DiscordText;
+using static OazaBot.DiscordTransport.Components.SocialPanelUi;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionAccess;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionArguments;
 namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature
@@ -25,7 +31,7 @@ public sealed partial class SocialFeature
             {
                 case "cardedit":
                     {
-                        if (!CanEditCard(u))
+                        if (!_readerProfiles.CanEditCard(u))
                             throw new ArgumentException("Wizytówki są wyłączone.");
                         var p = store.ReadProfile(u.Id);
                         await c.RespondWithModalAsync(Modal(u, "cardedit", "Wizytówka (widoczność jak profil)")
@@ -44,51 +50,32 @@ public sealed partial class SocialFeature
                     await c.RespondWithModalAsync(Modal(u, "reader", "Wybierz czytelnika").AddSelectMenu("Czytelnik", "user", type: ComponentType.UserSelect).Build());
                     return;
                 case "pickbook" when a[1] == "buddy":
-                    FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)u);
-                    await c.RespondWithModalAsync(Modal(u, "buddycreate." + Num(v), "Publiczna wspólna lektura").AddSelectMenu("Kanał dyskusji", "channel", type: ComponentType.ChannelSelect, channelTypes: [ChannelType.Text]).Build());
+                    await _buddyRead.OpenCreateFormAsync(c, u, v);
                     return;
                 case "watch":
-                    {
-                        RequireAdmin(u);
-                        var m = Modal(u, "watch", "Powiadomienia o konkursach").AddSelectMenu("Kanał ogłoszeń", "channel", type: ComponentType.ChannelSelect, channelTypes: [ChannelType.Text]);
-                        Choice(m, "Rodzaj konkursu", "filter", new[] { ("Wszystkie", "all"), ("Proza", "Proza"), ("Poezja", "Poezja"), ("Inne", "Inne") });
-                        await c.RespondWithModalAsync(m.Build());
-                        return;
-                    }
+                    await _literaryContests.OpenWatchFormAsync(c, u);
+                    return;
                 case "sessioncreate":
-                    await OpenSessionForm(c, u);
+                    await _readingSessions.OpenSessionForm(c, u);
                     return;
                 case "boardtemplate":
-                    await OpenBingoTemplate(c, u, v);
+                    await _bingo.OpenBingoTemplate(c, u, v);
                     return;
                 case "boardcreate":
-                    {
-                        RequireAdmin(u);
-                        var m = Modal(u, "boardcreate", "Kreator bingo").AddTextInput("Nazwa planszy", "name", maxLength: 100).AddTextInput("9 lub 25 kategorii (po jednej wierszem)", "cells", TextInputStyle.Paragraph, maxLength: 2100);
-                        Choice(m, "Początek", "start", new[] { ("Dzisiaj", "today"), ("Jutro", "tomorrow"), ("Początek miesiąca", "month"), ("Początek roku", "year") });
-                        Choice(m, "Czas trwania od startu", "days", new[] { ("Miesiąc", "30"), ("Kwartał", "90"), ("Pół roku", "180"), ("Rok", "365") });
-                        await c.RespondWithModalAsync(m.Build());
-                        return;
-                    }
+                    await _bingo.OpenBoardFormAsync(c, u);
+                    return;
                 case "challengeadvanced":
-                    await OpenAdvancedChallenge(c, u);
+                    await _challenges.OpenAdvancedChallenge(c, u);
                     return;
                 case "challengecreate":
-                    {
-                        var m = Modal(u, "challengecreate", "Nowe wyzwanie").AddTextInput("Nazwa", "name", maxLength: 100);
-                        Choice(m, "Uczestnictwo", "group", new[] { ("Tylko dla mnie", "0"), ("Wspólny cel serwera", "1") });
-                        Choice(m, "Jednostka", "unit", new[] { ("Książki", "books"), ("Strony", "pages") });
-                        m.AddTextInput("Liczba do osiągnięcia", "target", maxLength: 7, placeholder: "np. 20");
-                        Choice(m, "Czas trwania od dzisiaj", "days", new[] { ("Tydzień", "7"), ("Miesiąc", "30"), ("Kwartał", "90"), ("Rok", "365") });
-                        await c.RespondWithModalAsync(m.Build());
-                        return;
-                    }
+                    await _challenges.OpenChallengeFormAsync(c, u);
+                    return;
             }
             await Ack(c);
             switch (a[0])
             {
                 case "privacysettings":
-                    await ProfileSettings(c, u);
+                    await _readerProfiles.ProfileSettings(c, u);
                     break;
                 case "home":
                 case "tools":
@@ -131,20 +118,20 @@ public sealed partial class SocialFeature
                             });
                             return true;
                         });
-                        await ProfileSettings(c, u);
+                        await _readerProfiles.ProfileSettings(c, u);
                         break;
                     }
                 case "readerpage":
-                    await Reader(c, u, UserId(a[1]), Num(a[2]));
+                    await _readerProfiles.Reader(c, u, UserId(a[1]), Num(a[2]));
                     break;
                 case "common":
-                    await CommonReadings(c, u, Num(a[1]));
+                    await _commonReadings.CommonReadings(c, u, Num(a[1]));
                     break;
                 case "commonreader":
-                    await CommonReader(c, u, UserId(v), 0);
+                    await _commonReadings.CommonReader(c, u, UserId(v), 0);
                     break;
                 case "commonpage":
-                    await CommonReader(c, u, UserId(a[1]), Num(a[2]));
+                    await _commonReadings.CommonReader(c, u, UserId(a[1]), Num(a[2]));
                     break;
                 case "commonconsent":
                     {
@@ -162,21 +149,21 @@ public sealed partial class SocialFeature
                             return true;
                         });
                         if (store.ReadIntegrations().Club.CommonReadingDiscovery && FeatureAccessService.Evaluate(store.ReadAccess(), Feature.ReaderProfile, (IGuildUser)u).Allowed)
-                            await CommonReadings(c, u, 0);
+                            await _commonReadings.CommonReadings(c, u, 0);
                         else
-                            await ProfileSettings(c, u);
+                            await _readerProfiles.ProfileSettings(c, u);
                         break;
                     }
                 case "directory":
-                    await ReaderDirectory(c, u, Num(a[1]));
+                    await _readerProfiles.ReaderDirectory(c, u, Num(a[1]));
                     break;
                 case "directoryread":
-                    await OpenDirectoryReader(c, u, UserId(v));
+                    await _readerProfiles.OpenDirectoryReader(c, u, UserId(v));
                     break;
                 case "directorypage":
-                    if (!DirectoryAvailable(u, UserId(a[1])))
+                    if (!_readerProfiles.DirectoryAvailable(u, UserId(a[1])))
                         throw new ArgumentException("Czytelnik niedostępny.");
-                    await Reader(c, u, UserId(a[1]), Num(a[2]), true);
+                    await _readerProfiles.Reader(c, u, UserId(a[1]), Num(a[2]), true);
                     break;
                 case "directoryconsent":
                     {
@@ -194,9 +181,9 @@ public sealed partial class SocialFeature
                             return true;
                         });
                         if (store.ReadIntegrations().Club.ReaderDirectory && FeatureAccessService.Evaluate(store.ReadAccess(), Feature.ReaderProfile, (IGuildUser)u).Allowed)
-                            await ReaderDirectory(c, u, 0);
+                            await _readerProfiles.ReaderDirectory(c, u, 0);
                         else
-                            await ProfileSettings(c, u);
+                            await _readerProfiles.ProfileSettings(c, u);
                         break;
                     }
                 case "erase":
@@ -204,122 +191,84 @@ public sealed partial class SocialFeature
                     await Show(c, "Prywatność", "Usuwanie danych przeniesiono do /prywatnosc.", Back(u, "profile").WithButton("Moje dane", $"privacy:{u.Id}:home"));
                     break;
                 case "buddypage":
-                    await Buddies(c, u, Num(a[1]));
+                    await _buddyRead.Buddies(c, u, Num(a[1]));
                     break;
                 case "buddycreate":
-                    await PickBook(c, u, "buddy", 0, 0, 0);
+                    await _bookPicker.PickBook(c, u, "buddy", 0, 0, 0);
                     break;
                 case "buddyselect":
-                    await BuddyDetail(c, u, Num(v));
+                    await _buddyRead.BuddyDetail(c, u, Num(v));
                     break;
                 case "buddyjoin":
                 case "buddyleave":
-                    {
-                        int id = Num(a[1]);
-                        var g = store.ReadSocial(d => SocialRules.Buddy(d.Social, id));
-                        Channel(u, g.Channel);
-                        await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.BuddyRead, (IGuildUser)u); if (a[0] == "buddyjoin") SocialRules.JoinBuddy(d.Social, id, u.Id); else d.Social.BuddyMembers.RemoveAll(x => x.Group == id && x.User == u.Id); return true; });
-                        await BuddyDetail(c, u, id);
-                        break;
-                    }
+                    await _buddyRead.SetMembershipAsync(c, u, Num(a[1]), a[0] == "buddyjoin");
+                    break;
                 case "buddyprogress":
-                    {
-                        int id = Num(a[1]);
-                        Channel(u, store.ReadSocial(d => SocialRules.Buddy(d.Social, id)).Channel);
-                        var b = Back(u, "buddy");
-                        Select(b, u, "progressvalue." + id, "Postęp", Enumerable.Range(0, 21).Select(n => ($"{n * 5}%", (n * 5).ToString(), (string?)null)));
-                        await Show(c, "Postęp lektury", "Wybierz procent ukończenia. Pozostali uczestnicy zobaczą tę wartość.", b);
-                        break;
-                    }
+                    await _buddyRead.OpenProgressAsync(c, u, Num(a[1]));
+                    break;
                 case "progressvalue":
-                    {
-                        int id = Num(a[1]);
-                        Channel(u, store.ReadSocial(d => SocialRules.Buddy(d.Social, id)).Channel);
-                        await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.BuddyRead, (IGuildUser)u); SocialRules.SetProgress(d.Social, id, u.Id, Num(v)); return true; });
-                        await BuddyDetail(c, u, id);
-                        break;
-                    }
+                    await _buddyRead.SetProgressAsync(c, u, Num(a[1]), v);
+                    break;
                 case "buddythread":
-                    await CreateThread(c, u, Num(a[1]));
+                    await _buddyRead.CreateThread(c, u, Num(a[1]));
                     break;
                 case "boardtemplates":
-                    await BingoTemplates(c, u);
+                    await _bingo.BingoTemplates(c, u);
                     break;
                 case "bingofilter":
-                    await Boards(c, u, 0, v);
+                    await _bingo.Boards(c, u, 0, v);
                     break;
                 case "bingofilterpage":
-                    await Boards(c, u, Num(a[2]), a[1]);
+                    await _bingo.Boards(c, u, Num(a[2]), a[1]);
                     break;
                 case "bingopage":
-                    await Boards(c, u, Num(a[1]));
+                    await _bingo.Boards(c, u, Num(a[1]));
                     break;
                 case "boardselect":
-                    await BoardDetail(c, u, Num(v));
+                    await _bingo.BoardDetail(c, u, Num(v));
                     break;
                 case "board":
-                    await BoardDetail(c, u, Num(a[1]));
+                    await _bingo.BoardDetail(c, u, Num(a[1]));
                     break;
                 case "cell":
-                    await PickBook(c, u, "bingo", Num(a[1]), Num(v), 0);
+                    await _bookPicker.PickBook(c, u, "bingo", Num(a[1]), Num(v), 0);
                     break;
                 case "pick":
-                    await PickBook(c, u, a[1], Num(a[2]), Num(a[3]), Num(a[4]));
+                    await _bookPicker.PickBook(c, u, a[1], Num(a[2]), Num(a[3]), Num(a[4]));
                     break;
                 case "pickbook":
-                    {
-                        FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)u);
-                        var book = await library.GetAsync(u.Id, Num(v)) ?? throw new ArgumentException("Książka nie istnieje.");
-                        int board = Num(a[2]);
-                        await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.Library, (IGuildUser)u); FeatureAccessService.Require(d.Access, Feature.Bingo, (IGuildUser)u); SocialRules.Assign(d.Social, board, u.Id, Num(a[3]), book, Today); return true; });
-                        await BoardDetail(c, u, board);
-                        break;
-                    }
+                    await _bingo.AssignBookAsync(c, u, Num(a[2]), Num(a[3]), Num(v));
+                    break;
                 case "clearcell":
-                    {
-                        int id = Num(a[1]);
-                        await store.ChangeSocialAsync(d => { SocialRules.Board(d.Social, id); return d.Social.BingoEntries.RemoveAll(e => e.Board == id && e.Owner == u.Id && e.Cell == Num(v)); });
-                        await BoardDetail(c, u, id);
-                        break;
-                    }
+                    await _bingo.ClearCellAsync(c, u, Num(a[1]), Num(v));
+                    break;
                 case "graphic":
-                    {
-                        int id = Num(a[1]);
-                        var (board, entries) = store.ReadBingo(id, u.Id);
-                        var bytes = await graphics.BuildAsync(board, entries);
-                        using var stream = new MemoryStream(bytes);
-                        await c.FollowupWithFileAsync(stream, "bingo-oaza.svg", text: "Twoja prywatna plansza SVG (otwórz w przeglądarce).", ephemeral: true, allowedMentions: AllowedMentions.None);
-                        await BoardDetail(c, u, id);
-                        break;
-                    }
+                    await _bingo.SendGraphicAsync(c, u, Num(a[1]));
+                    break;
                 case "challengepage":
-                    await Challenges(c, u, Num(a[1]));
+                    await _challenges.Challenges(c, u, Num(a[1]));
                     break;
                 case "challengefilter":
-                    await Challenges(c, u, 0, v);
+                    await _challenges.Challenges(c, u, 0, v);
                     break;
                 case "challengefilterpage":
-                    await Challenges(c, u, Num(a[2]), a[1]);
+                    await _challenges.Challenges(c, u, Num(a[2]), a[1]);
                     break;
                 case "challengeselect":
-                    await ChallengeDetail(c, u, Num(v));
+                    await _challenges.ChallengeDetail(c, u, Num(v));
                     break;
                 case "challengejoin":
                 case "challengeleave":
-                    {
-                        int id = Num(a[1]);
-                        await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.Challenges, (IGuildUser)u); if (a[0] == "challengejoin") SocialRules.JoinChallenge(d.Social, id, u.Id, Today); else { var ch = SocialRules.Challenge(d.Social, id, u.Id); if (!ch.Group) throw new ArgumentException("To prywatne wyzwanie."); d.Social.ChallengeMembers.RemoveAll(x => x.Challenge == id && x.User == u.Id); } return true; });
-                        await ChallengeDetail(c, u, id);
-                        break;
-                    }
+                    await _challenges.SetMembershipAsync(c, u, Num(a[1]), a[0] == "challengejoin");
+                    break;
                 case "stat":
                     await Stats(c, u, a[1]);
                     break;
                 case "trendsmenu":
-                    await ReadingTrendsMenu(c, u);
+                    await _readingTrends.ReadingTrendsMenu(c, u);
                     break;
                 case "trends":
-                    await ReadingTrends(c, u, a[1]);
+                    await _readingTrends.ReadingTrends(c, u, a[1]);
                     break;
                 case "trendconsent":
                     {
@@ -337,89 +286,82 @@ public sealed partial class SocialFeature
                             return true;
                         });
                         if (store.ReadIntegrations().Club.ReadingTrends && FeatureAccessService.Evaluate(store.ReadAccess(), Feature.CommunityStatistics, (IGuildUser)u).Allowed)
-                            await ReadingTrendsMenu(c, u);
+                            await _readingTrends.ReadingTrendsMenu(c, u);
                         else
-                            await ProfileSettings(c, u);
+                            await _readerProfiles.ProfileSettings(c, u);
                         break;
                     }
                 case "events":
-                    await ReadingEventHome(c, u);
+                    await _readingSessions.ReadingEventHome(c, u);
                     break;
                 case "sessions":
-                    await ReadingSessions(c, u, Num(a[1]));
+                    await _readingSessions.ReadingSessions(c, u, Num(a[1]));
                     break;
                 case "sessionopen":
-                    await SessionDetail(c, u, v);
+                    await _readingSessions.SessionDetail(c, u, v);
                     break;
                 case "sessionrem":
                 case "sessionunrem":
-                    await SessionReminder(c, u, a[1], a[0] == "sessionunrem");
+                    await _readingSessions.SessionReminder(c, u, a[1], a[0] == "sessionunrem");
                     break;
                 case "sessionconfirm":
-                    {
-                        RequireAdmin(u);
-                        var s = store.ReadIntegrations();
-                        var r = ReadingEventRules.Session(s, a[2]);
-                        if (!SessionAccess(u, s, r) || a[1] is not ("cancel" or "delete"))
-                            throw new ArgumentException("Termin niedostępny.");
-                        await Show(c, "Potwierdź zmianę", "Odwołanie lub usunięcie terminu usuwa oczekujące przypomnienia utworzone dla tej Czytanki. Nie usuwa wiadomości z Discorda.", Back(u, "sessions.0").WithButton("Potwierdź", Id(u, "sessionchange." + a[1] + "." + a[2]), ButtonStyle.Danger, row: 0));
-                        break;
-                    }
+                    await _readingSessions.ConfirmChangeAsync(c, u, a[1], a[2]);
+                    break;
                 case "sessionchange":
                     if (a[1] is not ("cancel" or "delete"))
                         throw new ArgumentException("Nieznana operacja.");
-                    await ChangeSession(c, u, a[2], a[1] == "delete");
+                    await _readingSessions.ChangeSession(c, u, a[2], a[1] == "delete");
                     break;
                 case "journal":
-                    await JournalHome(c, u);
+                    await _readingJournal.JournalHome(c, u);
                     break;
                 case "journalbooks":
-                    await JournalPick(c, u, "book", Num(a[1]));
+                    await _readingJournal.JournalPick(c, u, "book", Num(a[1]));
                     break;
                 case "journalgoals":
-                    await JournalPick(c, u, "goal", Num(a[1]));
+                    await _readingJournal.JournalPick(c, u, "goal", Num(a[1]));
                     break;
                 case "journalpick":
-                    await JournalPreview(c, u, a[1], Num(v));
+                    await _readingJournal.JournalPreview(c, u, a[1], Num(v));
                     break;
                 case "jpub":
-                    await JournalPublish(c, u, a[1], Num(a[2]), UserId(a[3]), a[4]);
+                    await _readingJournal.JournalPublish(c, u, a[1], Num(a[2]), UserId(a[3]), a[4]);
                     break;
                 case "chronicle":
-                    await Chronicle(c, u, a[1]);
+                    await _readingChronicle.Chronicle(c, u, a[1]);
                     break;
                 case "nextlist":
-                    await NextReadHome(c, u, Num(a[1]));
+                    await _nextRead.NextReadHome(c, u, Num(a[1]));
                     break;
                 case "nextcreate":
-                    await NextReadCreate(c, u, Num(a[1]));
+                    await _nextRead.NextReadCreate(c, u, Num(a[1]));
                     break;
                 case "nextpick":
-                    await NextReadSave(c, u, UserId(a[1]));
+                    await _nextRead.NextReadSave(c, u, UserId(a[1]));
                     break;
                 case "nextopen":
-                    await NextReadDetail(c, u, Num(v));
+                    await _nextRead.NextReadDetail(c, u, Num(v));
                     break;
                 case "nextvote":
-                    await NextReadChange(c, u, Num(a[1]), "vote", Num(v));
+                    await _nextRead.NextReadChange(c, u, Num(a[1]), "vote", Num(v));
                     break;
                 case "nextwithdraw":
-                    await NextReadChange(c, u, Num(a[1]), "vote");
+                    await _nextRead.NextReadChange(c, u, Num(a[1]), "vote");
                     break;
                 case "nextclose":
-                    await NextReadChange(c, u, Num(a[1]), "close");
+                    await _nextRead.NextReadChange(c, u, Num(a[1]), "close");
                     break;
                 case "nextdelete":
                     {
-                        RequirePoll(u, store.ReadSocial(x => x), Num(a[1]), true);
+                        _nextRead.EnsureCanDelete(u, Num(a[1]));
                         await Show(c, "Usuń głosowanie", "Usunąć kandydatów i wszystkie głosy? Tej operacji nie można cofnąć.", Back(u, "nextlist.0").WithButton("Usuń", Id(u, "nextdeleteyes." + a[1]), ButtonStyle.Danger, row: 0));
                         break;
                     }
                 case "nextdeleteyes":
-                    await NextReadChange(c, u, Num(a[1]), "delete");
+                    await _nextRead.NextReadChange(c, u, Num(a[1]), "delete");
                     break;
                 case "nextstart":
-                    await NextReadStart(c, u, Num(a[1]), Num(v));
+                    await _nextRead.NextReadStart(c, u, Num(a[1]), Num(v));
                     break;
                 case "reroll":
                     await Tbr(c, u, Num(a[1]));
@@ -430,36 +372,20 @@ public sealed partial class SocialFeature
                     await Show(c, "📚 Miłego czytania!", "Książka przeniesiona na półkę Czytam.", Back(u));
                     break;
                 case "unwatch":
-                    RequireAdmin(u);
-                    await store.ChangeAuditedAsync(u.Id, "Wyłączono ogłoszenia konkursów", "konkursy", d => { d.Social.ContestWatch = null; return true; }, social: true);
-                    await Contests(c, u, "all", 0);
+                    await _literaryContests.DisableWatchAsync(c, u);
                     break;
                 case "contestfilter":
-                    await Contests(c, u, v, 0);
+                    await _literaryContests.Contests(c, u, v, 0);
                     break;
                 case "contestpage":
-                    await Contests(c, u, a[1], Num(a[2]));
+                    await _literaryContests.Contests(c, u, a[1], Num(a[2]));
                     break;
                 case "contestselect":
-                    await ContestDetail(c, u, v);
+                    await _literaryContests.ContestDetail(c, u, v);
                     break;
                 case "contestrem":
-                    {
-                        FeatureAccessService.Require(store.ReadAccess(), Feature.Reminders, (IGuildUser)u);
-                        var f = await contests.GetAsync();
-                        var contest = f.Entries.FirstOrDefault(x => x.Id == a[1]) ?? throw new ArgumentException("Konkurs niedostępny.");
-                        int days = Num(v);
-                        if (days is not (1 or 3 or 7))
-                            throw new ArgumentException("Nieprawidłowy termin.");
-                        var local = contest.Deadline.AddDays(-days).ToDateTime(new TimeOnly(9, 0));
-                        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-                        var due = new DateTimeOffset(local, zone.GetUtcOffset(local));
-                        if (due <= DateTimeOffset.UtcNow)
-                            throw new ArgumentException("Ten termin przypomnienia już minął.");
-                        await store.ChangeAsync(d => { FeatureAccessService.Require(d.Access, Feature.LiteraryContests, (IGuildUser)u); FeatureAccessService.Require(d.Access, Feature.Reminders, (IGuildUser)u); var message = "Konkurs: " + contest.Title + " • termin " + Day(contest.Deadline); if (d.Reminders.Any(r => r.Owner == u.Id && r.Channel == 0 && r.Due == due && r.Text == message)) return 0; return CommunityRules.AddReminder(d, u.Id, 0, due, message); });
-                        await Show(c, "🔔 Przypomnienie ustawione", $"Otrzymasz DM <t:{due.ToUnixTimeSeconds()}:F>.", Back(u, "contest"));
-                        break;
-                    }
+                    await _literaryContests.AddReminderAsync(c, u, a[1], v);
+                    break;
                 case "confirm":
                     await Show(c, "Potwierdź", "Zakończyć? Uczestnicy nie będą mogli dodawać nowych wpisów.", Back(u).WithButton("Zakończ", Id(u, "confirmed." + a[1] + "." + a[2]), ButtonStyle.Danger));
                     break;
@@ -494,63 +420,36 @@ public sealed partial class SocialFeature
                         SocialRules.SetProfile(d.Social, u.Id, ReaderCardRules.Edit(SocialRules.Profile(d.Social, u.Id), Get("bio"), Get("interests"), Get("favorites")));
                         return true;
                     });
-                    await Profile(m, u);
+                    await _readerProfiles.Profile(m, u);
                     break;
                 case "bio":
                     await store.ChangeSocialAsync(d => { SocialRules.SetProfile(d.Social, u.Id, SocialRules.Profile(d.Social, u.Id) with { Bio = Get("bio") }); return true; });
-                    await Profile(m, u);
+                    await _readerProfiles.Profile(m, u);
                     break;
                 case "reader":
-                    await Reader(m, u, UserId(Get("user")), 0);
+                    await _readerProfiles.Reader(m, u, UserId(Get("user")), 0);
                     break;
                 case "watch":
-                    await ConfigureContestWatch(m, u, UserId(Get("channel")), Get("filter"));
+                    await _literaryContests.ConfigureContestWatch(m, u, UserId(Get("channel")), Get("filter"));
                     break;
                 case "buddycreate":
-                    {
-                        FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)u);
-                        var book = await library.GetAsync(u.Id, Num(a[1])) ?? throw new ArgumentException("Książka nie istnieje.");
-                        var ch = Channel(u, UserId(Get("channel")), true);
-                        var id = await store.ChangeSocialAsync(d => { FeatureAccessService.Require(d.Access, Feature.Library, (IGuildUser)u); FeatureAccessService.Require(d.Access, Feature.BuddyRead, (IGuildUser)u); Channel(u, ch.Id, true); return SocialRules.CreateBuddy(d, u.Id, book, ch.Id); });
-                        await BuddyDetail(m, u, id);
-                        break;
-                    }
+                    await _buddyRead.CreateAsync(m, u, a[1], Get("channel"));
+                    break;
                 case "sessioncreate":
-                    await SaveSession(m, u, Get("title"), Get("start"));
+                    await _readingSessions.SaveSession(m, u, Get("title"), Get("start"));
                     break;
                 case "boardadvanced":
-                    await SaveAdvancedBoard(m, u, Get);
+                    await _bingo.SaveAdvancedBoard(m, u, Get);
                     break;
                 case "boardcreate":
-                    {
-                        RequireAdmin(u);
-                        int days = Num(Get("days"));
-                        if (days is not (30 or 90 or 180 or 365) || Get("name").Length == 0)
-                            throw new ArgumentException("Nieprawidłowa plansza.");
-                        var start = Get("start") switch
-                        {
-                            "today" => Today,
-                            "tomorrow" => Today.AddDays(1),
-                            "month" => new DateOnly(Today.Year, Today.Month, 1),
-                            "year" => new DateOnly(Today.Year, 1, 1),
-                            _ => throw new ArgumentException("Nieprawidłowy początek.")
-                        };
-                        var id = await store.ChangeAuditedAsync(u.Id, "Utworzono bingo", "plansza", d => SocialRules.CreateBoard(d, Get("name"), Get("cells"), start, start.AddDays(days - 1)), social: true);
-                        await BoardDetail(m, u, id);
-                        break;
-                    }
+                    await _bingo.SaveBoardAsync(m, u, Get);
+                    break;
                 case "challengeadvanced":
-                    await CreateAdvancedChallenge(m, u, Get);
+                    await _challenges.CreateAdvancedChallenge(m, u, Get);
                     break;
                 case "challengecreate":
-                    {
-                        int days = Num(Get("days"));
-                        if (days is not (7 or 30 or 90 or 365) || Get("name").Length == 0)
-                            throw new ArgumentException("Nieprawidłowe wyzwanie.");
-                        var id = await store.ChangeSocialAsync(d => SocialRules.CreateChallenge(d, u.Id, Get("name"), Get("group") == "1", Get("unit") == "pages", Num(Get("target")), Today, Today.AddDays(days - 1)));
-                        await ChallengeDetail(m, u, id);
-                        break;
-                    }
+                    await _challenges.SaveChallengeAsync(m, u, Get);
+                    break;
                 default:
                     throw new ArgumentException("Nieznany formularz.");
             }

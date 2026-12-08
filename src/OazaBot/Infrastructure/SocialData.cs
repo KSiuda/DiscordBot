@@ -1,4 +1,8 @@
 using System.Globalization;
+using OazaBot.Features.Challenges;
+using OazaBot.Features.ReaderProfiles;
+using OazaBot.Features.ReadingEvents;
+using OazaBot.Features.NextRead;
 namespace OazaBot.Infrastructure;
 
 public sealed record ReaderProfile(bool ShareProfile = false, bool ShareLibrary = false, bool ShareStats = false, string Bio = "", string Interests = "", string Favorites = "", bool ListInDirectory = false, bool ShareCommonReadings = false, bool ShareReadingTrends = false);

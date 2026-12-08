@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml;
+using OazaBot.Features.Bingo;
 namespace OazaBot.Infrastructure;
 
 public sealed class BingoGraphic(IHttpClientFactory factory)

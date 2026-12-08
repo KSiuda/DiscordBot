@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Hosting;
+using OazaBot.Infrastructure.Backups;
 public sealed class ReliabilityTests
 {
     [Fact]

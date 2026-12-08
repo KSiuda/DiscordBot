@@ -2,7 +2,14 @@ using Microsoft.AspNetCore.DataProtection;
 using Discord;
 using Discord.WebSocket;
 using OazaBot.Infrastructure;
+using OazaBot.Infrastructure.ExternalServices.Books;
 using OazaBot.Features.AutoThreads;
+using OazaBot.Hosting;
+using OazaBot.Web.Documentation;
+using OazaBot.Web.Operator;
+using OazaBot.DiscordTransport.Interactions;
+using OazaBot.Infrastructure.Persistence;
+using OazaBot.Infrastructure.Backups;
 
 if (args.Length > 0 && args[0] == "--initialize-erasure-ledger")
 {

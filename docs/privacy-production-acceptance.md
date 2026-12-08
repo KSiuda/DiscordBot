@@ -7,6 +7,7 @@ Nie wykonuj testów usuwania na danych rzeczywistych czytelników. Nie używaj p
 - Otwórz HTTPS /health/live, /health/ready, /privacy, /terms.
 - W /admin sprawdź status rejestru usunięć i kopii; w /admin/privacy dostępne zakresy. Nie udostępniaj konfiguracji sekretów.
 - Upewnij się, że poczta discordoazabot@gmail.com przyjmuje wiadomości. Ustal faktyczny region bazy i witryny.
+- DPA: sprawdzono publiczną wersję 1.0 w dniu 2026-12-08. Zobacz [rejestr dowodowy](compliance/monsterasp-dpa-2026-12-08.md). Oryginał, ewentualny podpisany PDF i dowody konta przechowuj prywatnie; ich archiwizacja nadal wymaga potwierdzenia.
 - Szyfrowanie w spoczynku: operator poinformował 8 grudnia 2026 r. o potwierdzeniu szyfrowania przez MonsterASP. Zachowaj odpowiedź prywatnie i upewnij się, że obejmuje PostgreSQL, pliki, kopie i rejestr usunięć. Jeśli brak, potrzebne jest projektowanie migracji z kluczami i testy na kopii — samo TLS ani hasz hasła operatora nie wystarcza. Nie deklaruj zgodności przed potwierdzeniem.
 
 ## 2. Rejestr i kopie

@@ -5,6 +5,8 @@ using Npgsql;
 using OazaBot.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using OazaBot.Infrastructure.Persistence;
+using OazaBot.Features.Library.Import;
 
 [Collection("PostgreSQL schema")]
 public sealed class LibraryScaleTests(ITestOutputHelper output)

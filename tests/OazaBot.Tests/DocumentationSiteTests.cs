@@ -1,5 +1,6 @@
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Web.Documentation;
 
 public sealed class DocumentationSiteTests
 {
@@ -146,7 +147,7 @@ public sealed class DocumentationSiteTests
     public void PrivacyLinksToReviewedProviderPolicies()
     {
         var html = DocumentationSite.Render("privacy-policy");
-        Assert.Contains("href=\"https://www.monsterasp.net/Terms/\"", html);
+        Assert.Contains("href=\"https://www.monsterasp.net/pages/dpa\"", html);
         Assert.Contains("href=\"https://discord.com/privacy\"", html);
         Assert.Contains("href=\"https://policies.google.com/privacy/frameworks\"", html);
         var hostile = DocumentationSite.RenderMarkdown("[fake](https://discord.com.evil.example/privacy) [credentials](https://discord.com@evil.example/privacy)");

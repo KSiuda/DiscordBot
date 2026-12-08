@@ -1,5 +1,7 @@
 using OazaBot.Infrastructure;
+using OazaBot.Infrastructure.Persistence;
 using Xunit;
+using OazaBot.Features.NextRead;
 
 public sealed class NextReadTests
 {

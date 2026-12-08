@@ -6,7 +6,7 @@ Treat OazaBot as a production service and a senior .NET engineering portfolio, n
 
 - Read the relevant module, its callers, persistence and existing tests. Understand current behavior before replacing it.
 - Preserve guild isolation, owner-scoped access, privacy consent, authorization, command IDs, stored data compatibility and the single-instance hosting contract.
-- Choose the smallest coherent change. Prefer clear, typed contracts and cohesive feature boundaries over generic frameworks, excessive interfaces or speculative abstractions.
+- Choose the smallest coherent change. Optimize based on observed or reproducible constraints, not hypothetical load; preserve a simple single-process deployment. Prefer clear, typed contracts and cohesive feature boundaries over generic frameworks, excessive interfaces or speculative abstractions.
 - Keep Discord and HTTP presentation separate from business rules wherever practical. Infrastructure is for technical adapters, not an unrestricted home for feature code.
 
 ## Implementation and review

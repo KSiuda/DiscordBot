@@ -1,6 +1,7 @@
 using System.Text;
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Features.Library.Import;
 
 public sealed class BookIntegrationTests
 {

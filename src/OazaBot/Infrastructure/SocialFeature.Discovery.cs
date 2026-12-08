@@ -1,5 +1,10 @@
 using Discord;
 using Discord.WebSocket;
+using OazaBot.DiscordTransport.Components;
+using OazaBot.Features.BookClub;
+using static OazaBot.DiscordTransport.Components.DiscordText;
+using static OazaBot.DiscordTransport.Components.SocialPanelUi;
+using static OazaBot.DiscordTransport.Interactions.SocialInteractionAccess;
 
 namespace OazaBot.Infrastructure;
 
@@ -49,8 +54,6 @@ public static class CommunityDiscoveryRules
 
 public sealed partial class SocialFeature
 {
-    private bool Can(SocketGuildUser user, FeaturePolicy policy, Feature feature)
-        => FeatureAccessService.Evaluate(policy, feature, (IGuildUser)user).Allowed;
     private static bool PlaceVisible(SocketGuildUser user, IntegrationSlot slot, ulong id) => FeatureDependencies.Visible(user, slot, id);
     private async Task DiscoveryHome(SocketInteraction i, SocketGuildUser u)
     {

@@ -9,7 +9,7 @@ OazaBot — kandydat do wersji 1.0, zakres funkcjonalny ukończony. Akceptacja n
 - GuildRuntimeRegistry: oddzielny zakres konfiguracji, magazynu, paneli i harmonogramów dla każdego serwera. Maks. dziesięć aktywnych i pięćdziesiąt zachowanych zakresów; autoryzacja przez operatora, nie publiczny onboarding.
 - CommunityStore: serializowane transakcje stanu per serwer, migawki i fencing rewizji PostgreSQL. LibraryRepository: asynchroniczne transakcje per właściciel, klucz scope/owner/id, liczniki zachowujące high-water.
 - SocialPartitions: profile, grupy Buddy Read, plansze, wyzwania, konkursy, głosowania TBR i dziennik; wpisy bingo osobno. Zapisuje zmienione partycje. JSON pozostaje alternatywą jednoserwerową.
-- InteractionDispatcher: ograniczone współbieżne operacje i tempo interakcji, deduplikacja w obrębie procesu. Rezerwacje publikacji chronią przed nieświadomymi duplikatami. Brak gwarancji exactly-once na zewnętrznym API.
+- InteractionDispatcher: ograniczone współbieżne operacje i tempo interakcji, deduplikacja w obrębie procesu. Przyjęte zadania są śledzone, a zatrzymanie zamyka dopływ nowych operacji przed oczekiwaniem na zakończenie aktywnych zadań. Limit oczekiwania 15 sekund nie anuluje samych handlerów; po przekroczeniu limitu proces może zakończyć się z niezakończonymi operacjami. Nieobsłużony błąd skutkuje próbą odpowiedzi lub follow-up po wcześniejszym ACK, z prośbą o sprawdzenie stanu przed ponowieniem. Komunikat nie zawiera wyjątków ani prywatnych danych; nie ponawiamy niepotwierdzonej odpowiedzi. Rezerwacje publikacji chronią przed nieświadomymi duplikatami. Brak gwarancji exactly-once na zewnętrznym API.
 - ErasureLedger: osobny trwały rejestr intencji usunięcia. Bramka właściciela, blokada starych paneli, odtwarzanie intencji przed dopuszczeniem serwera.
 - BookCatalog: Google Books i Open Library, ograniczone żądania, bez przekazywania identyfikatora użytkownika do katalogu.
 
@@ -66,7 +66,7 @@ Instrukcja: [Instalacja](/docs/installation). PostgreSQL przechowuje listę w oa
 dotnet publish src/OazaBot/OazaBot.csproj -c Release -o publish
 ```
 
-Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, publikuje raporty TRX oraz artefakt aplikacji. Osobny job format weryfikuje formatowanie C# w obu projektach; błędy blokują deployment. Przed commitem wykonaj `dotnet format whitespace` dla projektów src/OazaBot i tests/OazaBot.Tests, w razie potrzeby ponów i sprawdź wynik z `--verify-no-changes`. Etapy jakości: [Engineering Excellence](https://github.com/KSiuda/OazaBot/blob/main/docs/engineering-roadmap.md). Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Zielony deploy potwierdza wykonanie publikacji, nie działanie każdego modułu.
+Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, publikuje raporty TRX oraz artefakt aplikacji. Osobny job format weryfikuje formatowanie C# w obu projektach; błędy blokują deployment. Przed commitem wykonaj `dotnet format whitespace` dla projektów src/OazaBot i tests/OazaBot.Tests, w razie potrzeby ponów i sprawdź wynik z `--verify-no-changes`. Etapy jakości: [Engineering Excellence](https://github.com/KSiuda/OazaBot/blob/main/docs/engineering-roadmap.md). Web Deploy na main po push wymaga DEPLOY_ENABLED=true; ręczny workflow_dispatch na main również uruchamia wdrożenie. Sprawdź osobno build i deploy, nie tylko status całego workflow. Po Web Deploy ten sam job budzi witrynę przez HTTPS /health/ready i wymaga odpowiedzi JSON status=ready, z ograniczonymi ponowieniami. Zielony deploy potwierdza publikację i gotowość Discorda oraz magazynu w chwili sprawdzenia, nie działanie każdego modułu. Błąd gotowości nie cofa opublikowanych plików.
 
 - [Strona bota](/) i [publiczna dokumentacja](/docs) — nie wymagają logowania.
 - [/health/live](/health/live) — proces odpowiada.
@@ -76,7 +76,7 @@ Workflow CI buduje, uruchamia osobno szybkie testy i scenariusze PostgreSQL, pub
 
 Panel operatora pokazuje stan procesu i serwerów, metryki i zagregowane dane. Pozwala konfigurować integracje/opcje oraz zarządzać usuwaniem danych bez przeglądania prywatnych rekordów. Sesja Secure, HttpOnly, SameSite Strict, czas 2 h, ochrona antiforgery i limity; pojedyncze konto operatora, nie Discord OAuth. Przy zmianie hasha poprzednie sesje są unieważniane. Nie wyłączaj wymogu HTTPS.
 
-Workflow Availability check (`.github/workflows/health-check.yml`) sprawdza live i ready przez HTTPS co 30 minut (17 i 47 minuta godziny), z ponowieniami. Może być uruchomiony ręcznie; powiadomienia zależą od ustawień GitHuba, a harmonogram nie gwarantuje SLA.
+Workflow Availability check (`.github/workflows/health-check.yml`) sprawdza live i ready przez HTTPS co 30 minut (17 i 47 minuta godziny), z ponowieniami. Może być uruchomiony ręcznie; powiadomienia zależą od ustawień GitHuba, a harmonogram nie gwarantuje SLA. Jest to niezależny monitoring, nie mechanizm startu po deployu. AlwaysRunning w planie Premium włącza support MonsterASP na zgłoszenie.
 
 ## Kopie, migracja i odtworzenie
 
@@ -117,3 +117,9 @@ Kontakt: discordoazabot@gmail.com. Przy żądaniu byłego użytkownika zweryfiku
 ## Materiały historyczne i szczegóły
 
 Starsze runbooki w repozytorium zawierają szczegóły migracji, pomiarów i implementacji, ale mogą opisywać stan wcześniejszej wersji. Niniejsze przewodniki są aktualnym punktem startowym; szczegóły konfiguracji sprawdzaj względem kodu i release checklisty. Nie stosuj historycznych instrukcji restore bez aktualnego rejestru usunięć.
+
+## Gwarancja dostarczania przypomnień
+
+Przed wysłaniem pojedynczego wystąpienia przypomnienia scheduler atomowo przesuwa harmonogram (lub usuwa jednorazowe przypomnienie) oraz zapisuje akcję DM w tej samej transakcji magazynu. Po tej granicy nie wykonuje ponownej wysyłki na poziomie schedulera, również przy nieznanym wyniku wywołania Discorda. Awaria przed wywołaniem Discorda lub jednoznaczne odrzucenie po rezerwacji może skutkować pominięciem wystąpienia; kolejne cykliczne terminy pozostają zachowane. Akcje DM wygasają po siedmiu dniach. To świadomy kompromis: brak automatycznych duplikatów po niejednoznacznym wyniku, nie gwarancja exactly-once ani niezawodnego dostarczenia. Retry transportu Discord oraz odtworzenie starej kopii mogą nadal prowadzić do duplikatów. Błędy przygotowania przed rezerwacją nadal korzystają z ograniczonej polityki ponowień.
+
+Pytanie dnia używa tej samej zasady: przed wysłaniem zapisuje datę lokalną, pozycję w puli i rewizję publikacji. Scheduler oraz ręczne „Opublikuj teraz” konkurują o tę samą rezerwację. Ręczna publikacja może nastąpić przed planowaną godziną i zastępuje automat danego dnia; kolejne świadome ręczne publikacje pozostają dostępne. Nie ponawiamy automatycznie niepotwierdzonej wysyłki, więc w przypadku awarii pytanie może zostać pominięte. Rewizja jest opcjonalnym polem istniejącego stanu, bez migracji schematu PostgreSQL.
