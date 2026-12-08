@@ -72,6 +72,8 @@ internal sealed class NextReadPanel(CommunityStore store, LibraryRepository libr
             throw new ArgumentException("Głosowanie niedostępne.");
         return p;
     }
+    public void EnsureCanDelete(SocketGuildUser u, int id)
+        => RequirePoll(u, store.ReadSocial(x => x), id, true);
     public async Task NextReadDetail(SocketInteraction i, SocketGuildUser u, int id)
     {
         var d = store.ReadSocial(x => x);

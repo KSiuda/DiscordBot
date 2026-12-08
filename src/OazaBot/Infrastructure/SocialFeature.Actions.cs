@@ -374,7 +374,7 @@ public sealed partial class SocialFeature
                     break;
                 case "nextdelete":
                     {
-                        RequirePoll(u, store.ReadSocial(x => x), Num(a[1]), true);
+                        _nextRead.EnsureCanDelete(u, Num(a[1]));
                         await Show(c, "Usuń głosowanie", "Usunąć kandydatów i wszystkie głosy? Tej operacji nie można cofnąć.", Back(u, "nextlist.0").WithButton("Usuń", Id(u, "nextdeleteyes." + a[1]), ButtonStyle.Danger, row: 0));
                         break;
                     }
