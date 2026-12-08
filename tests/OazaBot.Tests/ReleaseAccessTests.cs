@@ -1,5 +1,7 @@
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Features.ReadingEvents;
+using OazaBot.Features.NextRead;
 
 public sealed class ReleaseAccessTests
 {
