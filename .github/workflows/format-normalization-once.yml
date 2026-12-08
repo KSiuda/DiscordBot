@@ -1,0 +1,40 @@
+name: One-off formatting normalization
+on:
+  push:
+    branches:
+      - chore/format-normalization-work
+permissions:
+  contents: read
+jobs:
+  normalize:
+    if: github.repository == 'KSiuda/OazaBot' && github.ref == 'refs/heads/chore/format-normalization-work'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore tests/OazaBot.Tests/OazaBot.Tests.csproj
+      - name: Normalize C# whitespace
+        run: |
+          set -euo pipefail
+          dotnet format whitespace src/OazaBot/OazaBot.csproj --no-restore
+          dotnet format whitespace tests/OazaBot.Tests/OazaBot.Tests.csproj --no-restore
+          dotnet format whitespace src/OazaBot/OazaBot.csproj --no-restore --verify-no-changes
+          dotnet format whitespace tests/OazaBot.Tests/OazaBot.Tests.csproj --no-restore --verify-no-changes
+          git diff --check
+          git diff --name-only -z | python3 -c 'import sys; paths = sys.stdin.buffer.read().split(bytes([0])); assert all(not p or (p.startswith((b"src/", b"tests/")) and p.endswith(b".cs")) for p in paths), paths'
+          git diff --stat
+          git add -- src tests
+          if git diff --cached --quiet; then
+            echo "No formatting changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "style: normalize C# whitespace using dotnet format"
+          git push origin HEAD:refs/heads/chore/format-normalization-work
