@@ -352,37 +352,37 @@ public sealed partial class SocialFeature
                     await Chronicle(c, u, a[1]);
                     break;
                 case "nextlist":
-                    await NextReadHome(c, u, Num(a[1]));
+                    await _nextRead.NextReadHome(c, u, Num(a[1]));
                     break;
                 case "nextcreate":
-                    await NextReadCreate(c, u, Num(a[1]));
+                    await _nextRead.NextReadCreate(c, u, Num(a[1]));
                     break;
                 case "nextpick":
-                    await NextReadSave(c, u, UserId(a[1]));
+                    await _nextRead.NextReadSave(c, u, UserId(a[1]));
                     break;
                 case "nextopen":
-                    await NextReadDetail(c, u, Num(v));
+                    await _nextRead.NextReadDetail(c, u, Num(v));
                     break;
                 case "nextvote":
-                    await NextReadChange(c, u, Num(a[1]), "vote", Num(v));
+                    await _nextRead.NextReadChange(c, u, Num(a[1]), "vote", Num(v));
                     break;
                 case "nextwithdraw":
-                    await NextReadChange(c, u, Num(a[1]), "vote");
+                    await _nextRead.NextReadChange(c, u, Num(a[1]), "vote");
                     break;
                 case "nextclose":
-                    await NextReadChange(c, u, Num(a[1]), "close");
+                    await _nextRead.NextReadChange(c, u, Num(a[1]), "close");
                     break;
                 case "nextdelete":
                     {
-                        RequirePoll(u, store.ReadSocial(x => x), Num(a[1]), true);
+                        _nextRead.EnsureCanDelete(u, Num(a[1]));
                         await Show(c, "Usuń głosowanie", "Usunąć kandydatów i wszystkie głosy? Tej operacji nie można cofnąć.", Back(u, "nextlist.0").WithButton("Usuń", Id(u, "nextdeleteyes." + a[1]), ButtonStyle.Danger, row: 0));
                         break;
                     }
                 case "nextdeleteyes":
-                    await NextReadChange(c, u, Num(a[1]), "delete");
+                    await _nextRead.NextReadChange(c, u, Num(a[1]), "delete");
                     break;
                 case "nextstart":
-                    await NextReadStart(c, u, Num(a[1]), Num(v));
+                    await _nextRead.NextReadStart(c, u, Num(a[1]), Num(v));
                     break;
                 case "reroll":
                     await Tbr(c, u, Num(a[1]));

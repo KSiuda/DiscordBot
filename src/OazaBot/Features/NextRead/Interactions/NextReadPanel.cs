@@ -1,18 +1,18 @@
 using Discord;
 using Discord.WebSocket;
-using OazaBot.Features.NextRead;
+using OazaBot.Infrastructure;
 using static OazaBot.DiscordTransport.Components.DiscordText;
 using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 using static OazaBot.DiscordTransport.Interactions.SocialInteractionArguments;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Features.NextRead.Interactions;
 
-public sealed partial class SocialFeature
+internal sealed class NextReadPanel(CommunityStore store, LibraryRepository library)
 {
-    private bool NextReadAccess(SocketGuildUser u, CommunityData d, ulong channel)
-        => NextReadRules.Enabled(d.Integrations, channel) && PlaceVisible(u, IntegrationSlot.NextRead, channel) &&
+    private static bool NextReadAccess(SocketGuildUser u, CommunityData d, ulong channel)
+        => NextReadRules.Enabled(d.Integrations, channel) && FeatureDependencies.Visible(u, IntegrationSlot.NextRead, channel) &&
           FeatureAccessService.Evaluate(d.Access, Feature.Library, (IGuildUser)u).Allowed;
-    private async Task NextReadHome(SocketInteraction i, SocketGuildUser u, int page)
+    public async Task NextReadHome(SocketInteraction i, SocketGuildUser u, int page)
     {
         var d = store.ReadSocial(x => x);
         var channel = d.Integrations.Get(IntegrationSlot.NextRead);
@@ -29,7 +29,7 @@ public sealed partial class SocialFeature
         b.WithButton("Nowe głosowanie z TBR", Id(u, "nextcreate.0"), ButtonStyle.Success, row: 1);
         await Show(i, "📚 Pick My Next Read", $"Wybierz 2–5 książek z TBR i pozwól społeczności zagłosować przez 48 godzin. Udostępniasz tylko wybrane tytuły, autorów i swój udział. Głosy są prywatne, sumy po zamknięciu widzą autor i głosujący.\n\n[Kanał dyskusji](https://discord.com/channels/{u.Guild.Id}/{channel})\nGłosowania dostępne w tym panelu: {list.Length}.", b);
     }
-    private async Task NextReadCreate(SocketInteraction i, SocketGuildUser u, int page)
+    public async Task NextReadCreate(SocketInteraction i, SocketGuildUser u, int page)
     {
         var d = store.ReadSocial(x => x);
         var channel = d.Integrations.Get(IntegrationSlot.NextRead);
@@ -48,7 +48,7 @@ public sealed partial class SocialFeature
         }
         await Show(i, "📚 Nowe głosowanie", "Wybranie 2–5 książek i zatwierdzenie wyboru utworzy głosowanie widoczne w panelu dla uprawnionych osób z dostępem do kanału. Nie wysyłamy wiadomości. Wybierz książki z jednej strony; możesz zmienić stronę przed zatwierdzeniem.", b);
     }
-    private async Task NextReadSave(SocketMessageComponent i, SocketGuildUser u, ulong channel)
+    public async Task NextReadSave(SocketMessageComponent i, SocketGuildUser u, ulong channel)
     {
         var d = store.ReadSocial(x => x);
         if (!NextReadAccess(u, d, channel))
@@ -72,7 +72,9 @@ public sealed partial class SocialFeature
             throw new ArgumentException("Głosowanie niedostępne.");
         return p;
     }
-    private async Task NextReadDetail(SocketInteraction i, SocketGuildUser u, int id)
+    public void EnsureCanDelete(SocketGuildUser u, int id)
+        => RequirePoll(u, store.ReadSocial(x => x), id, true);
+    public async Task NextReadDetail(SocketInteraction i, SocketGuildUser u, int id)
     {
         var d = store.ReadSocial(x => x);
         var p = RequirePoll(u, d, id);
@@ -102,7 +104,7 @@ public sealed partial class SocialFeature
         lines.Add(open ? $"Koniec: <t:{p.Deadline.ToUnixTimeSeconds()}:F>." : winners.Length == 0 ? "Zakończone bez głosów." : winners.Length > 1 ? "Remis — autor wybiera spośród zwycięzców." : "Zakończone.");
         await Show(i, "📚 Głosowanie #" + id, string.Join("\n", lines), b);
     }
-    private async Task NextReadChange(SocketInteraction i, SocketGuildUser u, int id, string action, int? bookId = null)
+    public async Task NextReadChange(SocketInteraction i, SocketGuildUser u, int id, string action, int? bookId = null)
     {
         await store.ChangeSocialAsync(d =>
         {
@@ -118,7 +120,7 @@ public sealed partial class SocialFeature
         else
             await NextReadDetail(i, u, id);
     }
-    private async Task NextReadStart(SocketInteraction i, SocketGuildUser u, int id, int bookId)
+    public async Task NextReadStart(SocketInteraction i, SocketGuildUser u, int id, int bookId)
     {
         var p = RequirePoll(u, store.ReadSocial(x => x), id, true);
         if (!NextReadRules.Winners(p, DateTimeOffset.UtcNow).Contains(bookId))
