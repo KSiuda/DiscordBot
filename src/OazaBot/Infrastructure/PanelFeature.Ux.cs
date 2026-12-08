@@ -97,6 +97,8 @@ public sealed partial class PanelFeature
     });
     private bool Visible(Action action, SocketGuildUser user)
     {
+        if (action.Module == "books" && action.Id == "discussionsearch")
+            return store.ReadIntegrations().Club.LinkedDiscovery;
         if (action.Module == "books" && action.Id == "discussions")
             return store.ReadIntegrations().Club.ShelfDiscussionDiscovery;
         if (action.Module == "books" && action.Id is "linkpost" or "unlinkpost")
@@ -157,6 +159,13 @@ public sealed partial class PanelFeature
     {
         if (action.Module == "books")
         {
+            if (action.Id == "discussionsearch")
+            {
+                await component.RespondWithModalAsync(new ModalBuilder().WithTitle("Szukaj powiązanych dyskusji").WithCustomId(Mid(user, "discussionsearch"))
+                    .AddTextInput("Tytuł, autor książki lub ISBN", "query", maxLength: 180)
+                    .AddTextInput("Autor postu (nazwa lub ID, opcjonalnie)", "creator", required: false, maxLength: 100).Build());
+                return true;
+            }
             if (action.Id == "discussions")
             {
                 await ShelfDiscussionsAsync(component, user, "planowana", 0);
@@ -363,15 +372,10 @@ public sealed partial class PanelFeature
         var connected = ConnectedContentService.FindVisible(store, user, x);
         if (connected.Length > 0)
         {
-            string Label(IntegrationSlot slot) => slot switch
-            {
-                IntegrationSlot.BuddyRead => "Buddy Read",
-                IntegrationSlot.Reviews => "Recenzja",
-                IntegrationSlot.BookDiscussions => "Dyskusja",
-                _ => "TBR"
-            };
-            e.AddField("🌴 Ta książka w Oazie", string.Join("\n", connected.Take(8).Select(l => $"• [{Label(l.Slot)}]({l.Url})")) +
-                (connected.Length > 8 ? $"\nPokazano 8 z {connected.Length} dostępnych powiązań." : ""));
+            // Embed fields are limited to 1024 characters; show a small, bounded preview.
+            const int limit = 3;
+            e.AddField("🌴 Ta książka w Oazie", string.Join("\n", connected.Take(limit).Select(l => "• " + DiscussionDescription(user, l))) +
+                (connected.Length > limit ? $"\nPokazano {limit} z {connected.Length} dostępnych powiązań." : ""));
         }
         return (e.Build(), PanelRows.Build(b));
     }
@@ -827,6 +831,9 @@ public sealed partial class PanelFeature
         await InteractionTelemetry.ObserveAsync(m, m.DeferAsync());
         switch (a[0])
         {
+            case "discussionsearch":
+                await SearchDiscussionsAsync(m, u, Get("query"), Get("creator"));
+                return true;
             case "connectpost":
                 await ConnectPostModalAsync(m, u, a, Get);
                 return true;

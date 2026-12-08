@@ -32,3 +32,5 @@ W razie niejednoznacznego wysłania karty nie próbuj w ciemno tworzyć kolejnej
 Brak dyskusji: sprawdź powiązanie książki, widoczność forum i opcję. Bot nie analizuje tekstu wszystkich postów.
 
 Zobacz [pierwsze kroki](/docs/start), [komendy](/docs/commands), [ustawienia](/docs/settings) i [FAQ](/docs/faq).
+
+Wyszukiwanie powiązanych dyskusji: w biblioteczce wybierz **Szukaj powiązanych dyskusji**. Wpisz tytuł, nazwisko autora książki lub ISBN; opcjonalnie ogranicz wyniki do twórcy postu według nazwy lub ID. Nie musisz mieć książki na półce. Wyniki pokazują nazwę postu, jego twórcę (o ile dostępny) i datę utworzenia. Bot sprawdza widoczność, nie zapisuje autora ani treści wiadomości i nie utożsamia twórcy postu ze wszystkimi dyskutującymi. Wymaga opcji Powiązane dyskusje w biblioteczce. Wyniki obejmują wyłącznie jawnie przypisane posty.

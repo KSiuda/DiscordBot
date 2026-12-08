@@ -116,6 +116,24 @@ public static class ConnectedContentRules
         }
         return results.OrderBy(x => order[x.Book.Id]).ThenBy(x => x.Link.Slot).ThenBy(x => x.Link.ThreadId).ToArray();
     }
+    // Search only explicit references; no message history or other readers' shelves are indexed.
+    public static BookPostLink[] Search(ServerIntegrations settings, ulong guildId, string query, Func<BookPostLink, bool> visible)
+    {
+        if (!settings.Club.LinkedDiscovery || guildId == 0)
+            return [];
+        var normalized = BookIdentity.Normalize(query);
+        if (normalized.Length is < 2 or > 180)
+            throw new ArgumentException("Wpisz od 2 do 180 znaków.");
+        var isbn = BookIdentity.Isbn(query);
+        return settings.BookPosts.Values.Where(link => IsCurrent(settings, link, guildId) &&
+            (isbn is not null && link.Book.Isbn == isbn ||
+             BookIdentity.Normalize(link.Book.Title).Contains(normalized, StringComparison.Ordinal) ||
+             BookIdentity.Normalize(link.Book.Author).Contains(normalized, StringComparison.Ordinal)))
+            .Where(visible)
+            .OrderByDescending(link => BookIdentity.Normalize(link.Book.Title) == normalized)
+            .ThenByDescending(link => link.ThreadId)
+            .ToArray();
+    }
     public static bool CompareExchangeCard(ServerIntegrations settings, ulong guildId, PublishedCardRef? expected, PublishedCardRef replacement)
     {
         var d = ServerIntegrationRules.Definition(replacement.Slot);
