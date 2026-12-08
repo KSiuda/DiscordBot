@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Reflection;
 using OazaBot.Hosting;
 using OazaBot.Infrastructure;
+using OazaBot.Features.Library.Interactions;
 
 namespace OazaBot.Web.Documentation;
 

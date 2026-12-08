@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.VisualBasic.FileIO;
-namespace OazaBot.Infrastructure;
+using OazaBot.Infrastructure;
+namespace OazaBot.Features.Library.Import;
 
 public sealed record ImportBatch(IReadOnlyList<Book> Books, int Skipped);
 public static class GoodreadsCsv

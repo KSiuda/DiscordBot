@@ -1,6 +1,7 @@
 using OazaBot.Web.Documentation;
 using Npgsql;
 using OazaBot.Infrastructure;
+using OazaBot.Features.Library.Interactions;
 using Xunit;
 using OazaBot.Hosting;
 using OazaBot.Infrastructure.Persistence;

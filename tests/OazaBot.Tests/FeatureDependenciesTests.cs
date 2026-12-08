@@ -1,4 +1,5 @@
 using OazaBot.Infrastructure;
+using OazaBot.Features.Library.Interactions;
 using Xunit;
 
 public sealed class FeatureDependenciesTests
