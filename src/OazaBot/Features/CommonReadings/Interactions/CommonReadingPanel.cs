@@ -1,10 +1,13 @@
 using Discord;
 using Discord.WebSocket;
 using OazaBot.Features.CommonReadings;
+using OazaBot.Infrastructure;
+using static OazaBot.DiscordTransport.Components.DiscordText;
+using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Features.CommonReadings.Interactions;
 
-public sealed partial class SocialFeature
+internal sealed class CommonReadingPanel(CommunityStore store, LibraryRepository library)
 {
     private bool CommonAvailable(SocketGuildUser u, ulong owner, FeaturePolicy policy)
         => u.Guild.GetUser(owner) is { } target && !target.IsBot &&
@@ -15,7 +18,7 @@ public sealed partial class SocialFeature
         => CommonReadingRules.Enabled(d.Integrations.Club, SocialRules.Profile(d.Social, u.Id),
             FeatureAccessService.Evaluate(d.Access, Feature.ReaderProfile, (IGuildUser)u).Allowed,
             FeatureAccessService.Evaluate(d.Access, Feature.Library, (IGuildUser)u).Allowed);
-    private async Task CommonReadings(SocketInteraction i, SocketGuildUser u, int page)
+    public async Task CommonReadings(SocketInteraction i, SocketGuildUser u, int page)
     {
         var d = store.ReadSocial(x => x);
         var p = SocialRules.Profile(d.Social, u.Id);
@@ -55,7 +58,7 @@ public sealed partial class SocialFeature
             (matches.Count == 0 ? "Na tej stronie nie znaleziono wspólnych tytułów." : string.Join("\n", matches.OrderByDescending(x => x.Count).Select(x => $"• {Safe(Clip(x.Name, 80))}: {x.Count} wspólnych tytułów")));
         await Show(i, "📚 Wspólne lektury", body + "\n\nTo nie ranking podobieństwa. Wyniki są przeliczane po otwarciu strony i dotyczą tylko dobrowolnych uczestników.", b);
     }
-    private async Task CommonReader(SocketInteraction i, SocketGuildUser u, ulong target, int page)
+    public async Task CommonReader(SocketInteraction i, SocketGuildUser u, ulong target, int page)
     {
         var d = store.ReadSocial(x => x);
         if (!CanDiscoverCommon(u, d) || !CommonReadingRules.Candidates(d.Integrations.Club, d.Social, u.Id, id => CommonAvailable(u, id, d.Access)).Contains(target))

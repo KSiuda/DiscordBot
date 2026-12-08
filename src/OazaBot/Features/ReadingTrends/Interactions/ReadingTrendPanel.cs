@@ -2,16 +2,19 @@ using Discord;
 using Discord.WebSocket;
 using System.Globalization;
 using OazaBot.Features.ReadingTrends;
+using OazaBot.Infrastructure;
+using static OazaBot.DiscordTransport.Components.DiscordText;
+using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Features.ReadingTrends.Interactions;
 
-public sealed partial class SocialFeature
+internal sealed class ReadingTrendPanel(CommunityStore store, LibraryRepository library)
 {
     private readonly SemaphoreSlim _trendGate = new(1, 1);
     private HashSet<ulong> TrendOwners(SocketGuildUser viewer, CommunityData d)
         => ReadingTrendRules.Owners(d.Integrations.Club, d.Social, id => viewer.Guild.GetUser(id) is { } member && !member.IsBot &&
             FeatureAccessService.Evaluate(d.Access, Feature.CommunityStatistics, (IGuildUser)member).Allowed && FeatureAccessService.Evaluate(d.Access, Feature.Library, (IGuildUser)member).Allowed);
-    private async Task ReadingTrendsMenu(SocketInteraction i, SocketGuildUser u)
+    public async Task ReadingTrendsMenu(SocketInteraction i, SocketGuildUser u)
     {
         var p = store.ReadProfile(u.Id);
         if (!store.ReadIntegrations().Club.ReadingTrends)
@@ -22,12 +25,12 @@ public sealed partial class SocialFeature
             .WithButton("Widoczność i zgody", Id(u, "privacysettings"), row: 1);
         await Show(i, "📊 Trendy czytelnicze", "Popularne tytuły i autorzy (liczba różnych czytelników) oraz miesięczna liczba ukończonych książek. Tylko zakończone miesiące. Każdy prezentowany wynik wymaga co najmniej 5 uczestników, którzy dobrowolnie zgodzili się na dodatkowe zestawienia. Nie pokazujemy rankingu osób, ocen ani notatek.\n\nUdział w trendach: " + On(p.ShareReadingTrends) + ". Najpierw włącz podstawowy udział w statystykach, jeśli chcesz dołączyć.", b);
     }
-    private async Task ReadingTrends(SocketInteraction i, SocketGuildUser u, string period)
+    public async Task ReadingTrends(SocketInteraction i, SocketGuildUser u, string period)
     {
         var d = store.ReadSocial(x => x);
         if (!d.Integrations.Club.ReadingTrends)
             throw new ArgumentException("Rozbudowane statystyki są wyłączone.");
-        var (start, end) = ReadingTrendRules.Period(Today, period);
+        var (start, end) = ReadingTrendRules.Period(SocialRules.Today, period);
         var b = Back(u, "trendsmenu");
         if (end < start)
         {

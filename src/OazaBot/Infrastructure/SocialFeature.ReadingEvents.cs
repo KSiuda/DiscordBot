@@ -5,6 +5,8 @@ using Discord;
 using Discord.WebSocket;
 using OazaBot.Features.Challenges;
 using OazaBot.Features.ReadingEvents;
+using static OazaBot.DiscordTransport.Components.DiscordText;
+using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 
 namespace OazaBot.Infrastructure;
 
