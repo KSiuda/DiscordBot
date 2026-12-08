@@ -5,7 +5,8 @@ public sealed class ChannelStoreTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
     private string Config => Path.Combine(_dir, "channels.json");
-    [Fact] public async Task PersistsAndDisables()
+    [Fact]
+    public async Task PersistsAndDisables()
     {
         var store = new ChannelStore(Config);
         Assert.Empty(store.List());
@@ -15,19 +16,26 @@ public sealed class ChannelStoreTests : IDisposable
         Assert.True(await store.SetAsync(123, false));
         Assert.Empty(new ChannelStore(Config).List());
     }
-    [Fact] public async Task ConcurrentWritesDoNotLoseChannels()
+    [Fact]
+    public async Task ConcurrentWritesDoNotLoseChannels()
     {
         var store = new ChannelStore(Config);
         await Task.WhenAll(Enumerable.Range(1, 30).Select(i => store.SetAsync((ulong)i, true)));
         Assert.Equal(30, new ChannelStore(Config).List().Length);
     }
-    [Fact] public void InvalidJsonFailsClosed()
+    [Fact]
+    public void InvalidJsonFailsClosed()
     {
         Directory.CreateDirectory(_dir);
         File.WriteAllText(Config, "invalid");
         Assert.Throws<System.Text.Json.JsonException>(() => new ChannelStore(Config));
     }
-    [Fact] public void ThreadTitleDoesNotNeedMessageContent() =>
+    [Fact]
+    public void ThreadTitleDoesNotNeedMessageContent() =>
         Assert.Equal("Dyskusja – czytelnik", AutoThreadFeature.ThreadName("czytelnik"));
-    public void Dispose() { if (Directory.Exists(_dir)) Directory.Delete(_dir, true); }
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir))
+            Directory.Delete(_dir, true);
+    }
 }

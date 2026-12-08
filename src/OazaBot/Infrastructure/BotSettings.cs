@@ -1,4 +1,5 @@
 namespace OazaBot.Infrastructure;
+
 public sealed class BotSettings(string token, ulong guildId)
 {
     public string Token { get; } = token;

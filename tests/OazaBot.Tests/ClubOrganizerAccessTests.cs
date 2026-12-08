@@ -3,29 +3,29 @@ using Xunit;
 
 public sealed class ClubOrganizerAccessTests
 {
-    private const ulong MemberRole=10;
-    private const ulong OrganizerRole=20;
+    private const ulong MemberRole = 10;
+    private const ulong OrganizerRole = 20;
     private static FeaturePolicy Policy()
     {
-        var p=new FeaturePolicy();
-        p.Set(Feature.BookClub,AccessMode.Roles,new[]{MemberRole});
+        var p = new FeaturePolicy();
+        p.Set(Feature.BookClub, AccessMode.Roles, new[] { MemberRole });
         return p;
     }
-    private static readonly ulong[] Organizer=[MemberRole,OrganizerRole];
+    private static readonly ulong[] Organizer = [MemberRole, OrganizerRole];
 
     [Fact]
     public void DelegationRequiresBothConfiguredClubAccessAndOrganizerRole()
     {
-        var p=Policy();
-        Assert.True(FeatureAccessService.CanManageClub(p,Organizer,false,OrganizerRole));
-        Assert.False(FeatureAccessService.CanManageClub(p,new[]{MemberRole},false,OrganizerRole));
-        Assert.False(FeatureAccessService.CanManageClub(p,new[]{OrganizerRole},false,OrganizerRole));
-        Assert.False(FeatureAccessService.CanManageClub(p,Organizer,false,0));
-        Assert.False(FeatureAccessService.CanManageClub(p,Organizer,false,99));
-        Assert.True(FeatureAccessService.CanManageClub(p,Array.Empty<ulong>(),true,0));
-        p.Set(Feature.BookClub,AccessMode.Disabled);
-        Assert.False(FeatureAccessService.CanManageClub(p,Organizer,false,OrganizerRole));
-        Assert.False(FeatureAccessService.CanManageClub(p,Organizer,true,OrganizerRole));
+        var p = Policy();
+        Assert.True(FeatureAccessService.CanManageClub(p, Organizer, false, OrganizerRole));
+        Assert.False(FeatureAccessService.CanManageClub(p, new[] { MemberRole }, false, OrganizerRole));
+        Assert.False(FeatureAccessService.CanManageClub(p, new[] { OrganizerRole }, false, OrganizerRole));
+        Assert.False(FeatureAccessService.CanManageClub(p, Organizer, false, 0));
+        Assert.False(FeatureAccessService.CanManageClub(p, Organizer, false, 99));
+        Assert.True(FeatureAccessService.CanManageClub(p, Array.Empty<ulong>(), true, 0));
+        p.Set(Feature.BookClub, AccessMode.Disabled);
+        Assert.False(FeatureAccessService.CanManageClub(p, Organizer, false, OrganizerRole));
+        Assert.False(FeatureAccessService.CanManageClub(p, Organizer, true, OrganizerRole));
     }
 
     [Theory]
@@ -39,15 +39,16 @@ public sealed class ClubOrganizerAccessTests
     [InlineData("panel:123:modal:ux.roundnone.abc")]
     public void ClubManagementRoutesAllowOrganizerButNotOrdinaryMember(string id)
     {
-        var p=Policy();var operation=FeatureAccessService.PanelAccess(id);
+        var p = Policy();
+        var operation = FeatureAccessService.PanelAccess(id);
         Assert.True(operation.Known);
         Assert.True(operation.AdminOnly);
-        Assert.Equal(Feature.BookClub,operation.Feature);
-        Assert.True(FeatureAccessService.Authorize(p,operation,Organizer,false,OrganizerRole).Allowed);
-        Assert.False(FeatureAccessService.Authorize(p,operation,new[]{MemberRole},false,OrganizerRole).Allowed);
-        Assert.False(FeatureAccessService.Authorize(p,operation,Organizer,false,0).Allowed);
-        p.Set(Feature.BookClub,AccessMode.Disabled);
-        Assert.False(FeatureAccessService.Authorize(p,operation,Organizer,false,OrganizerRole).Allowed);
+        Assert.Equal(Feature.BookClub, operation.Feature);
+        Assert.True(FeatureAccessService.Authorize(p, operation, Organizer, false, OrganizerRole).Allowed);
+        Assert.False(FeatureAccessService.Authorize(p, operation, new[] { MemberRole }, false, OrganizerRole).Allowed);
+        Assert.False(FeatureAccessService.Authorize(p, operation, Organizer, false, 0).Allowed);
+        p.Set(Feature.BookClub, AccessMode.Disabled);
+        Assert.False(FeatureAccessService.Authorize(p, operation, Organizer, false, OrganizerRole).Allowed);
     }
 
     [Theory]
@@ -60,24 +61,25 @@ public sealed class ClubOrganizerAccessTests
     [InlineData("panel:123:ux:confirm.daily.teraz")]
     public void OrganizerDoesNotAcquireOtherAdministrativePermissions(string id)
     {
-        var p=Policy();p.Set(Feature.Reminders,AccessMode.Everyone);
-        var operation=FeatureAccessService.PanelAccess(id);
+        var p = Policy();
+        p.Set(Feature.Reminders, AccessMode.Everyone);
+        var operation = FeatureAccessService.PanelAccess(id);
         Assert.True(operation.Known);
         Assert.True(operation.AdminOnly);
-        Assert.False(FeatureAccessService.Authorize(p,operation,Organizer,false,OrganizerRole).Allowed);
+        Assert.False(FeatureAccessService.Authorize(p, operation, Organizer, false, OrganizerRole).Allowed);
     }
 
     [Theory]
-    [InlineData("karta",true)]
-    [InlineData("wyniki",true)]
-    [InlineData("dyskusja",true)]
-    [InlineData("wydarzenie",true)]
-    [InlineData("otworz",false)]
-    [InlineData("zamknij",false)]
-    [InlineData("reset",false)]
-    [InlineData("moderuj",false)]
-    [InlineData("current",false)]
-    [InlineData("visibility",false)]
-    public void LegacyArbitraryChannelAndEventOperationsRemainAdminOnly(string action,bool expected)
-        =>Assert.Equal(expected,FeatureAccessService.ClubActionRequiresServerAdmin(action));
+    [InlineData("karta", true)]
+    [InlineData("wyniki", true)]
+    [InlineData("dyskusja", true)]
+    [InlineData("wydarzenie", true)]
+    [InlineData("otworz", false)]
+    [InlineData("zamknij", false)]
+    [InlineData("reset", false)]
+    [InlineData("moderuj", false)]
+    [InlineData("current", false)]
+    [InlineData("visibility", false)]
+    public void LegacyArbitraryChannelAndEventOperationsRemainAdminOnly(string action, bool expected)
+        => Assert.Equal(expected, FeatureAccessService.ClubActionRequiresServerAdmin(action));
 }
