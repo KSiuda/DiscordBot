@@ -8,6 +8,7 @@ public sealed class DiscordBotService(DiscordSocketClient client, BotSettings se
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var stopAdmission = stoppingToken.Register(dispatcher.StopAdmission);
         client.Log += LogAsync;
         client.MessageReceived += OnMessageAsync;
         client.SlashCommandExecuted += OnCommandAsync;
@@ -34,6 +35,7 @@ public sealed class DiscordBotService(DiscordSocketClient client, BotSettings se
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
         {
+            dispatcher.StopAdmission();
             foreach (var g in registry.All)
                 g.State.CommandsRegistered = false;
             client.MessageReceived -= OnMessageAsync;
@@ -79,6 +81,7 @@ public sealed class DiscordBotService(DiscordSocketClient client, BotSettings se
         }
         finally
         {
+            dispatcher.StopAdmission();
             foreach (var g in registry.All)
                 g.Lifecycle.StopAdmission();
             lifetime.Cancel();
