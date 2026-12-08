@@ -1,6 +1,6 @@
 # Przewodnik administratora i organizatora
 
-OazaBot uzupełnia istniejące kanały i aktywności, nie wymaga przebudowy serwera. Zacznij od serwera testowego i zwykłego konta do prób. Strona operatora /admin jest osobnym, chronionym narzędziem technicznym, nie publicznym panelem wszystkich administratorów Discorda.
+OazaBot uzupełnia istniejące kanały i aktywności, nie wymaga przebudowy serwera. Wszystkie zwykłe ustawienia swojego serwera znajdziesz na Discordzie w /administracja. Najpierw przetestuj nowe funkcje na zwykłym koncie. Strona operatora /admin to osobne, chronione narzędzie techniczne; nie potrzebujesz do niej dostępu.
 
 Zobacz także [gotowe konfiguracje](/docs/recipes), [komendy](/docs/commands) i [automatyzacje](/docs/automation).
 

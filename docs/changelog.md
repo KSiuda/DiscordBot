@@ -1,8 +1,11 @@
 # Historia zmian i status
 
-To opis zakresu funkcjonalnego, nie potwierdzenie wydania 1.0. Stopka pokazuje identyfikator kompilacji aktualnie serwującej tę stronę.
+Najważniejsze zmiany funkcjonalne OazaBota. Szczegóły konfiguracji znajdziesz w [centrum pomocy](/docs).
 
-## Kandydat 1.0
+## Rozwój publicznej aplikacji
+
+- Publiczna strona z opisem funkcji, instalacją i centrum pomocy.
+- Regulamin, polityka prywatności oraz oficjalny adres kontaktowy.
 
 - Prywatność, eksport i usuwanie danych z niezależnym rejestrem.
 - Integracje istniejących kanałów, role i delegowanie klubu.
@@ -10,6 +13,6 @@ To opis zakresu funkcjonalnego, nie potwierdzenie wydania 1.0. Stopka pokazuje i
 - Autoryzacja wielu serwerów przez panel operatora, bez restartu.
 - Przewodniki według ról i modułów, referencje z kodu, FAQ i procedury awaryjne.
 
-## Przed wydaniem
+## Zgłoszenia
 
-Próby rzeczywistego Discorda na dwóch serwerach, desktop/mobile, backup/restore, test długotrwały oraz prawdziwe zrzuty pozostają otwarte. [Checklista](/docs/acceptance). [Historia commitów](https://github.com/KSiuda/DiscordBot/commits/main/).
+Problemy i sugestie możesz przesłać na discordoazabot@gmail.com. Jeśli interesują Cię szczegóły techniczne, zobacz [dokumentację techniczną](/docs/technical) i [historię commitów](https://github.com/KSiuda/DiscordBot/commits/main/).

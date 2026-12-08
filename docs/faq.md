@@ -6,7 +6,7 @@ Sprawdź /pomoc (jeśli dostępna), czy moduł jest włączony, właściwą rol�
 
 ## Bot znika zaraz po zaproszeniu
 
-Sprawdź Dziennik audytu serwera Discord. Zabezpieczenia antyraidowe mogą automatycznie zbanować niezweryfikowaną aplikację. Jeśli tak się stało, administrator serwera może odbanować OazaBota, dodać wyjątek zgodnie z zasadami swojego zabezpieczenia i zaprosić go ponownie. Nie nadawaj botowi Administrator w ramach diagnostyki. Następnie operator autoryzuje serwer przez /admin/servers. Sam brak autoryzacji nie powoduje opuszczenia serwera.
+Sprawdź Dziennik audytu serwera Discord. Zabezpieczenia antyraidowe mogą blokować nowe boty, także zweryfikowane aplikacje, zależnie od zasad danego serwera. Jeśli tak się stało, administrator serwera może odbanować OazaBota, dodać wyjątek zgodnie z zasadami swojego zabezpieczenia i zaprosić go ponownie. Nie nadawaj botowi Administrator w ramach diagnostyki. Następnie operator autoryzuje serwer przez /admin/servers. Sam brak autoryzacji nie powoduje opuszczenia serwera.
 
 ## Bot nie tworzy wątku
 
@@ -24,10 +24,10 @@ Katalog zewnętrzny nie obejmuje wszystkich wydań; dodaj ręcznie. Profil innej
 
 Użyj HTTPS. Sprawdź Dashboard__PasswordHash (64 znaki HEX) i restart po zmianie. Do logowania wpisuj oryginalne hasło, nie hash. HTTP 429 oznacza limit prób. ERR_CONNECTION_RESET może oznaczać niedziałające TLS; sprawdź certyfikat i /health/live. [Hosting](/docs/hosting).
 
-## Bot jest offline lub readiness zwraca 503
+## Bot nie odpowiada
 
-Sprawdź /health/live, /health/ready i logi hostingu. Jeśli live działa, ready 503 może oznaczać brak gotowości Discorda, bazy lub zakresu serwera. Zielony CI nie gwarantuje działania produkcji. [Procedury awaryjne](/docs/runbook).
+Sprawdź, czy OazaBot jest na serwerze i czy inni użytkownicy widzą komendy. Jeśli problem dotyczy wszystkich, sprawdź [gotowość usługi](/health/ready) lub skontaktuj się z administracją. Operator znajdzie szczegóły w [procedurach awaryjnych](/docs/runbook).
 
 ## Jak zgłosić problem?
 
-Podaj datę i godzinę, komendę, nazwę przycisku, rolę (bez danych osobowych), oczekiwany i rzeczywisty wynik oraz zanonimizowany zrzut. Nie udostępniaj tokenów, haseł, hashy, cookies, connection stringów ani eksportów danych. Po niejednoznacznym błędzie publikacji sprawdź kanał przed ponowieniem.
+Napisz na discordoazabot@gmail.com lub skontaktuj się z administracją swojego serwera. Podaj datę i godzinę, komendę, nazwę przycisku, rolę (bez danych osobowych), oczekiwany i rzeczywisty wynik oraz zanonimizowany zrzut. Nie udostępniaj tokenów, haseł, hashy, cookies, connection stringów ani eksportów danych. Po niejednoznacznym błędzie publikacji sprawdź kanał przed ponowieniem.
