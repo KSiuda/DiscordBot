@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Reflection;
+using OazaBot.Hosting;
+using OazaBot.Infrastructure;
 
 namespace OazaBot.Web.Documentation;
 
