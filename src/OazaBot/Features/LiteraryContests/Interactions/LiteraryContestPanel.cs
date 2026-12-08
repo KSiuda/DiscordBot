@@ -80,11 +80,7 @@ internal sealed class LiteraryContestPanel(CommunityStore store, ContestCatalog 
         var f = await contests.GetAsync();
         var contest = f.Entries.FirstOrDefault(x => x.Id == contestId) ?? throw new ArgumentException("Konkurs niedostępny.");
         int days = int.TryParse(value, out var number) ? number : throw new ArgumentException("Nieprawidłowy wybór.");
-        if (days is not (1 or 3 or 7))
-            throw new ArgumentException("Nieprawidłowy termin.");
-        var local = contest.Deadline.AddDays(-days).ToDateTime(new TimeOnly(9, 0));
-        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-        var due = new DateTimeOffset(local, zone.GetUtcOffset(local));
+        var due = ContestReminderRules.Due(contest.Deadline, days);
         if (due <= DateTimeOffset.UtcNow)
             throw new ArgumentException("Ten termin przypomnienia już minął.");
         await store.ChangeAsync(d => { FeatureAccessService.Require(d.Access, Feature.LiteraryContests, (IGuildUser)u); FeatureAccessService.Require(d.Access, Feature.Reminders, (IGuildUser)u); var message = "Konkurs: " + contest.Title + " • termin " + Day(contest.Deadline); if (d.Reminders.Any(r => r.Owner == u.Id && r.Channel == 0 && r.Due == due && r.Text == message)) return 0; return CommunityRules.AddReminder(d, u.Id, 0, due, message); });
