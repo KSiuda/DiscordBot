@@ -2,6 +2,8 @@ using Discord;
 using Discord.WebSocket;
 using OazaBot.Features.ReaderProfiles;
 using OazaBot.Features.ReadingEvents;
+using static OazaBot.DiscordTransport.Components.DiscordText;
+using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature
@@ -140,13 +142,13 @@ public sealed partial class SocialFeature
                     await Reader(c, u, UserId(a[1]), Num(a[2]));
                     break;
                 case "common":
-                    await CommonReadings(c, u, Num(a[1]));
+                    await _commonReadings.CommonReadings(c, u, Num(a[1]));
                     break;
                 case "commonreader":
-                    await CommonReader(c, u, UserId(v), 0);
+                    await _commonReadings.CommonReader(c, u, UserId(v), 0);
                     break;
                 case "commonpage":
-                    await CommonReader(c, u, UserId(a[1]), Num(a[2]));
+                    await _commonReadings.CommonReader(c, u, UserId(a[1]), Num(a[2]));
                     break;
                 case "commonconsent":
                     {
@@ -164,7 +166,7 @@ public sealed partial class SocialFeature
                             return true;
                         });
                         if (store.ReadIntegrations().Club.CommonReadingDiscovery && FeatureAccessService.Evaluate(store.ReadAccess(), Feature.ReaderProfile, (IGuildUser)u).Allowed)
-                            await CommonReadings(c, u, 0);
+                            await _commonReadings.CommonReadings(c, u, 0);
                         else
                             await ProfileSettings(c, u);
                         break;
@@ -318,10 +320,10 @@ public sealed partial class SocialFeature
                     await Stats(c, u, a[1]);
                     break;
                 case "trendsmenu":
-                    await ReadingTrendsMenu(c, u);
+                    await _readingTrends.ReadingTrendsMenu(c, u);
                     break;
                 case "trends":
-                    await ReadingTrends(c, u, a[1]);
+                    await _readingTrends.ReadingTrends(c, u, a[1]);
                     break;
                 case "trendconsent":
                     {
@@ -339,7 +341,7 @@ public sealed partial class SocialFeature
                             return true;
                         });
                         if (store.ReadIntegrations().Club.ReadingTrends && FeatureAccessService.Evaluate(store.ReadAccess(), Feature.CommunityStatistics, (IGuildUser)u).Allowed)
-                            await ReadingTrendsMenu(c, u);
+                            await _readingTrends.ReadingTrendsMenu(c, u);
                         else
                             await ProfileSettings(c, u);
                         break;

@@ -2,6 +2,8 @@ using System.Globalization;
 using Discord;
 using Discord.WebSocket;
 using OazaBot.Features.Challenges;
+using static OazaBot.DiscordTransport.Components.DiscordText;
+using static OazaBot.DiscordTransport.Components.SocialPanelUi;
 
 namespace OazaBot.Infrastructure;
 
