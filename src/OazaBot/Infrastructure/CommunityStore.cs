@@ -4,6 +4,7 @@ namespace OazaBot.Infrastructure;
 
 public sealed record ThreadSettings(string Template = "Dyskusja – {user}", int ArchiveMinutes = 1440, string Welcome = "");
 public sealed record Reminder(int Id, ulong Owner, ulong Channel, DateTimeOffset Due, string Text, int Attempts = 0, int RepeatMinutes = 0, DateTimeOffset? Scheduled = null, bool Paused = false, string? RepeatLocalTime = null, int RepeatDay = 0, string? ReadingSessionId = null);
+public sealed record ReminderReservation(int DeliveryId);
 public sealed record ReminderDelivery(int Id, ulong Owner, string Text, DateTimeOffset Expires, string? ReadingSessionId = null);
 public sealed record ClubNotification(string RoundId, ulong Owner, int Attempts, DateTimeOffset Due);
 public sealed record ClubDeliveryView(string RoundId, string RoundName, Proposal[] Proposals, bool NeedsEnqueue);
@@ -271,6 +272,30 @@ public static class CommunityRules
         d.Reminders.Add(new Reminder(id, owner, channel, due, text, RepeatMinutes: repeatMinutes, Scheduled: due, RepeatLocalTime: repeatMinutes != 0 ? local.ToString("HH:mm:ss", CultureInfo.InvariantCulture) : null, RepeatDay: local.Day, ReadingSessionId: readingSessionId));
         return id;
     }
+    // Atomically consume one due occurrence and create its DM action if applicable.
+    public static ReminderReservation? ReserveReminder(CommunityData data, Reminder expected, DateTimeOffset now, string? sessionId)
+    {
+        if (data.Access.Mode(Feature.Reminders) == AccessMode.Disabled || expected.Paused || expected.Due > now)
+            return null;
+
+        var index = data.Reminders.FindIndex(reminder => reminder == expected);
+        if (index < 0)
+            return null;
+
+        var next = NextReminder(expected, now);
+        if (next is null)
+            data.Reminders.RemoveAt(index);
+        else
+            data.Reminders[index] = next;
+
+        if (expected.Channel != 0)
+            return new ReminderReservation(0);
+
+        var deliveryId = data.NextId++;
+        data.ReminderDeliveries.Add(new ReminderDelivery(deliveryId, expected.Owner, expected.Text, now.AddDays(7), sessionId));
+        return new ReminderReservation(deliveryId);
+    }
+
     public static bool CancelReminder(CommunityData d, int id, ulong owner, bool admin) =>
         d.Reminders.RemoveAll(x => x.Id == id && (x.Channel == 0 ? x.Owner == owner : admin)) > 0;
     public static bool Vote(CommunityData d, ulong user, int proposal)

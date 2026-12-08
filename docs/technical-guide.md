@@ -117,3 +117,7 @@ Kontakt: discordoazabot@gmail.com. Przy żądaniu byłego użytkownika zweryfiku
 ## Materiały historyczne i szczegóły
 
 Starsze runbooki w repozytorium zawierają szczegóły migracji, pomiarów i implementacji, ale mogą opisywać stan wcześniejszej wersji. Niniejsze przewodniki są aktualnym punktem startowym; szczegóły konfiguracji sprawdzaj względem kodu i release checklisty. Nie stosuj historycznych instrukcji restore bez aktualnego rejestru usunięć.
+
+## Gwarancja dostarczania przypomnień
+
+Przed wysłaniem pojedynczego wystąpienia przypomnienia scheduler atomowo przesuwa harmonogram (lub usuwa jednorazowe przypomnienie) oraz zapisuje akcję DM w tej samej transakcji magazynu. Po tej granicy nie wykonuje ponownej wysyłki na poziomie schedulera, również przy nieznanym wyniku wywołania Discorda. Awaria przed wywołaniem Discorda lub jednoznaczne odrzucenie po rezerwacji może skutkować pominięciem wystąpienia; kolejne cykliczne terminy pozostają zachowane. Akcje DM wygasają po siedmiu dniach. To świadomy kompromis: brak automatycznych duplikatów po niejednoznacznym wyniku, nie gwarancja exactly-once ani niezawodnego dostarczenia. Retry transportu Discord oraz odtworzenie starej kopii mogą nadal prowadzić do duplikatów. Błędy przygotowania przed rezerwacją nadal korzystają z ograniczonej polityki ponowień.
