@@ -3,8 +3,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Reflection;
+using OazaBot.Hosting;
+using OazaBot.Infrastructure;
 
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Web.Documentation;
 
 // Only the explicitly embedded, reviewed Markdown guides are exposed. No filesystem browsing,
 // user data, configuration values, runtime guild state or operator authorization changes.

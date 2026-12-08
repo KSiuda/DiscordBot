@@ -2,7 +2,8 @@ using Discord.WebSocket;
 using OazaBot.Features.AutoThreads;
 using System.Globalization;
 using System.Threading.Channels;
-namespace OazaBot.Infrastructure;
+using OazaBot.Infrastructure;
+namespace OazaBot.Hosting;
 
 // Explicit operator approval, not public self-service. Every guild has separate features and storage.
 public sealed class GuildRuntime

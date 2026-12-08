@@ -1,6 +1,8 @@
+using OazaBot.Web.Documentation;
 using Npgsql;
 using OazaBot.Infrastructure;
 using Xunit;
+using OazaBot.Hosting;
 
 [Collection("PostgreSQL schema")]
 public sealed class GuildEnrollmentTests

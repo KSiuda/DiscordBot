@@ -1,4 +1,4 @@
-namespace OazaBot.Infrastructure;
+namespace OazaBot.Hosting;
 
 // A stopped runtime remains available for privacy and backups. Never overlap two worker
 // generations. A generation prevents queued messages from crossing a pause/resume boundary.

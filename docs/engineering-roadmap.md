@@ -19,4 +19,6 @@ Każdy etap składa się z małych PR-ów. Nie łączymy w jednym commicie masow
 ## Status
 
 - Etap 1: standard pracy, normalizacja C# i obowiązkowa bramka formatowania w CI; testy szybkie i PostgreSQL rozdzielone od soak. Egzekwujemy wykryte reguły xUnit2013/2031; dalsze analizatory i kontrola zależności pozostają częścią prac jakościowych.
+- Etap 2: lifecycle serwerów i interakcji, rezerwacje przypomnień i pytania dnia, błędy interakcji, limity operatora i automatyczny warm-up po deployu są na main. Rejestr usunięć (#39) nadal wymaga przygotowania hostingu i bezpiecznego wdrożenia.
+- Etap 3: wydzielamy Web/Documentation, Web/Operator i Hosting (gateway, registry, gate, startup retry), wraz z odpowiadającymi namespace. Typ agregowanych liczników operatora pozostaje przy magazynie, żeby nie uzależniać go od warstwy HTTP. Kolejne kroki: transport Discord, persistence i moduły funkcjonalne. Bez zmian zachowania, schematu i publicznych URL-i.
 - Pozostałe etapy nie są jeszcze zakończone. Zielony CI nie zastępuje testów akceptacyjnych na rzeczywistym Discordzie.

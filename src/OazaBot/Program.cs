@@ -3,6 +3,9 @@ using Discord;
 using Discord.WebSocket;
 using OazaBot.Infrastructure;
 using OazaBot.Features.AutoThreads;
+using OazaBot.Hosting;
+using OazaBot.Web.Documentation;
+using OazaBot.Web.Operator;
 
 if (args.Length > 0 && args[0] == "--restore-backup")
 {

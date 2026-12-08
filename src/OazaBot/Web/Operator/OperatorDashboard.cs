@@ -10,10 +10,10 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
+using OazaBot.Hosting;
+using OazaBot.Infrastructure;
 
-namespace OazaBot.Infrastructure;
-
-public sealed record OperatorGuildCounts(int Reminders, int Paused, int Due, int ClubPending, int Profiles, int BuddyGroups, int BingoBoards, int Challenges, bool DailyConfigured, int DisabledModules, int AuditRecords);
+namespace OazaBot.Web.Operator;
 
 public static class OperatorDashboard
 {

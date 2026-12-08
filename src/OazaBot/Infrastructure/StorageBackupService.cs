@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OazaBot.Hosting;
 namespace OazaBot.Infrastructure;
 
 // Logical export for single-instance deployment. PostgreSQL native backup/PITR is still recommended.
