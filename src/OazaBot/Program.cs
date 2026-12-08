@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Discord;
 using Discord.WebSocket;
 using OazaBot.Infrastructure;
+using OazaBot.Infrastructure.ExternalServices.Books;
 using OazaBot.Features.AutoThreads;
 using OazaBot.Hosting;
 using OazaBot.Web.Documentation;
