@@ -2,6 +2,7 @@ using OazaBot.Infrastructure;
 using Xunit;
 using System.Text;
 using System.Xml.Linq;
+using OazaBot.Features.Bingo;
 
 public sealed class BingoV2Tests
 {

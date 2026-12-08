@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Discord;
 using Discord.WebSocket;
+using OazaBot.Features.Challenges;
 
 namespace OazaBot.Infrastructure;
 

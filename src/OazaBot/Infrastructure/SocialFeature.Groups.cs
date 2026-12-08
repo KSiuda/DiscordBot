@@ -1,5 +1,7 @@
 using Discord;
 using Discord.WebSocket;
+using OazaBot.Features.Bingo;
+using OazaBot.Features.Challenges;
 namespace OazaBot.Infrastructure;
 
 public sealed partial class SocialFeature
