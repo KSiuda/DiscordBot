@@ -72,7 +72,7 @@ public sealed class ClubNotificationRulesTests
     {
         var data = OpenRound();
         data.ClubSubscribers.Add(7);
-        data.Integrations.Club = new();
+        data.Integrations.Club = new(ClubDm: false);
         Assert.False(ClubNotificationRules.Enqueue(data, "current", Now));
         var removed = new ClubNotification("current", 7, 0, Now);
         Assert.False(ClubNotificationRules.CompleteAttempt(data, removed, true, false, Now));
