@@ -5,11 +5,13 @@ using OazaBot.DiscordTransport.Interactions;
 using OazaBot.Features.BookClub;
 using OazaBot.Features.BookClub.Publication;
 using OazaBot.Features.DailyQuestions;
+using OazaBot.Features.Reminders;
 namespace OazaBot.Infrastructure;
 
 public sealed class CommunityFeature(DiscordSocketClient client, BotSettings settings, CommunityStore store, LibraryRepository library,
     ChannelStore channels, ILogger<CommunityFeature> logger, PersonalOperationGate? operations = null, ErasureLedger? ledger = null)
 {
+    private readonly ReminderFeature _reminders = new(client, settings, store, logger, operations, ledger);
     private readonly DailyQuestionFeature _daily = new(client, settings, store, logger);
     private readonly ClubCardPublisher _clubCards = new(store, settings.GuildId);
     private readonly ClubEventPublisher _clubEvents = new(store, settings.GuildId);
@@ -235,19 +237,17 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             throw new ArgumentException("Podaj przyszłą datę w ciągu roku: RRRR-MM-DD GG:mm (czas polski). Przy zmianie czasu podaj offset +01:00/+02:00.");
         return due;
     }
-    private async Task<string> ReminderCommand(ActionArgs sub, SocketGuildUser user)
+    private Task<string> ReminderCommand(ActionArgs sub, SocketGuildUser user)
     {
         if (sub.Name is "lista" or "lista-grupowa")
         {
             bool group = sub.Name == "lista-grupowa";
             if (group)
                 Admin(user);
-            return store.Read(d => string.Join("\n", d.Reminders.Where(x => group ? x.Channel != 0 : x.Owner == user.Id && x.Channel == 0)
-                .OrderBy(x => x.Due).Take(100).Select(x => $"#{x.Id} <t:{x.Due.ToUnixTimeSeconds()}:F> — {x.Text}{(x.Channel == 0 ? "" : $" (<#{x.Channel}>)")}{(x.RepeatMinutes != 0 ? $" [{CommunityRules.RepeatLabel(x.RepeatMinutes)}]" : "")}")));
+            return Task.FromResult(_reminders.List(user.Id, group));
         }
         if (sub.Name == "anuluj")
-            return await store.ChangeAsync(d => CommunityRules.CancelReminder(d, Int(sub, "id"), user.Id, user.GuildPermissions.ManageGuild))
-            ? "Anulowano." : "Nie znaleziono przypomnienia.";
+            return _reminders.CancelAsync(user.Id, Int(sub, "id"), user.GuildPermissions.ManageGuild);
         ulong channel = 0;
         if (sub.Name is "grupowe" or "termin-grupowy")
         {
@@ -256,8 +256,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
         }
         var due = sub.Name is "termin" or "termin-grupowy" ? FutureDate(Str(sub, "data")) : DateTimeOffset.UtcNow.AddMinutes(Range(sub, "minuty", 1, 525600));
         var repeat = CommunityRules.RepeatInterval(Str(sub, "cykl"));
-        var id = await store.ChangeAsync(d => CommunityRules.AddReminder(d, user.Id, channel, due, Text(sub, "tekst", 500), repeat));
-        return $"Zapisano #{id}, <t:{due.ToUnixTimeSeconds()}:F> (<t:{due.ToUnixTimeSeconds()}:R>). {(repeat != 0 ? $"Cykl: {CommunityRules.RepeatLabel(repeat)}. " : "")}{(channel == 0 ? "Dostaniesz DM (jeśli masz włączone wiadomości prywatne)." : $"Kanał <#{channel}>.")}";
+        return _reminders.AddAsync(user.Id, channel, due, Text(sub, "tekst", 500), repeat);
     }
     private Task<string> DailyCommand(ActionArgs sub, SocketGuildUser user)
     {
@@ -591,31 +590,7 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
             var owner = component.User.Id;
             if (p[0] == "remdm")
             {
-                if (!int.TryParse(p[1], out var id) || p[2] is not ("done" or "15" or "60" or "1440"))
-                    throw new ArgumentException("Nieprawidłowa operacja.");
-                await InteractionTelemetry.ObserveAsync(component, component.DeferAsync());
-                if (p[2] != "done")
-                {
-                    var reminderMember = await client.Rest.GetGuildUserAsync(settings.GuildId, owner);
-                    if (reminderMember is null)
-                        throw new ArgumentException("Nie jesteś już członkiem serwera.");
-                    FeatureAccessService.Require(store.ReadAccess(), Feature.Reminders, (IGuildUser)reminderMember);
-                }
-                var result = await store.ChangeAsync(d =>
-                {
-                    var item = d.ReminderDeliveries.FirstOrDefault(x => x.Id == id && x.Owner == owner && x.Expires > DateTimeOffset.UtcNow);
-                    if (item is null)
-                        throw new ArgumentException("Przypomnienie zostało już obsłużone lub wygasło.");
-                    if (p[2] != "done")
-                    {
-                        if (ReleaseAccessRules.SessionId(item.Text, item.ReadingSessionId) is not null)
-                            throw new ArgumentException("Przypomnienia Czytanek mają stały termin; nie można ich odkładać.");
-                        CommunityRules.AddReminder(d, owner, 0, DateTimeOffset.UtcNow.AddMinutes(int.Parse(p[2])), item.Text);
-                    }
-                    d.ReminderDeliveries.Remove(item);
-                    return p[2] == "done" ? "✓ Wykonane." : $"🔔 Odłożono o {p[2]} min.";
-                });
-                await component.ModifyOriginalResponseAsync(m => { m.Content = component.Message.Content + "\n\n" + result; m.Components = new ComponentBuilder().Build(); m.AllowedMentions = AllowedMentions.None; });
+                await _reminders.HandleDmAsync(component, p[1], p[2]);
                 return;
             }
             if (p[0] != "clubdm")
@@ -772,113 +747,10 @@ public sealed class CommunityFeature(DiscordSocketClient client, BotSettings set
                 if (client.ConnectionState == ConnectionState.Connected && client.GetGuild(settings.GuildId) is not null)
                 {
                     var now = DateTimeOffset.UtcNow;
-                    if (store.ExpiredDeliveries(now))
-                        await store.ChangeAsync(d => d.ReminderDeliveries.RemoveAll(x => x.Expires <= now));
+                    await _reminders.RemoveExpiredDeliveriesAsync(now);
                     if (store.VotingExpired(now))
                         await store.ChangeAsync(d => d.VotingOpen && d.VotingDeadline is { } end && end <= now && CommunityRules.CloseVoting(d, now));
-                    var due = store.DueReminders(now, 50);
-                    await Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (reminder, token) =>
-                    {
-                        using var lease = operations?.TryEnter(reminder.Owner);
-                        if (operations is not null && lease is null || ledger?.HasPending(settings.GuildId, reminder.Owner, store) == true || !store.ReminderCurrent(reminder))
-                            return;
-                        bool reservationStarted = false;
-                        try
-                        {
-                            var currentPolicy = store.ReadAccess();
-                            if (currentPolicy.Mode(Feature.Reminders) == AccessMode.Disabled)
-                                return;
-                            var guild = client.GetGuild(settings.GuildId) ?? throw new InvalidOperationException("Guild unavailable.");
-                            IGuildUser? user = reminder.Channel != 0 || currentPolicy.Mode(Feature.Reminders) != AccessMode.Everyone ? await client.Rest.GetGuildUserAsync(settings.GuildId, reminder.Owner) : await ((IGuild)guild).GetUserAsync(reminder.Owner, CacheMode.AllowDownload);
-                            if (user is null || !FeatureAccessService.Evaluate(store.ReadAccess(), Feature.Reminders, user).Allowed || reminder.Channel != 0 && !FeatureAccessService.IsAdmin(user))
-                            {
-                                await store.ChangeAsync(d => { var i = d.Reminders.FindIndex(r => r == reminder); if (i >= 0) d.Reminders[i] = reminder with { Paused = true }; return true; });
-                                return;
-                            }
-                            if (!store.ReminderCurrent(reminder))
-                                return;
-                            var sessionId = ReleaseAccessRules.SessionId(reminder.Text, reminder.ReadingSessionId);
-                            if (sessionId is not null)
-                            {
-                                var member = guild.GetUser(reminder.Owner);
-                                bool Visible(ulong id) => member is not null && guild.GetTextChannel(id) is { } ch && member.GetPermissions(ch).ViewChannel && member.GetPermissions(ch).ReadMessageHistory && guild.CurrentUser.GetPermissions(ch).ViewChannel && guild.CurrentUser.GetPermissions(ch).ReadMessageHistory;
-                                if (member is null || !FeatureAccessService.Evaluate(store.ReadAccess(), Feature.Reminders, (IGuildUser)member).Allowed || !ReleaseAccessRules.SessionReminderAllowed(store.ReadIntegrations(), sessionId, DateTimeOffset.UtcNow, Visible))
-                                {
-                                    await store.ChangeAsync(d => d.Reminders.RemoveAll(x => x == reminder));
-                                    return;
-                                }
-                            }
-                            // Resolve the destination before consuming the occurrence.
-                            SocketTextChannel? channel = null;
-                            if (reminder.Channel != 0)
-                            {
-                                channel = client.GetChannel(reminder.Channel) as SocketTextChannel;
-                                if (channel is null || channel.Guild.Id != settings.GuildId)
-                                    throw new InvalidOperationException("Channel unavailable.");
-                            }
-
-                            // Commit the schedule advance and DM action together before sending.
-                            // After this boundary, never retry this occurrence automatically.
-                            reservationStarted = true;
-                            var reservation = await store.ChangeAsync(d => CommunityRules.ReserveReminder(d, reminder, now, sessionId), token);
-                            if (reservation is null)
-                                return;
-
-                            if (channel is null)
-                            {
-                                var deliveryId = reservation.DeliveryId;
-                                var buttons = new ComponentBuilder()
-                                    .WithButton("Wykonane", $"remdm:{settings.GuildId}:{deliveryId}:done", ButtonStyle.Success);
-                                if (sessionId is null)
-                                    buttons.WithButton("Odłóż o 15 min", $"remdm:{settings.GuildId}:{deliveryId}:15", ButtonStyle.Secondary)
-                                        .WithButton("Odłóż o godzinę", $"remdm:{settings.GuildId}:{deliveryId}:60", ButtonStyle.Secondary)
-                                        .WithButton("Odłóż o dobę", $"remdm:{settings.GuildId}:{deliveryId}:1440", ButtonStyle.Secondary);
-
-                                await user.SendMessageAsync($"🔔 Przypomnienie ({guild.Name}): {reminder.Text}", components: buttons.Build(), allowedMentions: AllowedMentions.None);
-                            }
-                            else
-                            {
-                                await channel.SendMessageAsync($"🔔 Przypomnienie: {reminder.Text}", allowedMentions: AllowedMentions.None);
-                            }
-                        }
-                        catch (OperationCanceledException) when (token.IsCancellationRequested)
-                        {
-                            throw;
-                        }
-                        catch (Exception ex)
-                        {
-                            if (reservationStarted)
-                            {
-                                // A send may already have reached Discord. Preserve the DM action
-                                // and committed schedule; retrying could deliver a duplicate.
-                                logger.LogWarning(ex, "Reminder {Id} reservation or send did not complete normally; no explicit retry", reminder.Id);
-                                return;
-                            }
-
-                            logger.LogWarning(ex, "Reminder {Id} preparation failed", reminder.Id);
-                            await store.ChangeAsync(d =>
-                            {
-                                var i = d.Reminders.FindIndex(r => r.Id == reminder.Id);
-                                if (i < 0 || d.Reminders[i] != reminder)
-                                    return false;
-                                if (reminder.Attempts >= 2)
-                                {
-                                    var next = CommunityRules.NextReminder(reminder, now);
-                                    if (next is null)
-                                        d.Reminders.RemoveAt(i);
-                                    else
-                                        d.Reminders[i] = next;
-                                }
-                                else
-                                    d.Reminders[i] = reminder with
-                                    {
-                                        Due = now.AddMinutes(5),
-                                        Attempts = reminder.Attempts + 1
-                                    };
-                                return true;
-                            });
-                        }
-                    });
+                    await _reminders.DeliverDueAsync(now, ct);
                     await _daily.PublishScheduledAsync(now, ct);
                 }
             }
