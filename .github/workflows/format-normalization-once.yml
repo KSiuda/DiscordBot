@@ -22,10 +22,21 @@ jobs:
       - name: Normalize C# whitespace
         run: |
           set -euo pipefail
-          dotnet format whitespace src/OazaBot/OazaBot.csproj --no-restore
-          dotnet format whitespace tests/OazaBot.Tests/OazaBot.Tests.csproj --no-restore
-          dotnet format whitespace src/OazaBot/OazaBot.csproj --no-restore --verify-no-changes
-          dotnet format whitespace tests/OazaBot.Tests/OazaBot.Tests.csproj --no-restore --verify-no-changes
+          # Roslyn may need a second pass after expanding single-line control flow.
+          converged=false
+          for pass in 1 2 3 4; do
+            dotnet format whitespace src/OazaBot/OazaBot.csproj --no-restore
+            dotnet format whitespace tests/OazaBot.Tests/OazaBot.Tests.csproj --no-restore
+            if dotnet format whitespace src/OazaBot/OazaBot.csproj --no-restore --verify-no-changes &&
+               dotnet format whitespace tests/OazaBot.Tests/OazaBot.Tests.csproj --no-restore --verify-no-changes; then
+              converged=true
+              break
+            fi
+          done
+          if [[ "$converged" != true ]]; then
+            echo "::error::Formatting did not converge after four passes."
+            exit 1
+          fi
           git diff --check
           git diff --name-only -z | python3 -c 'import sys; paths = sys.stdin.buffer.read().split(bytes([0])); assert all(not p or (p.startswith((b"src/", b"tests/")) and p.endswith(b".cs")) for p in paths), paths'
           git diff --stat
