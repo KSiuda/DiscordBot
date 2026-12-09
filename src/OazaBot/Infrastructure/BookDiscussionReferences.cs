@@ -35,7 +35,10 @@ public static class BookDiscussionRules
     {
         if (!s.Club.AuthorBookLinks || !Current(s, reference, guild))
             throw new ArgumentException("Powiązanie jest niedostępne.");
-        var normalized = reference with { Book = ConnectedBook.Create(reference.Book.Title, reference.Book.Author, reference.Book.Isbn) };
+        var normalized = reference with
+        {
+            Book = ConnectedBook.Create(reference.Book.Title, reference.Book.Author, reference.Book.Isbn)
+        };
         if (s.BookReferences.TryGetValue(reference.Key, out var existing))
         {
             if (existing == normalized)
