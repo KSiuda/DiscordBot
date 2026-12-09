@@ -55,4 +55,16 @@ public sealed class BookDiscussionReferenceTests
     [InlineData("https://discord.com/channels/1/20", 0UL)]
     public void ParseRetainsExactMessageIdentity(string url, ulong message)
         => Assert.Equal((1UL, 20UL, message), BookDiscussionRules.Parse(url));
+    [Fact]
+    public void ContextCommandRequiresOptInLibraryAndMappedReferenceChannel()
+    {
+        var settings = Configured();
+        var policy = new FeaturePolicy();
+        Assert.NotEqual(CommandAudience.Hidden, FeatureDependencies.Audience(PanelFeature.LinkReferenceMessageCommand, policy, settings));
+        settings.Club = settings.Club.Set(ClubOption.AuthorBookLinks, "0");
+        Assert.Equal(CommandAudience.Hidden, FeatureDependencies.Audience(PanelFeature.LinkReferenceMessageCommand, policy, settings));
+        settings.Club = settings.Club.Set(ClubOption.AuthorBookLinks, "1");
+        settings.Set(IntegrationSlot.ClubDiscussion, 0);
+        Assert.Equal(CommandAudience.Hidden, FeatureDependencies.Audience(PanelFeature.LinkReferenceMessageCommand, policy, settings));
+    }
 }

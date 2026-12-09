@@ -87,6 +87,7 @@ public static class FeatureDependencies
                 "statystyki-oazy" => F(Feature.CommunityStatistics),
                 "losuj-ksiazke" => F(Feature.RandomTbr),
                 PanelFeature.LinkMessageCommand => F(Feature.Library) && s.Club.AuthorBookLinks && AnyForum(),
+                PanelFeature.LinkReferenceMessageCommand => F(Feature.Library) && s.Club.AuthorBookLinks && ServerIntegrationRules.Definitions.Any(d => BookDiscussionRules.IsReferenceSlot(d.Slot) && s.Get(d.Slot) != 0 && mapped(d.Slot, s.Get(d.Slot))),
                 PanelFeature.ViewBookMessageCommand => F(Feature.Library) && s.Club.PostLibraryShortcut && AnyForum(),
                 PanelFeature.PublishPostCardCommand => F(Feature.Library) && s.Club.ThreadBookCards && AnyForum(),
                 _ => false

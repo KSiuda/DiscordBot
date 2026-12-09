@@ -16,10 +16,11 @@ public static class BookDiscussionRules
 {
     public const int Limit = 2000;
     public const int OwnerLimit = 100;
+    public static bool IsReferenceSlot(IntegrationSlot slot)
+        => ConnectedContentRules.IsBookForum(slot) || slot is IntegrationSlot.ClubDiscussion or IntegrationSlot.BookJournal or IntegrationSlot.ReadingSessionChat or IntegrationSlot.NextRead;
+
     public static bool IsMapped(ServerIntegrations s, ulong parent)
-        => parent != 0 && ServerIntegrationRules.Definitions.Any(d =>
-            (ConnectedContentRules.IsBookForum(d.Slot) || d.Slot is IntegrationSlot.ClubDiscussion or IntegrationSlot.BookJournal or IntegrationSlot.ReadingSessionChat or IntegrationSlot.NextRead) &&
-            s.Get(d.Slot) == parent);
+        => parent != 0 && ServerIntegrationRules.Definitions.Any(d => IsReferenceSlot(d.Slot) && s.Get(d.Slot) == parent);
 
     public static (ulong Guild, ulong Channel, ulong Message) Parse(string raw)
     {
@@ -129,6 +130,15 @@ internal sealed class BookDiscussionService(CommunityStore store)
 
     private void RequireLibrary(SocketGuildUser user)
         => FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)user);
+
+    public void RequireMessageTarget(SocketGuildUser user, ulong channelId, ulong messageId)
+    {
+        RequireLibrary(user);
+        var settings = store.ReadIntegrations();
+        if (messageId == 0 || !settings.Club.AuthorBookLinks ||
+            Readable(user, channelId, out var parent) is null || !BookDiscussionRules.IsMapped(settings, parent))
+            throw new ArgumentException("Wybierz własną wiadomość w skonfigurowanym kanale.");
+    }
 
     public async Task LinkAsync(SocketGuildUser user, string url, ConnectedBook book)
     {

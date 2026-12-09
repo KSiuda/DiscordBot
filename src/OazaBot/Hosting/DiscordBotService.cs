@@ -268,7 +268,7 @@ public sealed class DiscordBotService(DiscordSocketClient client, BotSettings se
                     var enabled = g.Lifecycle.Desired;
                     CommandAudience Audience(string name) => GuildEnrollmentCommandRules.Audience(enabled, name, policy, integrations, (slot, id) => ServerIntegrationService.Inspect(guild, slot, id).Exists);
                     var slash = new[] { command }.Concat(CommunityFeature.Commands()).Concat(PanelFeature.Commands()).Concat(CatalogFeature.Commands()).Concat(SocialFeature.Commands()).Append(AccessPanel.Command()).Append(PrivacyFeature.Command()).Append(PrivacyFeature.PanelCommand()).Select(b => (Builder: b, Audience: Audience(b.Name))).Where(x => x.Audience != CommandAudience.Hidden).ToArray();
-                    var messages = new[] { PanelFeature.ConnectedBookCommand(), PanelFeature.ViewConnectedBookCommand(), PanelFeature.PublishConnectedBookCommand() }.Select(b => (Builder: b, Audience: Audience(b.Name))).Where(x => x.Audience != CommandAudience.Hidden).ToArray();
+                    var messages = new[] { PanelFeature.ConnectedBookCommand(), PanelFeature.ConnectMessageCommand(), PanelFeature.ViewConnectedBookCommand(), PanelFeature.PublishConnectedBookCommand() }.Select(b => (Builder: b, Audience: Audience(b.Name))).Where(x => x.Audience != CommandAudience.Hidden).ToArray();
                     var fingerprint = string.Join("|", slash.Select(x => "s:" + x.Builder.Name + ":" + x.Audience).Concat(messages.Select(x => "m:" + x.Builder.Name + ":" + x.Audience)).Order(StringComparer.Ordinal));
                     if (applied != fingerprint || !g.State.CommandsRegistered)
                     {
@@ -299,12 +299,12 @@ public sealed class DiscordBotService(DiscordSocketClient client, BotSettings se
     }
     private Task OnMessageCommandAsync(SocketMessageCommand command)
     {
-        if (command.Data.Name is not (PanelFeature.LinkMessageCommand or PanelFeature.ViewBookMessageCommand or PanelFeature.PublishPostCardCommand))
+        if (command.Data.Name is not (PanelFeature.LinkMessageCommand or PanelFeature.LinkReferenceMessageCommand or PanelFeature.ViewBookMessageCommand or PanelFeature.PublishPostCardCommand))
             return Task.CompletedTask;
         var g = registry.Find(command.GuildId);
         if (g is null)
             return RejectGuild(command);
-        return DispatchScoped(g, command, () => Guard(g, command, new(true, Feature.Library), () => command.Data.Name switch { PanelFeature.LinkMessageCommand => g.Panels.OpenConnectedPostAsync(command), PanelFeature.PublishPostCardCommand => g.Panels.OpenPostCardPublishAsync(command), _ => g.Panels.OpenReadablePostAsync(command) }));
+        return DispatchScoped(g, command, () => Guard(g, command, new(true, Feature.Library), () => command.Data.Name switch { PanelFeature.LinkMessageCommand => g.Panels.OpenConnectedPostAsync(command), PanelFeature.LinkReferenceMessageCommand => g.Panels.OpenMessageReferenceAsync(command), PanelFeature.PublishPostCardCommand => g.Panels.OpenPostCardPublishAsync(command), _ => g.Panels.OpenReadablePostAsync(command) }));
     }
     private Task OnCommandAsync(SocketSlashCommand command)
     {

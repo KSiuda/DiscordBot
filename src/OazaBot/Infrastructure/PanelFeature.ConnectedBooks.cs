@@ -182,6 +182,8 @@ public sealed partial class PanelFeature
 
     private async Task<bool> HandleConnectedPostAsync(SocketMessageComponent component, SocketGuildUser user, string[] a)
     {
+        if (await HandleReferencePickerAsync(component, user, a))
+            return true;
         if (a[0] is "bookreferences" or "booklinkreference")
         {
             if (a.Length != 2 || !int.TryParse(a[1], out var bookId))

@@ -14,6 +14,8 @@ public sealed partial class PanelFeature
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LibrarySearch> _librarySearches = new();
     public void InvalidateOwner(ulong owner)
     {
+        foreach (var x in _referenceSelections.Where(x => x.Value.Owner == owner))
+            _referenceSelections.TryRemove(x.Key, out _);
         foreach (var x in _librarySearches.Where(x => x.Value.Owner == owner))
             _librarySearches.TryRemove(x.Key, out _);
     }
@@ -837,6 +839,10 @@ public sealed partial class PanelFeature
         await InteractionTelemetry.ObserveAsync(m, m.DeferAsync());
         switch (a[0])
         {
+            case "refsearch":
+            case "refmanual":
+                await ReferenceModalAsync(m, u, a, Get);
+                return true;
             case "booklinkreference":
                 if (a.Length != 2 || !int.TryParse(a[1], out var refBookId))
                     throw new ArgumentException("Otwórz aktualny panel.");

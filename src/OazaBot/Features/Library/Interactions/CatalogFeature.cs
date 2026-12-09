@@ -79,6 +79,14 @@ public sealed class CatalogFeature(BotSettings settings, BookCatalog catalog, Co
         }
         catch (Exception ex) { await Error(cmd, ex); }
     }
+    internal Task<CatalogSearch> SearchReferenceBooksAsync(SocketInteraction interaction, string query, CancellationToken ct)
+    {
+        if (!Authorized(interaction))
+            throw new ArgumentException("Brak dostępu.");
+        Require(interaction, Feature.Library);
+        return catalog.SearchAsync(query, ct);
+    }
+
     public async Task SearchFromPanelAsync(SocketModal modal, string query, string mode)
     {
         try
