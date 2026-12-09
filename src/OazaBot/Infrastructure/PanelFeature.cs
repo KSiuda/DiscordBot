@@ -33,6 +33,8 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
         new("books","discussionsearch","Szukaj powiązanych dyskusji",[]),
         new("books","linkpost","Powiąż własny post z książką",[F("url","Odnośnik do własnego postu",true,200),F("title","Tytuł",true,180),F("author","Autor",true,120),F("isbn","ISBN (opcjonalnie)",false,30)]),
         new("books","unlinkpost","Odłącz własny post",[F("url","Odnośnik do własnego postu",true,200)]),
+        new("books","linkreference","Powiąż wiadomość lub wątek",[F("url","Odnośnik do wiadomości lub wątku",true,200),F("title","Tytuł",true,180),F("author","Autor",true,120),F("isbn","ISBN (opcjonalnie)",false,30)]),
+        new("books","unlinkreference","Odłącz wiadomość lub wątek",[F("url","Odnośnik do wiadomości lub wątku",true,200)]),
         new("reminders","dodaj","Za określony czas",[F("minuty","Za jaki czas"),F("tekst","Treść",true,500),F("cykl","raz / codziennie / cotygodniowo",false)]),
         new("reminders","termin","Na konkretną datę",[F("data","Dzień"),F("tekst","Treść",true,500),F("cykl","Powtarzanie",false)]),
 
@@ -501,6 +503,24 @@ public sealed partial class PanelFeature(BotSettings settings, CommunityFeature 
                 var status = await ServerIntegrationService.SetAsync(store, user.Guild, slot, id, user.Id, user);
                 var (e, c) = await Render(user, "integrations", id == 0 ? "Usunięto powiązanie." : "Zapisano powiązanie. " + status.Description);
                 await modal.ModifyOriginalResponseAsync(m => { m.Content = ""; m.Embed = e; m.Components = c; m.AllowedMentions = AllowedMentions.None; });
+                return;
+            }
+            if (p[3] is "books.linkreference" or "books.unlinkreference")
+            {
+                FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)user);
+                string Get(string field) => modal.Data.Components.SingleOrDefault(x => x.CustomId == field)?.Value ?? "";
+                await InteractionTelemetry.ObserveAsync(modal, modal.DeferAsync());
+                var service = new BookDiscussionService(store);
+                string message;
+                if (p[3] == "books.linkreference")
+                {
+                    await service.LinkAsync(user, Get("url"), ConnectedBook.Create(Get("title"), Get("author"), Get("isbn")));
+                    message = "Zapisano powiązanie.";
+                }
+                else
+                    message = await service.UnlinkAsync(user, Get("url")) ? "Odłączono powiązanie." : "Nie znaleziono własnego powiązania.";
+                var (e, c) = await Render(user, "books", message);
+                await Finish(modal, e, c);
                 return;
             }
             if (p[3] is "books.linkpost" or "books.unlinkpost")

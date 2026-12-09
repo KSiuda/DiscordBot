@@ -14,6 +14,8 @@ public sealed partial class PanelFeature
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LibrarySearch> _librarySearches = new();
     public void InvalidateOwner(ulong owner)
     {
+        foreach (var x in _referenceSelections.Where(x => x.Value.Owner == owner))
+            _referenceSelections.TryRemove(x.Key, out _);
         foreach (var x in _librarySearches.Where(x => x.Value.Owner == owner))
             _librarySearches.TryRemove(x.Key, out _);
     }
@@ -101,7 +103,9 @@ public sealed partial class PanelFeature
             return store.ReadIntegrations().Club.LinkedDiscovery;
         if (action.Module == "books" && action.Id == "discussions")
             return store.ReadIntegrations().Club.ShelfDiscussionDiscovery;
-        if (action.Module == "books" && action.Id is "linkpost" or "unlinkpost")
+        if (action.Module == "books" && action.Id == "unlinkreference")
+            return store.ReadIntegrations().BookReferences.Values.Any(x => x.Owner == user.Id);
+        if (action.Module == "books" && action.Id is "linkpost" or "unlinkpost" or "linkreference")
             return store.ReadIntegrations().Club.AuthorBookLinks;
         if (action.Module == "books" && action.Id is "postep" or "status" or "ocena" or "szczegoly" or "usun" or "strony")
             return false;
@@ -369,6 +373,10 @@ public sealed partial class PanelFeature
         var e = new EmbedBuilder().WithTitle(Clip(x.Title, 256)).WithDescription($"{x.Author}\n{BookStatusLabel(x.Status)}\n{(x.Pages > 0 ? $"{progressBar} {pct}% • {(x.Status == "przeczytana" ? x.Pages : x.Progress)}/{x.Pages} stron" : "Nieznana liczba stron")}\nOcena: {(x.Rating is { } rating ? $"{rating}/10" : "—")}\n" + (x.Status == "przeczytana" ? $"Ukończono: {(x.Finished == DateTimeOffset.MinValue ? "brak daty" : x.Finished.ToString("dd.MM.yyyy"))}\n" : "") + Clip(x.Note, 1000) + (result is null ? "" : "\n\n" + Clip(result, 200))).WithColor(new Color(0xD6A34A));
         if (CatalogJson.SafeCover(x.CoverUrl) is { } cover)
             e.WithThumbnailUrl(cover);
+        if (store.ReadIntegrations().Club.LinkedDiscovery)
+            b.WithButton("Powiązane wiadomości", Uid(user, "bookreferences." + id), row: 2);
+        if (store.ReadIntegrations().Club.AuthorBookLinks)
+            b.WithButton("Powiąż wiadomość", Uid(user, "booklinkreference." + id), row: 3);
         var connected = ConnectedContentService.FindVisible(store, user, x);
         if (connected.Length > 0)
         {
@@ -831,6 +839,18 @@ public sealed partial class PanelFeature
         await InteractionTelemetry.ObserveAsync(m, m.DeferAsync());
         switch (a[0])
         {
+            case "refsearch":
+            case "refmanual":
+                await ReferenceModalAsync(m, u, a, Get);
+                return true;
+            case "booklinkreference":
+                if (a.Length != 2 || !int.TryParse(a[1], out var refBookId))
+                    throw new ArgumentException("Otwórz aktualny panel.");
+                var refBook = await library.GetAsync(u.Id, refBookId) ?? throw new ArgumentException("Książka niedostępna.");
+                await new BookDiscussionService(store).LinkAsync(u, Get("url"), ConnectedBook.Create(refBook.Title, refBook.Author, refBook.Isbn));
+                var (refEmbed, refComponents) = await RenderBookDetail(u, refBookId, "Zapisano powiązanie.");
+                await Finish(m, refEmbed, refComponents);
+                return true;
             case "discussionsearch":
                 await SearchDiscussionsAsync(m, u, Get("query"), Get("creator"));
                 return true;

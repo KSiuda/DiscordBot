@@ -70,3 +70,5 @@ Korzystamy z kontroli dostępu według ról i serwerów, HTTPS, oddzielnych zakr
 ## 9. Zmiany polityki
 
 Aktualna polityka jest dostępna na tej stronie. Istotne zmiany komunikujemy zgodnie z prawem; jeśli nowy cel wymaga zgody, prosimy o nią osobno. [Regulamin OazaBota](/terms).
+
+Jeżeli administrator włączy powiązania wiadomości i wątków, zapisujemy wyłącznie jawnie przypisane przez autora identyfikatory serwera, kanału, wiadomości, autora oraz metadane książki. Nie zapisujemy treści wiadomości. Dane te są częścią eksportu i usuwania kategorii Biblioteczka. Wyniki pokazujemy tylko osobom uprawnionym do odczytu źródła.

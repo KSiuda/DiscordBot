@@ -34,3 +34,9 @@ Brak dyskusji: sprawdź powiązanie książki, widoczność forum i opcję. Bot 
 Zobacz [pierwsze kroki](/docs/start), [komendy](/docs/commands), [ustawienia](/docs/settings) i [FAQ](/docs/faq).
 
 Wyszukiwanie powiązanych dyskusji: w biblioteczce wybierz **Szukaj powiązanych dyskusji**. Wpisz tytuł, nazwisko autora książki lub ISBN; opcjonalnie ogranicz wyniki do twórcy postu według nazwy lub ID. Nie musisz mieć książki na półce. Wyniki pokazują nazwę postu, jego twórcę (o ile dostępny) i datę utworzenia. Bot sprawdza widoczność, nie zapisuje autora ani treści wiadomości i nie utożsamia twórcy postu ze wszystkimi dyskutującymi. Wymaga opcji Powiązane dyskusje w biblioteczce. Wyniki obejmują wyłącznie jawnie przypisane posty.
+
+### Wiadomości i zwykłe wątki
+
+W szczegółach własnej książki wybierz Powiąż wiadomość i wklej link do swojej wiadomości lub publicznego wątku. Możesz także użyć Powiąż wiadomość lub wątek w biblioteczce i wpisać książkę ręcznie. Obsługiwane są skonfigurowane fora książkowe oraz kanały tekstowe dyskusji klubu, dziennika, Czytanek i Next Read. Prywatne wątki, kanały NSFW i niedostępne kanały są wykluczone. Dla całego postu forum pozostaje dotychczasowe powiązanie i karta. W szczegółach książki przycisk Powiązane wiadomości pokazuje do pięciu sprawdzonych odnośników; wyszukiwarka dyskusji uwzględnia je również bez książki na półce. Odłącz wiadomość lub wątek usuwa własny odnośnik, nie treść Discorda. Eksport i usunięcie kategorii Biblioteczka obejmują nowe powiązania. Nie jest to wyszukiwanie tekstu rozmów.
+
+W menu kontekstowym własnej wiadomości wybierz Aplikacje → Powiąż wiadomość z książką. Wskaż źródło: własna biblioteczka, katalog Google Books/Open Library lub wpis ręczny. Wyszukiwanie i wybór są prywatne, wygasają po pięciu minutach, a zapis nie dodaje książki do biblioteczki. Dotychczasowa komenda Powiąż post z książką nadal dotyczy całego postu na forum.

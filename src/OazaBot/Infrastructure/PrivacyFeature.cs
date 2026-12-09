@@ -13,6 +13,7 @@ public sealed class PrivacyFeature(BotSettings settings, CommunityStore store, L
     public static object SelectOwn(CommunityData d, ulong owner) => new
     {
         Profile = d.Social.Profiles.GetValueOrDefault(owner),
+        BookReferences = d.Integrations.BookReferences.Values.Where(x => x.Owner == owner).ToArray(),
         JournalPublications = d.Social.JournalPublications.Where(x => x.Owner == owner).ToArray(),
         NextReadPolls = d.Social.NextReadPolls.Where(x => x.Owner == owner).Select(x => new { x.Id, x.Channel, x.Deadline, x.Choices, x.Closed }).ToArray(),
         NextReadVotes = d.Social.NextReadPolls.Where(x => x.Votes.ContainsKey(owner)).Select(x => new { Poll = x.Id, Book = x.Votes[owner] }).ToArray(),
@@ -64,7 +65,7 @@ public sealed class PrivacyFeature(BotSettings settings, CommunityStore store, L
     private SocketGuildUser Own(SocketInteraction i) => i.GuildId == settings.GuildId && i.User is SocketGuildUser u ? u : throw new ArgumentException("Brak dostępu.");
     private static string Id(ulong owner, string key) => $"privacy:{owner}:{key}";
     public static readonly (PersonalDataCategories Flag, string Label)[] Categories = [
-        (PersonalDataCategories.Library,"Biblioteczka, cele, bingo, głosy TBR i dziennik"),(PersonalDataCategories.Profile,"Profil i zgody"),(PersonalDataCategories.Reminders,"Przypomnienia prywatne"),(PersonalDataCategories.Bingo,"Bingo"),(PersonalDataCategories.Buddy,"Buddy Read"),(PersonalDataCategories.Challenges,"Wyzwania"),(PersonalDataCategories.Club,"Klub książki")];
+        (PersonalDataCategories.Library,"Biblioteczka, cele, bingo, głosy TBR, dziennik i powiązania"),(PersonalDataCategories.Profile,"Profil i zgody"),(PersonalDataCategories.Reminders,"Przypomnienia prywatne"),(PersonalDataCategories.Bingo,"Bingo"),(PersonalDataCategories.Buddy,"Buddy Read"),(PersonalDataCategories.Challenges,"Wyzwania"),(PersonalDataCategories.Club,"Klub książki")];
     public static PersonalDataCategories ParseCategories(IEnumerable<string> values)
     {
         PersonalDataCategories categories = 0;
