@@ -309,4 +309,27 @@ public sealed class ConnectedContentTests
     [InlineData(true, false, true, 10UL, 10UL, false)]
     public void PostCardPublicationRequiresOwnerOrAdminAndOptIn(bool enabled, bool library, bool admin, ulong actor, ulong owner, bool expected)
         => Assert.Equal(expected, PostCardRules.CanPublish(enabled, library, admin, actor, owner));
+    [Fact]
+    public void SearchExplicitDiscussionsWithoutShelfAndNeverReturnsHiddenOrOtherGuildReferences()
+    {
+        var settings = Configured();
+        settings.Club = settings.Club.Set(ClubOption.LinkedDiscovery, "1");
+        ConnectedContentRules.Link(settings, Link(), 1);
+        ConnectedContentRules.Link(settings, new(IntegrationSlot.BuddyRead, 1, 10, 21, ConnectedBook.Create("Ogrody Księżyca", "Steven Erikson")), 1);
+        Assert.Equal(20UL, Assert.Single(ConnectedContentRules.Search(settings, 1, "ogrody", link => link.ThreadId != 21)).ThreadId);
+        Assert.Equal(new ulong[] { 21, 20 }, ConnectedContentRules.Search(settings, 1, "erikson", _ => true).Select(link => link.ThreadId));
+        Assert.Empty(ConnectedContentRules.Search(settings, 2, "ogrody", _ => true));
+        settings.Club = settings.Club.Set(ClubOption.LinkedDiscovery, "0");
+        Assert.Empty(ConnectedContentRules.Search(settings, 1, "ogrody", _ => true));
+    }
+
+    [Fact]
+    public void SearchSupportsIsbnAndRejectsEmptyQueries()
+    {
+        var settings = Configured();
+        settings.Club = settings.Club.Set(ClubOption.LinkedDiscovery, "1");
+        ConnectedContentRules.Link(settings, new(IntegrationSlot.BuddyRead, 1, 10, 20, ConnectedBook.Create("Title", "Author", "9780306406157")), 1);
+        Assert.Single(ConnectedContentRules.Search(settings, 1, "0-306-40615-2", _ => true));
+        Assert.Throws<ArgumentException>(() => ConnectedContentRules.Search(settings, 1, " ", _ => true));
+    }
 }

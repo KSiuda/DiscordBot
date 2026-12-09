@@ -88,6 +88,54 @@ public sealed partial class PanelFeature
         return (EmbedFor("📚 Książka w tym poście", (link is null ? "Ten post nie ma jeszcze powiązanej książki." : $"Powiązana książka: **{link.Book.Title}** — {link.Book.Author}") +
             "\n\nZmiana dotyczy tylko powiązania, nie treści postu ani Twojej biblioteczki." + (result is null ? "" : "\n\n" + result)), PanelRows.Build(b));
     }
+    // The title, channel and creator are presentation-only. Do not copy creator identifiers to the store.
+    private static string DiscussionDescription(SocketGuildUser user, BookPostLink link)
+    {
+        var thread = user.Guild.GetThreadChannel(link.ThreadId);
+        var ownerId = thread is null ? 0UL : ((IThreadChannel)thread).OwnerId;
+        var owner = ownerId == 0 ? null : user.Guild.GetUser(ownerId);
+        var label = DiscordText.Safe(DiscordText.Clip(thread?.Name ?? ServerIntegrationRules.Definition(link.Slot).Label, 56));
+        var author = owner is null ? "autor niedostępny" : DiscordText.Safe(DiscordText.Clip(owner.DisplayName, 32));
+        var time = DateTimeOffset.FromUnixTimeMilliseconds((long)(link.ThreadId >> 22) + 1420070400000L);
+        var forum = DiscordText.Safe(DiscordText.Clip(thread?.ParentChannel?.Name ?? ServerIntegrationRules.Definition(link.Slot).Label, 24));
+        return $"[{label}]({link.Url}) • {forum} • {author} • <t:{time.ToUnixTimeSeconds()}:d>";
+    }
+
+    private async Task SearchDiscussionsAsync(SocketModal modal, SocketGuildUser user, string query, string creator)
+    {
+        FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)user);
+        var settings = store.ReadIntegrations();
+        if (!settings.Club.LinkedDiscovery)
+            throw new ArgumentException("Wyszukiwanie powiązanych dyskusji jest wyłączone.");
+        var normalizedCreator = BookIdentity.Normalize(creator);
+        bool Visible(BookPostLink link)
+        {
+            if (!ConnectedContentService.CanSee(user, link))
+                return false;
+            if (normalizedCreator.Length == 0)
+                return true;
+            var thread = user.Guild.GetThreadChannel(link.ThreadId);
+            if (thread is null)
+                return false;
+            var ownerId = ((IThreadChannel)thread).OwnerId;
+            var owner = user.Guild.GetUser(ownerId);
+            return ownerId.ToString() == normalizedCreator || owner is not null &&
+                (BookIdentity.Normalize(owner.DisplayName).Contains(normalizedCreator, StringComparison.Ordinal) ||
+                 BookIdentity.Normalize(owner.Username).Contains(normalizedCreator, StringComparison.Ordinal));
+        }
+
+        var matches = ConnectedContentRules.Search(settings, user.Guild.Id, query, Visible);
+        const int limit = 5;
+        var body = matches.Length == 0 ? "Nie znaleziono dostępnych, jawnie powiązanych dyskusji." :
+            string.Join("\n\n", matches.Take(limit).Select(link =>
+                "**" + DiscordText.Safe(DiscordText.Clip(link.Book.Title, 100)) + "** — " +
+                DiscordText.Safe(DiscordText.Clip(link.Book.Author, 70)) + "\n" + DiscussionDescription(user, link)));
+        if (matches.Length > limit)
+            body += $"\n\nPokazano {limit} z {matches.Length}. Zawęź tytuł lub autora postu.";
+        body += "\n\nAutor oznacza twórcę postu, nie wszystkich uczestników rozmowy. Wyniki nie obejmują treści wiadomości; mogą prowadzić do spoilerów.";
+        await Finish(modal, EmbedFor("🔎 Powiązane dyskusje", body), PanelRows.Build(Back(user, "books")));
+    }
+
     private async Task ShelfDiscussionsAsync(SocketMessageComponent component, SocketGuildUser user, string shelf, int page)
     {
         if (shelf is not ("planowana" or "czytana" or "all"))
@@ -111,7 +159,7 @@ public sealed partial class PanelFeature
         b.WithButton("◀ Poprzednia", Uid(user, "discussions." + shelf + "." + Math.Max(0, page - 1)), disabled: page == 0, row: 1)
             .WithButton("Następna ▶", Uid(user, "discussions." + shelf + "." + (page + 1)), disabled: (page + 1) * size >= matches.Length, row: 1);
         var body = matches.Length == 0 ? "Nie znaleziono dostępnych, powiązanych postów dla tej półki. Powiązania tworzą autorzy postów lub administratorzy." :
-            string.Join("\n\n", matches.Skip(page * size).Take(size).Select(x => $"**{Clip(x.Book.Title, 180)}** — {Clip(x.Book.Author, 120)}\n[{ServerIntegrationRules.Definition(x.Link.Slot).Label}]({x.Link.Url})"));
+            string.Join("\n\n", matches.Skip(page * size).Take(size).Select(x => $"**{DiscordText.Safe(DiscordText.Clip(x.Book.Title, 120))}** — {DiscordText.Safe(DiscordText.Clip(x.Book.Author, 80))}\n{DiscussionDescription(user, x.Link)}"));
         body += "\n\n" + (matches.Length == 0 ? "" : "Posty: " + matches.Length + " • Strona " + (page + 1) + "/" + ((matches.Length + size - 1) / size) + "\n") + "Wyniki są prywatne. Bot nie analizuje treści dyskusji; mogą zawierać spoilery.";
         await Finish(component, EmbedFor("🌴 Dyskusje do moich lektur", body), PanelRows.Build(b));
     }
