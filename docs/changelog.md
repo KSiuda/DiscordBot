@@ -2,6 +2,14 @@
 
 Najważniejsze zmiany funkcjonalne OazaBota. Szczegóły konfiguracji znajdziesz w [centrum pomocy](/docs).
 
+## Kandydat 1.0 — zakres funkcjonalny
+
+Nie jest to ogłoszenie wydania; pozostają bramki bezpieczeństwa i akceptacji z roadmapy wydania.
+
+- Rozdzielenie paneli społeczności, wspólne predykaty dostępu i cache; brak zamierzonych zmian zachowania lub schematu.
+- CI: formatowanie, testy szybkie, integracja PostgreSQL i testy skalowania; automatyczna kontrola gotowości po wdrożeniu.
+- Uporządkowanie instrukcji operatora oraz odrębna procedura zweryfikowanego rejestru usunięć (PR #39, oczekuje wdrożenia).
+
 ## Rozwój publicznej aplikacji
 
 - Publiczna strona z opisem funkcji, instalacją i centrum pomocy.
@@ -15,4 +23,4 @@ Najważniejsze zmiany funkcjonalne OazaBota. Szczegóły konfiguracji znajdziesz
 
 ## Zgłoszenia
 
-Problemy i sugestie możesz przesłać na discordoazabot@gmail.com. Jeśli interesują Cię szczegóły techniczne, zobacz [dokumentację techniczną](/docs/technical) i [historię commitów](https://github.com/KSiuda/DiscordBot/commits/main/).
+Problemy i sugestie możesz przesłać na discordoazabot@gmail.com. Jeśli interesują Cię szczegóły techniczne, zobacz [dokumentację techniczną](/docs/technical) i [historię commitów](https://github.com/KSiuda/OazaBot/commits/main/).

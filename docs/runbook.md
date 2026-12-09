@@ -9,7 +9,7 @@
 
 ## Monitoring
 
-Workflow Availability check sprawdza oba endpointy przez HTTPS dwa razy na godzinę (minuty 17 i 47), z ograniczonymi ponowieniami; można go uruchomić ręcznie. Powiadomienia zależą od ustawień GitHuba. Harmonogram może się opóźniać; nie jest to gwarantowany monitoring SLA. Metryki /health/metrics wymagają osobnego X-Monitoring-Key. Monitoruj RAM, CPU, błędy interakcji, ACK, bazę i dysk.
+Workflow Availability check sprawdza oba endpointy przez HTTPS dwa razy na godzinę (minuty 17 i 47), z ograniczonymi ponowieniami; można go uruchomić ręcznie. Powiadomienia zależą od ustawień GitHuba. Harmonogram może się opóźniać; nie jest to gwarantowany monitoring SLA. Jeżeli odstępy między sprawdzeniami przekraczają 60 minut, traktuj monitoring jako zdegradowany i skonfiguruj niezależny monitor HTTPS obu endpointów (np. co 5 minut) z powiadomieniami operatora. Sprawdź powiadomienie o awarii na testowym celu i powrocie do zdrowia bez zatrzymywania produkcji. Metryki /health/metrics wymagają osobnego X-Monitoring-Key. Monitoruj RAM, CPU, błędy interakcji, ACK, bazę i dysk.
 
 ## Awaria kopii lub usuwania danych
 
