@@ -68,7 +68,7 @@ public static class BookDiscussionRules
             return [];
         var q = BookIdentity.Normalize(query);
         var isbn = BookIdentity.Isbn(query);
-        if (exact is null && q.Length is < 2 or > 180)
+        if (exact is null && (q.Length is < 2 or > 180))
             throw new ArgumentException("Wpisz od 2 do 180 znaków.");
         return s.BookReferences.Values.Where(x => Current(s, x, guild) &&
             (exact is not null ? x.Book.Matches(exact.Title, exact.Author, exact.Isbn, s.Club.MatchBookEditions) :
@@ -85,11 +85,11 @@ internal sealed class BookDiscussionService(CommunityStore store)
     private static SocketTextChannel? Readable(SocketGuildUser user, ulong id, out ulong parentId)
     {
         parentId = 0;
-        if (user.Guild.GetChannel(id) is not SocketTextChannel channel || channel.IsNsfw)
+        if ((user.Guild.GetThreadChannel(id) as SocketGuildChannel ?? user.Guild.GetChannel(id)) is not SocketTextChannel channel || channel.IsNsfw)
             return null;
         if (channel is SocketThreadChannel thread)
         {
-            if (thread.Type != ThreadType.PublicThread || thread.ParentChannel is not SocketGuildChannel parent ||
+            if (thread.Type != ThreadType.PublicThread || thread.ParentChannel is not SocketGuildChannel parent || parent is not (SocketTextChannel or SocketForumChannel) ||
                 parent is SocketTextChannel { IsNsfw: true } || parent is SocketForumChannel { IsNsfw: true } ||
                 !CanRead(user, parent))
                 return null;

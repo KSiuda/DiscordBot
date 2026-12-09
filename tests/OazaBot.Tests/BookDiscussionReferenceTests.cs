@@ -47,7 +47,7 @@ public sealed class BookDiscussionReferenceTests
         Assert.DoesNotContain("\"MessageId\":31", exported);
         PersonalDataRules.Erase(d, 42, PersonalDataCategories.Library);
         Assert.Equal(43UL, Assert.Single(d.Integrations.BookReferences.Values).Owner);
-        Assert.Equal(2, snapshot.Integrations.BookReferences.Count);
+        Assert.Equal(new[] { 42UL, 43UL }, snapshot.Integrations.BookReferences.Values.Select(x => x.Owner).Order());
     }
 
     [Theory]

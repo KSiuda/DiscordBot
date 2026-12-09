@@ -128,14 +128,14 @@ public sealed partial class PanelFeature
         settings = store.ReadIntegrations();
         var matches = ConnectedContentRules.Search(settings, user.Guild.Id, query, Visible);
         int limit = references.Length > 0 ? 2 : 5;
-        var body = matches.Length == 0 ? "Nie znaleziono dostępnych, jawnie powiązanych dyskusji." :
+        var body = matches.Length == 0 ? (references.Length == 0 ? "Nie znaleziono dostępnych, jawnie powiązanych dyskusji." : "Brak powiązanych postów na forach.") :
             string.Join("\n\n", matches.Take(limit).Select(link =>
                 "**" + DiscordText.Safe(DiscordText.Clip(link.Book.Title, 100)) + "** — " +
                 DiscordText.Safe(DiscordText.Clip(link.Book.Author, 70)) + "\n" + DiscussionDescription(user, link)));
         if (matches.Length > limit)
             body += $"\n\nPokazano {limit} z {matches.Length}. Zawęź tytuł lub autora postu.";
         if (references.Length > 0)
-            body += "\n\n**Wiadomości i wątki**\n" + string.Join("\n", references.Select(x => ReferenceDescription(user, x, true)));
+            body += "\n\n**Wiadomości i wątki (do 5 wyników)**\n" + string.Join("\n", references.Select(x => ReferenceDescription(user, x, true)));
         body += "\n\nAutor oznacza autora wiadomości lub twórcę wątku, nie wszystkich uczestników. Wyniki nie obejmują treści wiadomości; mogą prowadzić do spoilerów.";
         if (!store.ReadIntegrations().Club.LinkedDiscovery)
             throw new ArgumentException("Wyszukiwanie zostało wyłączone.");
@@ -171,7 +171,7 @@ public sealed partial class PanelFeature
     }
     private static string ReferenceDescription(SocketGuildUser user, BookDiscussionReference reference, bool showBook = false)
     {
-        var channel = user.Guild.GetChannel(reference.ChannelId);
+        var channel = user.Guild.GetThreadChannel(reference.ChannelId) as SocketGuildChannel ?? user.Guild.GetChannel(reference.ChannelId);
         var owner = user.Guild.GetUser(reference.Owner);
         var label = DiscordText.Safe(DiscordText.Clip(channel?.Name ?? "Kanał", 28));
         var author = DiscordText.Safe(DiscordText.Clip(owner?.DisplayName ?? "autor niedostępny", 24));
