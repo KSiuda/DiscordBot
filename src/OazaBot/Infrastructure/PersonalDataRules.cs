@@ -87,6 +87,8 @@ public static class PersonalDataRules
                         removed++;
                     }
         }
+        if (categories.HasFlag(PersonalDataCategories.Library))
+            removed += BookDiscussionRules.Erase(d.Integrations, owner);
         removed += EraseSocial(d.Social, owner, categories);
         // Keep operational audit events but remove the direct actor association on a full erase.
         if (categories == PersonalDataCategories.All)

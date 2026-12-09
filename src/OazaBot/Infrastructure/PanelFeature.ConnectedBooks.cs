@@ -124,15 +124,21 @@ public sealed partial class PanelFeature
                  BookIdentity.Normalize(owner.Username).Contains(normalizedCreator, StringComparison.Ordinal));
         }
 
+        var references = await new BookDiscussionService(store).FindAsync(user, query, creator);
+        settings = store.ReadIntegrations();
         var matches = ConnectedContentRules.Search(settings, user.Guild.Id, query, Visible);
-        const int limit = 5;
+        int limit = references.Length > 0 ? 2 : 5;
         var body = matches.Length == 0 ? "Nie znaleziono dostępnych, jawnie powiązanych dyskusji." :
             string.Join("\n\n", matches.Take(limit).Select(link =>
                 "**" + DiscordText.Safe(DiscordText.Clip(link.Book.Title, 100)) + "** — " +
                 DiscordText.Safe(DiscordText.Clip(link.Book.Author, 70)) + "\n" + DiscussionDescription(user, link)));
         if (matches.Length > limit)
             body += $"\n\nPokazano {limit} z {matches.Length}. Zawęź tytuł lub autora postu.";
-        body += "\n\nAutor oznacza twórcę postu, nie wszystkich uczestników rozmowy. Wyniki nie obejmują treści wiadomości; mogą prowadzić do spoilerów.";
+        if (references.Length > 0)
+            body += "\n\n**Wiadomości i wątki**\n" + string.Join("\n", references.Select(x => ReferenceDescription(user, x, true)));
+        body += "\n\nAutor oznacza autora wiadomości lub twórcę wątku, nie wszystkich uczestników. Wyniki nie obejmują treści wiadomości; mogą prowadzić do spoilerów.";
+        if (!store.ReadIntegrations().Club.LinkedDiscovery)
+            throw new ArgumentException("Wyszukiwanie zostało wyłączone.");
         await Finish(modal, EmbedFor("🔎 Powiązane dyskusje", body), PanelRows.Build(Back(user, "books")));
     }
 
@@ -163,8 +169,41 @@ public sealed partial class PanelFeature
         body += "\n\n" + (matches.Length == 0 ? "" : "Posty: " + matches.Length + " • Strona " + (page + 1) + "/" + ((matches.Length + size - 1) / size) + "\n") + "Wyniki są prywatne. Bot nie analizuje treści dyskusji; mogą zawierać spoilery.";
         await Finish(component, EmbedFor("🌴 Dyskusje do moich lektur", body), PanelRows.Build(b));
     }
+    private static string ReferenceDescription(SocketGuildUser user, BookDiscussionReference reference, bool showBook = false)
+    {
+        var channel = user.Guild.GetChannel(reference.ChannelId);
+        var owner = user.Guild.GetUser(reference.Owner);
+        var label = DiscordText.Safe(DiscordText.Clip(channel?.Name ?? "Kanał", 28));
+        var author = DiscordText.Safe(DiscordText.Clip(owner?.DisplayName ?? "autor niedostępny", 24));
+        var date = DateTimeOffset.FromUnixTimeMilliseconds((long)((reference.MessageId == 0 ? reference.ChannelId : reference.MessageId) >> 22) + 1420070400000L);
+        var book = showBook ? DiscordText.Safe(DiscordText.Clip(reference.Book.Title, 40)) + " • " : "";
+        return $"{book}[{(reference.MessageId == 0 ? "Wątek" : "Wiadomość")}: {label}]({reference.Url}) • {author} • <t:{date.ToUnixTimeSeconds()}:d>";
+    }
+
     private async Task<bool> HandleConnectedPostAsync(SocketMessageComponent component, SocketGuildUser user, string[] a)
     {
+        if (a[0] is "bookreferences" or "booklinkreference")
+        {
+            if (a.Length != 2 || !int.TryParse(a[1], out var bookId))
+                throw new ArgumentException("Otwórz aktualny panel.");
+            FeatureAccessService.Require(store.ReadAccess(), Feature.Library, (IGuildUser)user);
+            if (a[0] == "booklinkreference")
+            {
+                if (!store.ReadIntegrations().Club.AuthorBookLinks)
+                    throw new ArgumentException("Powiązywanie jest wyłączone.");
+                await component.RespondWithModalAsync(new ModalBuilder().WithTitle("Powiąż z tą książką").WithCustomId(Mid(user, "booklinkreference." + bookId))
+                    .AddTextInput("Odnośnik do wiadomości lub wątku", "url", maxLength: 200).Build());
+                return true;
+            }
+            await InteractionTelemetry.ObserveAsync(component, component.DeferAsync());
+            var book = await library.GetAsync(user.Id, bookId) ?? throw new ArgumentException("Książka niedostępna.");
+            var matches = await new BookDiscussionService(store).FindAsync(user, "", "", ConnectedBook.Create(book.Title, book.Author, book.Isbn));
+            var body = matches.Length == 0 ? "Nie znaleziono dostępnych powiązań wiadomości i wątków." :
+                string.Join("\n\n", matches.Select(x => ReferenceDescription(user, x)));
+            body += "\n\nDo 5 zweryfikowanych wyników. Treści wiadomości nie są przechowywane; wyniki mogą zawierać spoilery.";
+            await Finish(component, EmbedFor("Powiązane wiadomości i wątki", body), PanelRows.Build(Back(user, "books")));
+            return true;
+        }
         if (a[0] == "publishpost")
         {
             if (a.Length != 3 || !ulong.TryParse(a[1], out var postId) || postId == 0 || a[2].Length != 24)
