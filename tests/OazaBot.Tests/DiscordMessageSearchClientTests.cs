@@ -41,16 +41,16 @@ public sealed class DiscordMessageSearchClientTests
     }
 
     [Theory]
-    [InlineData(202, MessageSearchStatus.Indexing)]
-    [InlineData(429, MessageSearchStatus.RateLimited)]
-    [InlineData(403, MessageSearchStatus.Unavailable)]
-    public async Task ExpectedApiFailuresAreNotRetriedOrExposed(int code, MessageSearchStatus expected)
+    [InlineData(202, (int)MessageSearchStatus.Indexing)]
+    [InlineData(429, (int)MessageSearchStatus.RateLimited)]
+    [InlineData(403, (int)MessageSearchStatus.Unavailable)]
+    public async Task ExpectedApiFailuresAreNotRetriedOrExposed(int code, int expected)
     {
         using var handler = new FakeHandler((HttpStatusCode)code);
         using var http = new HttpClient(handler);
         var client = new DiscordMessageSearchClient(http);
         var result = await client.SearchAsync("synthetic-token", 1, [10], "Cienioryt");
-        Assert.Equal(expected, result.Status);
+        Assert.Equal((MessageSearchStatus)expected, result.Status);
         Assert.Empty(result.Hits);
         Assert.Equal(1, handler.Calls);
         if (code is 202 or 429)
